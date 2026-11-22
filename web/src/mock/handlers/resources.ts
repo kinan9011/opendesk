@@ -1260,7 +1260,7 @@ function writeAddressing(ctx: Ctx, m: Mailbox) {
     const list = strArr(b.aliases);
     if (!list) throw invalid("aliases must be a list of addresses");
     const clean = [...new Set(list.map((a) => a.trim().toLowerCase()).filter(Boolean))];
-    if (clean.length > 20) throw invalid("Add at most 20 aliases");
+    if (clean.length > 200) throw invalid("Add at most 200 aliases");
     for (const a of clean) {
       if (!ALIAS.test(a)) throw invalid(`${a} is not an email address`);
       if (a === m.email) throw invalid("An alias can't be the mailbox's own address");

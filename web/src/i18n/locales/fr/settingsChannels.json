@@ -388,7 +388,7 @@
       "mailbox": "Le nom d’expéditeur de cette adresse"
     },
     "aliases": "Alias",
-    "aliasesHint": "D’autres adresses qui distribuent leur courrier dans cette boîte mail, comme help@. Les réponses partent de l’adresse à laquelle le client a écrit. Jusqu’à 20 alias. Donnez à un alias sa propre équipe s’il relève d’un autre projet.",
+    "aliasesHint": "D’autres adresses qui distribuent leur courrier dans cette boîte mail, comme help@. Les réponses partent de l’adresse à laquelle le client a écrit. Jusqu’à 200 alias. Donnez à un alias sa propre équipe s’il relève d’un autre projet.",
     "noAliases": "Aucun alias",
     "aliasSame": "C’est l’adresse de cette boîte mail.",
     "aliasTeams": "Les nouveaux tickets de chaque alias vont à",
@@ -902,7 +902,7 @@
   },
   "aliases": {
     "title": "Alias",
-    "hint": "D’autres adresses qui distribuent leur courrier dans cette boîte mail, comme help@ ou le hello@ d’un projet annexe. Chacune fonctionne comme une boîte mail à part entière, avec son propre nom d’expéditeur, sa signature, son équipe et sa marque. Les alias sont gratuits avec chaque offre et ne comptent pas comme des boîtes mail. Jusqu’à 20.",
+    "hint": "D’autres adresses qui distribuent leur courrier dans cette boîte mail, comme help@ ou le hello@ d’un projet annexe. Chacune fonctionne comme une boîte mail à part entière, avec son propre nom d’expéditeur, sa signature, son équipe et sa marque. Les alias sont gratuits avec chaque offre et ne comptent pas comme des boîtes mail. Jusqu’à 200.",
     "identities": "Chaque alias",
     "edit": "Modifier {{alias}}",
     "badgeSelf": "Envoie en son nom",

@@ -19,7 +19,7 @@ import (
 
 const (
 	defaultFromNameFormat = "{agent} at {mailbox}"
-	maxAliases            = 20
+	maxAliases            = 200
 )
 
 // senderNames are the values a From name is filled with: Agent (the author's full name,
@@ -47,11 +47,11 @@ func fromName(format string, n senderNames) string {
 	return fromname.Fill(format, fromname.Helpdesk, n)
 }
 
-// cleanAliases normalizes a mailbox's aliases: at most 20 distinct valid addresses, none
+// cleanAliases normalizes a mailbox's aliases: at most 200 distinct valid addresses, none
 // the mailbox's own address and none on the inbound forwarding domain.
 func (s *service) cleanAliases(own string, list []string) ([]string, error) {
 	if len(list) > maxAliases {
-		return nil, httpx.Validation("A mailbox can have at most 20 aliases.")
+		return nil, httpx.Validation("A mailbox can have at most 200 aliases.")
 	}
 	out := make([]string, 0, len(list))
 	for _, a := range list {

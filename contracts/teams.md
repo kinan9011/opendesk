@@ -66,7 +66,7 @@ type Widget = {
 
 type Mailbox = Mailbox /* contracts/api.md */ & {
   brand_id: string;
-  aliases: string[] /* at most 20 addresses that deliver into this mailbox */;
+  aliases: string[] /* at most 200 addresses that deliver into this mailbox */;
   alias_teams: Record<string, string> /* an alias to the team its new tickets go to instead of team_id; none on a private team's address */;
   alias_settings: Record<string, AliasSettings> /* every alias's own name, signature, brand and send_as ("Aliases"; contracts/api.md) */;
   from_name_format: string /* up to 80; {agent} {agent_first} {team} {brand} {mailbox}; default "{agent} at {mailbox}" */;
@@ -267,7 +267,7 @@ with its hours when it is closed.
 
 ## Aliases
 
-An alias is another address that delivers into a mailbox (`aliases`, at most 20). Aliases are free on
+An alias is another address that delivers into a mailbox (`aliases`, at most 200). Aliases are free on
 every plan and never count as mailboxes (contracts/billing.md). Each alias is its own identity
 (`alias_settings`), so one mailbox can answer for several projects without another workspace:
 
