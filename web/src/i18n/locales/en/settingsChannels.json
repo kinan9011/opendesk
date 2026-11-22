@@ -385,7 +385,7 @@
       "mailbox": "This address's sender name"
     },
     "aliases": "Aliases",
-    "aliasesHint": "Other addresses that deliver into this mailbox, like help@. Replies go out as the address the customer wrote to. Up to 20. Give an alias its own team when it belongs to another project.",
+    "aliasesHint": "Other addresses that deliver into this mailbox, like help@. Replies go out as the address the customer wrote to. Up to 200. Give an alias its own team when it belongs to another project.",
     "noAliases": "No aliases",
     "aliasSame": "That's this mailbox's own address.",
     "aliasTeams": "New tickets to each alias go to",
@@ -922,7 +922,7 @@
   },
   "aliases": {
     "title": "Aliases",
-    "hint": "Other addresses that deliver into this mailbox, like help@ or a side project's hello@. Each works like a mailbox of its own, with its own sender name, signature, team and brand. Aliases are free on every plan and don't count as mailboxes. Up to 20.",
+    "hint": "Other addresses that deliver into this mailbox, like help@ or a side project's hello@. Each works like a mailbox of its own, with its own sender name, signature, team and brand. Aliases are free on every plan and don't count as mailboxes. Up to 200.",
     "identities": "Each alias",
     "edit": "Edit {{alias}}",
     "badgeSelf": "Sends as itself",

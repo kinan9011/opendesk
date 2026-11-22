@@ -307,7 +307,7 @@ export function GmailSuggestions({ mailbox, aliases, onAdd }: { mailbox: Mailbox
   if (!ps) return null;
   if (!ps.readable) return <Note>{t("aliases.gmail.sendOnly")}</Note>;
   const offered = ps.addresses.filter((x) => !aliases.includes(x.email) && x.email !== mailbox.email);
-  const full = aliases.length >= 20;
+  const full = aliases.length >= 200;
   return (
     <div className="flex flex-col gap-2 rounded-md border border-line px-3 py-2.5">
       <div className="flex items-center gap-2">

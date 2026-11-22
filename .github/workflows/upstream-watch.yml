@@ -1,0 +1,53 @@
+name: upstream-watch
+
+# Opens (or updates) one issue while useopendesk/opendesk has commits this repo lacks.
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Compare with upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM: https://github.com/useopendesk/opendesk
+        run: |
+          git fetch --quiet "$UPSTREAM.git" main
+          theirs=$(git rev-parse FETCH_HEAD)
+          n=$(git rev-list --count HEAD..FETCH_HEAD)
+          open=$(gh issue list --label upstream-sync --state open --json number -q '.[0].number')
+
+          if [ "$n" -eq 0 ]; then
+            # ponytail: compares commits only; squashed or cherry-picked upstream changes still count as missing
+            [ -n "$open" ] && gh issue close "$open" --comment "Up to date with upstream."
+            exit 0
+          fi
+
+          {
+            echo "Upstream \`main\` has $n commit(s) this repo lacks."
+            echo
+            echo "[Compare]($UPSTREAM/compare/$(git rev-parse HEAD)...$theirs)"
+            echo
+            echo '```'
+            git log --oneline --max-count=50 HEAD..FETCH_HEAD
+            echo '```'
+            echo
+            echo 'Merge: `git fetch upstream && git merge upstream/main`'
+          } > body.md
+
+          title="Upstream: $n new commit(s)"
+          if [ -n "$open" ]; then
+            gh issue edit "$open" --title "$title" --body-file body.md
+          else
+            gh issue create --title "$title" --label upstream-sync --body-file body.md
+          fi

@@ -306,7 +306,7 @@ struct MailboxDetailView: View {
 
     private func aliases(_ mailbox: SettingsMailbox) -> some View {
         ChannelForm(title: "Aliases", footer: "Other addresses that deliver into this mailbox, like help@ or a side project's hello@. Each works like a mailbox of its own, with its own sender name, signature, team and brand. Aliases are free on every plan and don't count as mailboxes. Up to 20.") {
-            ChannelChipEditor(label: "", items: $draft.aliases, placeholder: "help@company.com", empty: "No aliases", max: 20, disabled: !admin) { text, _ in
+            ChannelChipEditor(label: "", items: $draft.aliases, placeholder: "help@company.com", empty: "No aliases", max: 200, disabled: !admin) { text, _ in
                 let clean = text.lowercased()
                 guard ChannelValidate.email(clean) else { return .failure(ChannelChipProblem("That doesn't look like an email address.")) }
                 guard clean != mailbox.email.lowercased() else { return .failure(ChannelChipProblem("That's this mailbox's own address.")) }

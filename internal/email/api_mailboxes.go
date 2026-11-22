@@ -51,7 +51,7 @@ type createMailboxInput struct {
 		AutoReplySubject string                        `json:"auto_reply_subject,omitempty" maxLength:"200"`
 		AutoReplyHTML    string                        `json:"auto_reply_html,omitempty"`
 		BrandID          *uuid.UUID                    `json:"brand_id,omitempty" doc:"The brand the address belongs to; default: the default brand"`
-		Aliases          []string                      `json:"aliases,omitempty" maxItems:"20" doc:"Other addresses that deliver into this mailbox"`
+		Aliases          []string                      `json:"aliases,omitempty" maxItems:"200" doc:"Other addresses that deliver into this mailbox"`
 		AliasTeams       map[string]uuid.UUID          `json:"alias_teams,omitempty" doc:"An alias to the team its new tickets go to, instead of team_id"`
 		AliasSettings    map[string]aliasSettingsInput `json:"alias_settings,omitempty" doc:"Each alias's From name, signature and brand"`
 		FromNameFormat   string                        `json:"from_name_format,omitempty" maxLength:"200" doc:"{agent}, {agent_first}, {team}, {brand}, {mailbox}; default \"{agent} at {mailbox}\""`
@@ -104,7 +104,7 @@ type updateMailboxInput struct {
 		AIAnswersOutsideHours *bool   `json:"ai_answers_outside_hours,omitempty" doc:"Only outside business hours (while business hours are on)"`
 		// Addresses and brands (contracts/teams.md).
 		BrandID        *string                        `json:"brand_id,omitempty" doc:"Move the address to another brand of the workspace"`
-		Aliases        *[]string                      `json:"aliases,omitempty" maxItems:"20" doc:"Replaces the aliases"`
+		Aliases        *[]string                      `json:"aliases,omitempty" maxItems:"200" doc:"Replaces the aliases"`
 		IMAPFolders    *[]string                      `json:"imap_folders,omitempty" maxItems:"10" doc:"Replaces the IMAP folders the mailbox takes mail from (a mailbox that reads over IMAP); [] reads INBOX alone"`
 		IMAPSentFolder *string                        `json:"imap_sent_folder,omitempty" maxLength:"255" doc:"The IMAP folder a copy of each email the mailbox sends is kept in (a mailbox that reads over IMAP and sends over SMTP or through opendesk); \"\" keeps none"`
 		AliasTeams     *map[string]uuid.UUID          `json:"alias_teams,omitempty" doc:"Replaces them: an alias to the team its new tickets go to. Removing an alias drops its entry"`

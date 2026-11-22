@@ -391,7 +391,7 @@
       "mailbox": "Jméno odesílatele této adresy"
     },
     "aliases": "Aliasy",
-    "aliasesHint": "Další adresy doručované do této schránky, například help@. Odpovědi se odesílají z adresy, na kterou zákazník napsal. Nejvýše 20 aliasů. Pokud alias patří jinému projektu, přiřaďte mu vlastní tým.",
+    "aliasesHint": "Další adresy doručované do této schránky, například help@. Odpovědi se odesílají z adresy, na kterou zákazník napsal. Nejvýše 200 aliasů. Pokud alias patří jinému projektu, přiřaďte mu vlastní tým.",
     "noAliases": "Žádné aliasy",
     "aliasSame": "To je vlastní adresa této schránky.",
     "aliasTeams": "Nové tikety na jednotlivé aliasy se přiřadí",
@@ -915,7 +915,7 @@
   },
   "aliases": {
     "title": "Aliasy",
-    "hint": "Další adresy doručované do této schránky, například help@ nebo hello@ vedlejšího projektu. Každý alias funguje jako samostatná schránka s vlastním jménem odesílatele, podpisem, týmem a značkou. Aliasy jsou ve všech tarifech zdarma a nepočítají se jako schránky. Nejvýše 20 aliasů.",
+    "hint": "Další adresy doručované do této schránky, například help@ nebo hello@ vedlejšího projektu. Každý alias funguje jako samostatná schránka s vlastním jménem odesílatele, podpisem, týmem a značkou. Aliasy jsou ve všech tarifech zdarma a nepočítají se jako schránky. Nejvýše 200 aliasů.",
     "identities": "Jednotlivé aliasy",
     "edit": "Upravit {{alias}}",
     "badgeSelf": "Odesílá z vlastní adresy",

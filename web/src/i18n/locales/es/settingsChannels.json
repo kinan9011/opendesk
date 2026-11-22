@@ -388,7 +388,7 @@
       "mailbox": "El nombre del remitente de esta dirección"
     },
     "aliases": "Alias",
-    "aliasesHint": "Otras direcciones que llegan a este buzón, como help@. Las respuestas salen como la dirección a la que escribió el cliente. Hasta 20. Dale su propio equipo a un alias cuando pertenece a otro proyecto.",
+    "aliasesHint": "Otras direcciones que llegan a este buzón, como help@. Las respuestas salen como la dirección a la que escribió el cliente. Hasta 200. Dale su propio equipo a un alias cuando pertenece a otro proyecto.",
     "noAliases": "Sin alias",
     "aliasSame": "Esa es la dirección de este mismo buzón.",
     "aliasTeams": "Los tickets nuevos de cada alias van a",
@@ -929,7 +929,7 @@
   },
   "aliases": {
     "title": "Alias",
-    "hint": "Otras direcciones que llegan a este buzón, como help@ o el hello@ de un proyecto aparte. Cada una funciona como un buzón propio, con su nombre de remitente, firma, equipo y marca. Los alias son gratis en todos los planes y no cuentan como buzones. Hasta 20.",
+    "hint": "Otras direcciones que llegan a este buzón, como help@ o el hello@ de un proyecto aparte. Cada una funciona como un buzón propio, con su nombre de remitente, firma, equipo y marca. Los alias son gratis en todos los planes y no cuentan como buzones. Hasta 200.",
     "identities": "Cada alias",
     "edit": "Editar {{alias}}",
     "badgeSelf": "Envía como sí mismo",

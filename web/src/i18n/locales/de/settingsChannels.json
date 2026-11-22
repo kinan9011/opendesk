@@ -385,7 +385,7 @@
       "mailbox": "Absendername dieser Adresse"
     },
     "aliases": "Aliase",
-    "aliasesHint": "Weitere Adressen, die in dieses Postfach zustellen, zum Beispiel help@. Antworten werden von der Adresse gesendet, an die der Kunde geschrieben hat. Bis zu 20. Gib einem Alias ein eigenes Team, wenn er zu einem anderen Projekt gehört.",
+    "aliasesHint": "Weitere Adressen, die in dieses Postfach zustellen, zum Beispiel help@. Antworten werden von der Adresse gesendet, an die der Kunde geschrieben hat. Bis zu 200. Gib einem Alias ein eigenes Team, wenn er zu einem anderen Projekt gehört.",
     "noAliases": "Keine Aliase",
     "aliasSame": "Das ist die eigene Adresse dieses Postfachs.",
     "aliasTeams": "Neue Tickets an jeden Alias gehen an",
@@ -894,7 +894,7 @@
   },
   "aliases": {
     "title": "Aliase",
-    "hint": "Weitere Adressen, die in dieses Postfach zustellen, zum Beispiel help@ oder hello@ eines Nebenprojekts. Jede funktioniert wie ein eigenes Postfach, mit eigenem Absendernamen, eigener Signatur, eigenem Team und eigener Marke. Aliase sind in jedem Tarif kostenlos und zählen nicht als Postfächer. Bis zu 20.",
+    "hint": "Weitere Adressen, die in dieses Postfach zustellen, zum Beispiel help@ oder hello@ eines Nebenprojekts. Jede funktioniert wie ein eigenes Postfach, mit eigenem Absendernamen, eigener Signatur, eigenem Team und eigener Marke. Aliase sind in jedem Tarif kostenlos und zählen nicht als Postfächer. Bis zu 200.",
     "identities": "Jeder Alias",
     "edit": "{{alias}} bearbeiten",
     "badgeSelf": "Sendet als sich selbst",
