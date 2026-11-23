@@ -120,7 +120,7 @@ func TestFetchReleases(t *testing.T) {
 	if r, err := s.fetchReleases(ctx); err != nil || r.Version != "v2.0.0" || r.PublishedAt == nil || r.InMajor.Version != "v1.10.0" || r.InMajor.PublishedAt == nil {
 		t.Errorf("releases: %+v %v", r, err)
 	}
-	if got := releasePage("v0.3.1"); got != "https://github.com/useopendesk/opendesk/releases/tag/v0.3.1" {
+	if got := releasePage("v0.3.1"); got != "https://github.com/kinan9011/opendesk/releases/tag/v0.3.1" {
 		t.Errorf("release page = %s", got)
 	}
 	version.Version = "3f9c1e0"
