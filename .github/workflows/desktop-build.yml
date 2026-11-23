@@ -143,7 +143,7 @@ jobs:
           AZURE_TRUSTED_SIGNING_PROFILE: ${{ secrets.AZURE_TRUSTED_SIGNING_PROFILE }}
           AZURE_TRUSTED_SIGNING_PUBLISHER: ${{ secrets.AZURE_TRUSTED_SIGNING_PUBLISHER }}
         run: |
-          # A release is always signed (and notarized on macOS): no secrets, no release.
+          # A macOS release is always signed and notarized: no secrets, no release.
           if [ "$TAGGED" = true ]; then
             case "$RUNNER_OS" in
               macOS)
@@ -152,9 +152,12 @@ jobs:
                   echo "::error::A desktop release needs the macOS signing (CSC_LINK) and notarization secrets"; exit 1
                 fi ;;
               Windows)
-                if [ -z "$WIN_CSC_LINK" ] && { [ -z "$AZURE_TENANT_ID" ] || [ -z "$AZURE_CLIENT_ID" ] || [ -z "$AZURE_CLIENT_SECRET" ] ||
+                # Windows is signed when its secrets are set, else the installer ships unsigned.
+                # A half-set Azure configuration is a mistake, never a silent unsigned release.
+                azure="$AZURE_TENANT_ID$AZURE_CLIENT_ID$AZURE_CLIENT_SECRET$AZURE_TRUSTED_SIGNING_ENDPOINT$AZURE_TRUSTED_SIGNING_ACCOUNT$AZURE_TRUSTED_SIGNING_PROFILE$AZURE_TRUSTED_SIGNING_PUBLISHER"
+                if [ -z "$WIN_CSC_LINK" ] && [ -n "$azure" ] && { [ -z "$AZURE_TENANT_ID" ] || [ -z "$AZURE_CLIENT_ID" ] || [ -z "$AZURE_CLIENT_SECRET" ] ||
                   [ -z "$AZURE_TRUSTED_SIGNING_ENDPOINT" ] || [ -z "$AZURE_TRUSTED_SIGNING_ACCOUNT" ] || [ -z "$AZURE_TRUSTED_SIGNING_PROFILE" ] || [ -z "$AZURE_TRUSTED_SIGNING_PUBLISHER" ]; }; then
-                  echo "::error::A desktop release needs the Windows signing secrets (Azure Trusted Signing or WIN_CSC_LINK)"; exit 1
+                  echo "::error::The Azure Trusted Signing secrets are only partly set"; exit 1
                 fi ;;
             esac
           fi
@@ -188,7 +191,14 @@ jobs:
       - name: Check the Windows signature
         if: needs.validate.outputs.version != '' && runner.os == 'Windows'
         shell: pwsh
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
         run: |
+          if (-not $env:WIN_CSC_LINK -and -not $env:AZURE_TRUSTED_SIGNING_ENDPOINT) {
+            Write-Host "::notice::No Windows signing secrets: the installer is unsigned"
+            exit 0
+          }
           $exes = Get-ChildItem release -Filter *.exe
           if ($exes.Count -eq 0) { Write-Error "no .exe in release/"; exit 1 }
           foreach ($exe in $exes) {
