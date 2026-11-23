@@ -28,6 +28,14 @@
   <p><i>⭐ Help more teams find opendesk. Star this repo!</i></p>
 </div>
 
+> [!NOTE]
+> This repository is a fork of [useopendesk/opendesk](https://github.com/useopendesk/opendesk),
+> the original open-source helpdesk built by the opendesk team. All credit for the
+> project goes to them. Thank you to the opendesk team and its contributors for
+> building it and sharing it openly. For the official project, releases and support,
+> see the [upstream repository](https://github.com/useopendesk/opendesk) and
+> [opendesk.sh](https://opendesk.sh).
+
 <p align="center">
   <img src="site/public/og.jpg" alt="The opendesk inbox: live chats waiting, the unassigned queue, and a ticket where Ollie cancels and refunds an order" />
 </p>
