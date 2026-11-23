@@ -178,7 +178,7 @@ OPENDESK_ASSETS_URL="file://$pinned" sh "$SCRIPT" --yes --no-start --no-color --
 grep -qx "OPENDESK_IMAGE_PIN=@$app" "$work/pinned/.env" || fail "the opendesk image was not pinned to its digest"
 grep -qx "REALTIME_IMAGE_PIN=@$gw" "$work/pinned/.env" || fail "the realtime image was not pinned to its digest"
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
-  (cd "$work/pinned" && docker compose config) | grep -q "image: ghcr.io/useopendesk/opendesk:v0.0.0-test@$app" ||
+  (cd "$work/pinned" && docker compose config) | grep -q "image: ghcr.io/kinan9011/opendesk:v0.0.0-test@$app" ||
     fail "docker compose does not run the pinned opendesk image"
 fi
 grep -qx "OPENDESK_IMAGE_PIN=" "$work/inst/.env" || fail "an install without images.json pinned something"

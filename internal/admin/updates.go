@@ -31,7 +31,7 @@ import (
 )
 
 const (
-	releaseRepo = "useopendesk/opendesk"
+	releaseRepo = "kinan9011/opendesk"
 	releasesAPI = "https://api.github.com/repos/" + releaseRepo + "/releases?per_page=100"
 	// releaseCheckEvery is how often the worker asks GitHub; the job itself runs hourly so
 	// a failed automatic update is reported soon after it happened.

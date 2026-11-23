@@ -32,7 +32,7 @@ const channel = /-/.test(version) ? "beta" : "latest";
 
 /** @type {import("electron-builder").Configuration} */
 module.exports = {
-  appId: "sh.opendesk.desktop",
+  appId: "io.github.kinan9011.opendesk.desktop",
   productName: "opendesk",
   // Otherwise derived from the package name (@opendesk/desktop), which Linux
   // targets refuse as a file name.
@@ -59,7 +59,7 @@ module.exports = {
   // belongs to the server (v* tags), so each desktop release (desktop-v*) also
   // refreshes the rolling `desktop-latest` release, which is what installed apps
   // check (.github/workflows/desktop.yml).
-  publish: [{ provider: "generic", url: env.OPENDESK_UPDATE_URL || "https://github.com/useopendesk/opendesk/releases/download/desktop-latest", channel }],
+  publish: [{ provider: "generic", url: env.OPENDESK_UPDATE_URL || "https://github.com/kinan9011/opendesk/releases/download/desktop-latest", channel }],
   generateUpdatesFilesForAllChannels: true,
 
   mac: {

@@ -20,7 +20,7 @@
 # a restart.
 set -eu
 
-REPO="useopendesk/opendesk"
+REPO="kinan9011/opendesk"
 RELEASES="https://github.com/$REPO/releases"
 # How long a new version may take to answer its health check (first boot runs migrations).
 UP_TRIES=100
@@ -272,8 +272,8 @@ schema_version() {
 # OPENDESK_RELEASE_PUBKEY_FILE points at another public key (tests, forks).
 SIGNED_AFTER=v0.2.0
 RELEASE_PUBKEY='-----BEGIN PUBLIC KEY-----
-MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEkUCqvrYPMrlFxwBgXxvM7Yg0WNNP
-VzSEruZx1ipyROXv/c6tffohZCetfIyWH/GGeLkrhbWRxyEjM5NENSuuPA==
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEh0cwIFX9Hh9HP1umHVPDekVUJY+3
+f/auT8VzFh4i+Vp/Dm+XrijCdW6gZCF2Xk8ZH5EpwDkh0ATLC62IY1WD1Q==
 -----END PUBLIC KEY-----'
 
 # sums_signed VERSION: whether that release must carry a signature.
@@ -353,8 +353,8 @@ upgrade_to() {
     info "Downloading the $target images"
     _app=$(env_get OPENDESK_IMAGE)
     _gw=$(env_get REALTIME_IMAGE)
-    if ! dockerc pull -q "${_app:-ghcr.io/useopendesk/opendesk}:$target" >/dev/null ||
-        ! dockerc pull -q "${_gw:-ghcr.io/useopendesk/realtime}:$target" >/dev/null; then
+    if ! dockerc pull -q "${_app:-ghcr.io/kinan9011/opendesk}:$target" >/dev/null ||
+        ! dockerc pull -q "${_gw:-ghcr.io/kinan9011/realtime}:$target" >/dev/null; then
         DETAIL="Could not download the $target images, so nothing changed."
         warn "$DETAIL"
         return 1

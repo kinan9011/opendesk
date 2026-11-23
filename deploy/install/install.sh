@@ -46,10 +46,10 @@
 
 set -eu
 
-REPO="useopendesk/opendesk"
+REPO="kinan9011/opendesk"
 DOCS="https://docs.opendesk.sh"
 DEFAULT_DIR="/opt/opendesk"
-DEFAULT_REGISTRY="ghcr.io/useopendesk"
+DEFAULT_REGISTRY="ghcr.io/kinan9011"
 MARKER=".opendesk-install"
 EXTERNAL_COMPOSE="compose.external-proxy.yml"
 
@@ -505,8 +505,8 @@ release_before() {
 # OPENDESK_RELEASE_PUBKEY_FILE points at another public key (tests, forks).
 SIGNED_AFTER=v0.2.0
 RELEASE_PUBKEY='-----BEGIN PUBLIC KEY-----
-MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEkUCqvrYPMrlFxwBgXxvM7Yg0WNNP
-VzSEruZx1ipyROXv/c6tffohZCetfIyWH/GGeLkrhbWRxyEjM5NENSuuPA==
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEh0cwIFX9Hh9HP1umHVPDekVUJY+3
+f/auT8VzFh4i+Vp/Dm+XrijCdW6gZCF2Xk8ZH5EpwDkh0ATLC62IY1WD1Q==
 -----END PUBLIC KEY-----'
 
 # sums_signed VERSION: whether that release must carry a signature.

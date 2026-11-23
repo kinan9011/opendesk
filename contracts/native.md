@@ -229,7 +229,7 @@ enqueues a badge update (`aps.badge` only) to the user's devices.
 
 APNs: token auth (ES256 provider JWT from `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`, renewed
 every 50 minutes), HTTP/2 to `api.push.apple.com` or `api.sandbox.push.apple.com` by the
-device's environment, topic `APNS_TOPIC` (default `sh.opendesk.app`).
+device's environment, topic `APNS_TOPIC` (default `io.github.kinan9011.opendesk`).
 
 ### Modes
 

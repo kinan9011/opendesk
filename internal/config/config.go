@@ -532,7 +532,7 @@ func Load() (*Config, error) {
 		APNsKey:              os.Getenv("APNS_KEY"),
 		APNsKeyID:            env("APNS_KEY_ID", ""),
 		APNsTeamID:           env("APNS_TEAM_ID", ""),
-		APNsTopic:            env("APNS_TOPIC", "sh.opendesk.app"),
+		APNsTopic:            env("APNS_TOPIC", "io.github.kinan9011.opendesk"),
 		PushRelayURL:         strings.TrimRight(env("PUSH_RELAY_URL", ""), "/"),
 		PushRelayServe:       envBool("PUSH_RELAY_SERVE", false),
 		PosthogKey:           env("POSTHOG_KEY", ""),
