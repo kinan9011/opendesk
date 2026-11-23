@@ -1,8 +1,8 @@
 name: Release
 
 # A v* tag publishes:
-#   ghcr.io/useopendesk/opendesk:<tag>  multi-arch (amd64, arm64), API + workers + web
-#   ghcr.io/useopendesk/realtime:<tag>  multi-arch, the gateway
+#   ghcr.io/kinan9011/opendesk:<tag>  multi-arch (amd64, arm64), API + workers + web
+#   ghcr.io/kinan9011/realtime:<tag>  multi-arch, the gateway
 #   a GitHub release with the installer, its checksum, and the files the
 #   installer fetches (docker-compose.yml, compose.external-proxy.yml,
 #   Caddyfile, env.template, opendesk-ctl) listed in SHA256SUMS, plus
@@ -28,7 +28,7 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_PREFIX: ghcr.io/useopendesk
+  IMAGE_PREFIX: ghcr.io/kinan9011
 
 jobs:
   validate:
@@ -348,7 +348,7 @@ jobs:
 
           Upgrade an existing install: \`/opt/opendesk/opendesk-ctl upgrade $TAG\`
 
-          Images: \`ghcr.io/useopendesk/opendesk:$TAG\`, \`ghcr.io/useopendesk/realtime:$TAG\` (digests in images.json).
+          Images: \`ghcr.io/kinan9011/opendesk:$TAG\`, \`ghcr.io/kinan9011/realtime:$TAG\` (digests in images.json).
 
           Desktop installers for this version are attached below. Installed desktop apps update automatically; downloads are also at https://opendesk.sh/download.
           EOF

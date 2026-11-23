@@ -14,7 +14,7 @@ service (opendesk.sh) and as a self-host, and **the two are the same code**.
 | `web/widget/` | embeddable chat widget bundle | `app.opendesk.sh/widget/v1.js` |
 | `admin/` | instance admin panel (React, same stack as `web/`); the operator surface, never a customer's; `contracts/admin.md` | `admin.opendesk.sh` (Cloudflare Pages); self-host: `/admin/` from the binary |
 | `desktop/` | Electron shell that loads the instance's web app (notifications, badge, deep links, translucent chrome); `contracts/native.md` | GitHub Releases |
-| `ios/` | native SwiftUI iPhone app (`sh.opendesk.app`); `contracts/native.md` | App Store / TestFlight |
+| `ios/` | native SwiftUI iPhone app (`de.swovo.opendesk`); `contracts/native.md` | App Store / TestFlight |
 | `site/` | Astro marketing site | `opendesk.sh` (Cloudflare Pages) |
 | `docs/` | Starlight docs | `docs.opendesk.sh` (Cloudflare Pages) |
 | `deploy/` | Dockerfiles, self-host compose + Caddy, Terraform (AWS, Cloudflare), Cloudflare Email Worker | |

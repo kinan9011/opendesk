@@ -58,8 +58,8 @@ selfhost-down:
 	docker compose down
 
 images: ## build both release images locally
-	docker build -f deploy/docker/opendesk.Dockerfile -t ghcr.io/useopendesk/opendesk:dev .
-	docker build -f deploy/docker/realtime.Dockerfile -t ghcr.io/useopendesk/realtime:dev .
+	docker build -f deploy/docker/opendesk.Dockerfile -t ghcr.io/kinan9011/opendesk:dev .
+	docker build -f deploy/docker/realtime.Dockerfile -t ghcr.io/kinan9011/realtime:dev .
 
 installer-sha: ## regenerate deploy/install/install.sh.sha256 after editing install.sh
 	sh deploy/install/gen-sha256.sh

@@ -49,7 +49,7 @@ services:
     <<: *hardening
     # OPENDESK_IMAGE_PIN is "@sha256:<digest>" from the release's images.json (the
     # installer writes it), so the tag can never point at other bytes.
-    image: ${OPENDESK_IMAGE:-ghcr.io/useopendesk/opendesk}:${OPENDESK_VERSION:-latest}${OPENDESK_IMAGE_PIN:-}
+    image: ${OPENDESK_IMAGE:-ghcr.io/kinan9011/opendesk}:${OPENDESK_VERSION:-latest}${OPENDESK_IMAGE_PIN:-}
     build:
       context: .
       dockerfile: deploy/docker/opendesk.Dockerfile
@@ -176,7 +176,7 @@ services:
       APNS_KEY: ${APNS_KEY:-}
       APNS_KEY_ID: ${APNS_KEY_ID:-}
       APNS_TEAM_ID: ${APNS_TEAM_ID:-}
-      APNS_TOPIC: ${APNS_TOPIC:-sh.opendesk.app}
+      APNS_TOPIC: ${APNS_TOPIC:-de.swovo.opendesk}
       APP_ATTEST_APP_IDS: ${APP_ATTEST_APP_IDS:-}
     volumes:
       - ${OPENDESK_DATA:-opendesk-data}:/data
@@ -191,7 +191,7 @@ services:
 
   realtime:
     <<: *hardening
-    image: ${REALTIME_IMAGE:-ghcr.io/useopendesk/realtime}:${OPENDESK_VERSION:-latest}${REALTIME_IMAGE_PIN:-}
+    image: ${REALTIME_IMAGE:-ghcr.io/kinan9011/realtime}:${OPENDESK_VERSION:-latest}${REALTIME_IMAGE_PIN:-}
     build:
       context: .
       dockerfile: deploy/docker/realtime.Dockerfile

@@ -303,7 +303,7 @@ Settings for the [desktop](/guides/desktop-app/) and [iPhone](/guides/iphone-app
 | `APNS_KEY` | empty | APNs auth key: the `.p8` file as PEM text or base64. With a key, the instance sends pushes itself (direct mode). |
 | `APNS_KEY_ID` | | The key's id. Required with `APNS_KEY`. |
 | `APNS_TEAM_ID` | | The Apple developer team that owns the key and signs the app. Required with `APNS_KEY`. |
-| `APNS_TOPIC` | `sh.opendesk.app` | The bundle id of the app that receives pushes. |
+| `APNS_TOPIC` | `de.swovo.opendesk` | The bundle id of the app that receives pushes. |
 | `APP_ATTEST_APP_IDS` | empty (off) | Comma-separated app ids (`TEAMID.bundle`) whose App Attest proofs are accepted in place of Turnstile on login, registration and password reset. Needed for the iPhone app only when Turnstile is on. |
 | `APP_ATTEST_DEVELOPMENT` | `false` | Also accept App Attest keys from development builds (run from Xcode). Leave off in production. |
 | `PUSH_RELAY_SERVE` | `false` | Cloud only: serve the push relay (`/v1/push/relay/*`) for other instances. Needs an APNs key. |

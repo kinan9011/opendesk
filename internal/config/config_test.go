@@ -36,7 +36,7 @@ func TestStripeAPIURLIsDevelopmentOnly(t *testing.T) {
 func TestPushMode(t *testing.T) {
 	productionEnv(t)
 	c, err := Load()
-	if err != nil || c.PushMode() != "off" || c.APNsTopic != "sh.opendesk.app" {
+	if err != nil || c.PushMode() != "off" || c.APNsTopic != "de.swovo.opendesk" {
 		t.Fatalf("default: %v %q %q", err, c.PushMode(), c.APNsTopic)
 	}
 	t.Setenv("PUSH_RELAY_URL", "https://api.opendesk.sh/")
