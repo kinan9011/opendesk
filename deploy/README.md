@@ -490,7 +490,7 @@ search uses; the first migration creates it.
 The desktop app needs nothing from the Cloud: it loads app.opendesk.sh and
 finds the API in `https://app.opendesk.sh/config.json`, which
 `write-config.mjs` writes next to `config.js` on every Pages deploy. The iPhone
-app (`sh.opendesk.app`) needs three things (`contracts/native.md`):
+app (`de.swovo.opendesk`) needs three things (`contracts/native.md`):
 
 1. **Push (APNs).** In the Apple Developer account that signs the App Store
    app: Certificates, Identifiers & Profiles > Keys > create a key with Apple
@@ -502,7 +502,7 @@ app (`sh.opendesk.app`) needs three things (`contracts/native.md`):
    ```
 
    In `terraform.tfvars` set `apns_key_id`, `apns_team_id` (and `apns_topic` if
-   the bundle id is not `sh.opendesk.app`), add `APNS_KEY` to
+   the bundle id is not `de.swovo.opendesk`), add `APNS_KEY` to
    `optional_secrets`, and apply. The api and worker then get `APNS_KEY`,
    `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC` and `PUSH_RELAY_SERVE=true`: the
    Cloud sends its own pushes directly and serves the relay
@@ -511,11 +511,11 @@ app (`sh.opendesk.app`) needs three things (`contracts/native.md`):
    send only the Cloud's own. Create the key for both Sandbox and Production:
    each device registers with its environment, and debug builds use Sandbox.
 2. **App Attest** (the app's stand-in for Turnstile): set
-   `app_attest_app_ids = "<team id>.sh.opendesk.app"` in `terraform.tfvars`
+   `app_attest_app_ids = "<team id>.de.swovo.opendesk"` in `terraform.tfvars`
    and apply. Without it, the iPhone app cannot pass the human check on login,
    registration and password reset while Turnstile is on.
 3. **Associated domains** (passkeys and ticket links): set the `production`
-   environment variable `APPLE_APP_IDS` to `<team id>.sh.opendesk.app`. The
+   environment variable `APPLE_APP_IDS` to `<team id>.de.swovo.opendesk`. The
    next Pages deploy writes
    `https://app.opendesk.sh/.well-known/apple-app-site-association` with
    `webcredentials` and `applinks` for that id (served as `application/json`
@@ -537,7 +537,7 @@ In the `production` environment, from `terraform output`:
 | variable | `ECS_MIGRATE_NETWORK` | `migrate_network_configuration` |
 | variable | `CLOUDFLARE_ACCOUNT_ID` | your account id |
 | variable | `WEB_POSTHOG_KEY`, `WEB_POSTHOG_HOST`, `TURNSTILE_SITE_KEY` | browser-side keys (optional) |
-| variable | `APPLE_APP_IDS` | `<team id>.sh.opendesk.app` for the apple-app-site-association (optional, step 10) |
+| variable | `APPLE_APP_IDS` | `<team id>.de.swovo.opendesk` for the apple-app-site-association (optional, step 10) |
 | variable | `MAILBOX_OAUTH` | mailbox sign-in the wizard offers: `google`, `microsoft`, `google,microsoft` or `none` (default `microsoft`, step 7) |
 | variable | `MAILBOX_IMAP` | whether mailboxes may receive over IMAP, matching the API's `MAILBOX_IMAP` (default `false`, step 7) |
 | secret | `CLOUDFLARE_API_TOKEN` | the token from step 2 |

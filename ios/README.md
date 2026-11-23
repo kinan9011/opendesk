@@ -1,6 +1,6 @@
 # opendesk for iPhone
 
-The SwiftUI app uses the same API as the web app. Its bundle ID is `io.github.kinan9011.opendesk`.
+The SwiftUI app uses the same API as the web app. Its bundle ID is `de.swovo.opendesk`.
 See [the native contract](../contracts/native.md) for authentication, push, and client behaviour.
 
 ## Build checks
@@ -23,7 +23,7 @@ new build.
 
 Repository Actions settings:
 
-- Variable `IOS_TEAM_ID`: the Apple Developer team that owns `io.github.kinan9011.opendesk`.
+- Variable `IOS_TEAM_ID`: the Apple Developer team that owns `de.swovo.opendesk`.
 - Secrets `APPLE_API_KEY`, `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`: the App Store
   Connect team API key that also notarizes the desktop apps. `APPLE_API_KEY` holds
   the base64-encoded `.p8`. Uploading and automatic signing need the Admin role, or

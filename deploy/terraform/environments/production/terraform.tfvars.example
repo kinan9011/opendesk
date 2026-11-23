@@ -81,9 +81,9 @@ microsoft_mailbox_oauth = true
 # Native apps (contracts/native.md).
 # apns_key_id        = "ABC123DEFG"
 # apns_team_id       = "ABCDE12345"
-# apns_topic         = "sh.opendesk.app"
+# apns_topic         = "de.swovo.opendesk"
 # push_relay_serve   = true             # relay pushes for self-hosted instances that opt in
-# app_attest_app_ids = "ABCDE12345.sh.opendesk.app"
+# app_attest_app_ids = "ABCDE12345.de.swovo.opendesk"
 
 # nats_mode         = "external"           # Synadia Cloud or another managed NATS
 # external_nats_url = "tls://connect.ngs.global"

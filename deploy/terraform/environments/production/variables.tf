@@ -414,7 +414,7 @@ variable "apns_team_id" {
 variable "apns_topic" {
   description = "APNS_TOPIC: the iPhone app's bundle id."
   type        = string
-  default     = "sh.opendesk.app"
+  default     = "de.swovo.opendesk"
 }
 
 variable "push_relay_serve" {

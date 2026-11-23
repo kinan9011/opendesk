@@ -32,7 +32,7 @@ const channel = /-/.test(version) ? "beta" : "latest";
 
 /** @type {import("electron-builder").Configuration} */
 module.exports = {
-  appId: "io.github.kinan9011.opendesk.desktop",
+  appId: "de.swovo.opendesk.desktop",
   productName: "opendesk",
   // Otherwise derived from the package name (@opendesk/desktop), which Linux
   // targets refuse as a file name.

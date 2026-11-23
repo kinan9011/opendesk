@@ -176,7 +176,7 @@ services:
       APNS_KEY: ${APNS_KEY:-}
       APNS_KEY_ID: ${APNS_KEY_ID:-}
       APNS_TEAM_ID: ${APNS_TEAM_ID:-}
-      APNS_TOPIC: ${APNS_TOPIC:-io.github.kinan9011.opendesk}
+      APNS_TOPIC: ${APNS_TOPIC:-de.swovo.opendesk}
       APP_ATTEST_APP_IDS: ${APP_ATTEST_APP_IDS:-}
     volumes:
       - ${OPENDESK_DATA:-opendesk-data}:/data
