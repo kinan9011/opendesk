@@ -1,11 +1,12 @@
-# Native apps (desktop and iPhone)
+# Native apps (desktop, iPhone and Android)
 
-Two native clients sit on the same public API as the web app (`contracts/api.md`):
+Three native clients sit on the same public API as the web app (`contracts/api.md`):
 
 | app | path | what it is |
 | --- | --- | --- |
 | Desktop | `desktop/` | Electron shell (macOS, Windows, Linux) that loads the instance's own web app in a window and adds what a browser cannot: OS notifications, a dock/taskbar badge, `opendesk://` deep links, auto-update, a translucent sidebar |
 | iPhone | `ios/` | Native SwiftUI app (`de.swovo.opendesk`, iOS 26+) for daily work: inbox with folders, views, team inboxes, filters, bulk edits and search; new tickets; the ticket view (reply, note, side conversations, saved replies, attachments, details and custom fields, merge); live chat; notifications; Ollie (ticket AI and the assistant with approvals); Collab mail; contacts and companies; knowledge base and changelog; the internal wiki (its sections, favorites, private and team pages, the trash with Undo, verified pages, following, comment threads, database rows as a list, the web's blocks read as links and cards, and pages holding them edited as HTML; database views, values and inline comments stay on the web); reports; Spaces and the Everywhere lists; several signed-in accounts; personal settings (profile, security, notification preferences, saved replies, views, agent-to-agent) and every workspace settings page, grouped as on the web and read-only below admin. Email design, Import, provider sign-ins for mailboxes, Collab accounts and MCP tools, rich signatures and image uploads open the web app in an in-app browser that keeps its own web session |
+| Android | `android/` | Kotlin and Jetpack Compose app (`de.swovo.opendesk`, Android 9+, minSdk 28, target 36) with the iPhone app's features, ported in waves. Phones, tablets and foldables: the shell adapts to the window width (below). It follows the iPhone app's behaviour on this API; the sections below say where Android differs (human check, push, App Links) |
 
 Both work against opendesk Cloud and any self-hosted instance. The instance is chosen at
 runtime, never at build time.
@@ -15,6 +16,11 @@ same tag uploads the iOS build to TestFlight beside it, without holding the rele
 back. iOS Debug and Release simulator builds are part of required CI; iOS release
 builds use production push and App Attest entitlements. Signing and upload are in
 `ios/README.md`.
+
+The Android build (debug build, lint and unit tests) is part of required CI. A `v*` tag also
+uploads the signed Android bundle to the Google Play internal track beside the release, without
+holding it back, and only when the upload secrets exist: without them that job passes and says
+so. Signing and upload are in `android/README.md`.
 
 ## Finding an instance
 
@@ -63,7 +69,8 @@ type AuthConfig = { /* existing members */
   native: {
     app_attest: boolean;                  // App Attest proofs are accepted in place of Turnstile
     push: "direct" | "relay" | "off";     // how this instance reaches iPhones (see Push)
-    relay_url: string | null;             // the relay origin when push = "relay"
+    android_push: "direct" | "relay" | "off"; // how this instance reaches Android phones (see Push (Android))
+    relay_url: string | null;             // the relay origin when push or android_push = "relay"
   };
 };
 ```
@@ -75,8 +82,9 @@ account, `od_rt_<user id hex>`, `contracts/tokens.md`) and never see it. The des
 the web app, so it can hold several accounts at once like any browser. The iPhone app has no cookie jar it trusts, so it receives the refresh token
 in the response body and keeps it in the Keychain.
 
-- A request is a **native request** when it carries `OD-Client: ios/<version>` **and no
-  `Origin` header**. Browsers always send `Origin` on `POST`, so script in a page can never
+- A request is a **native request** when it carries `OD-Client: ios/<version>` or
+  `OD-Client: android/<version>` **and no `Origin` header**. The app name is the whole prefix up
+  to the slash: `android`, `androidx/1` and `Android/1` are not native clients. Browsers always send `Origin` on `POST`, so script in a page can never
   read a refresh token from a body.
 - Every endpoint that issues a session (`/v1/auth/register`, `/login`, `/mfa`,
   `/oauth/exchange`, `/passkey/login/finish`, `/v1/auth/refresh`) answers a native request
@@ -85,7 +93,7 @@ in the response body and keeps it in the Keychain.
   outside the grace window revokes it, 30-day cap.
 - `POST /v1/auth/refresh` and `POST /v1/auth/logout` accept `{ "refresh_token": "…" }` in the
   body when there is no cookie.
-- Sessions record their client (`sessions.client`: `web`, `desktop`, `ios`), taken from
+- Sessions record their client (`sessions.client`: `web`, `desktop`, `ios`, `android`), taken from
   `OD-Client` (`desktop/<version>` is sent by the desktop shell's user agent suffix
   `opendesk-desktop/<version>`). `GET /v1/me/sessions` items gain `client`.
 - **Several accounts on the iPhone.** The app holds up to 5 accounts at once, on one server or
@@ -140,6 +148,23 @@ Verification (`internal/appattest`, Apple's App Attest server rules):
 `app_attest_keys`: `key_id` (pk), `app_id`, `public_key`, `counter`, `environment`,
 `created_at`, `last_used_at`. Keys unused for 180 days are deleted by a periodic job.
 
+### Human check on Android
+
+Login, registration and password reset stay behind a human check, and the Android app uses
+Turnstile, the check the web uses, so it works on every instance, self-hosted ones included. The
+app renders the instance's Turnstile widget (`turnstileSiteKey` from `config.json`) in a WebView
+whose page is loaded with the app origin (`https://<app host>/`) as its base URL, so the hostname
+Turnstile reports is the app's own and the server's hostname check (`internal/captcha`) passes. The
+token goes in `turnstile_token` as on the web. The WebView:
+
+- has one message listener, limited to the app origin's main frame, and no JavaScript interface
+  object; the widget posts its token (or a failure) to it;
+- has no file or content access, refuses mixed content, never opens another window and refuses every
+  top-level navigation away from its page.
+
+A native Android request sends no `app_attest`. Play Integrity, the App Attest twin, is not used: it
+needs Google-side keys self-hosted instances do not have.
+
 ### OAuth sign-in from a native client
 
 Google and other providers refuse embedded browsers, so native clients run OAuth in the
@@ -173,19 +198,28 @@ associated with that host: Cloud (`webcredentials:app.opendesk.sh`, served in
 `/.well-known/apple-app-site-association` on the app origin). Self-hosted instances sign in
 with password, OAuth or SSO in the app.
 
+On Android the same association is Digital Asset Links: `GET /.well-known/assetlinks.json` on the
+app origin (Cloud: `app.opendesk.sh`, written by the Pages build; a self-hosted instance serves it
+itself) answers `application/json` with one statement for the `android_app` target, relations
+`delegate_permission/common.handle_all_urls` (App Links for ticket links) and
+`delegate_permission/common.get_login_creds` (passkeys). The package name and the SHA-256
+signing-certificate fingerprints come only from configuration (`ANDROID_APP_PACKAGE`,
+`ANDROID_APP_FINGERPRINTS`, both or neither, validated at boot, no defaults): without them the file
+is not served. Self-hosted instances sign in with password, OAuth or SSO in the app, as on iPhone.
+
 ## Push (iPhone)
 
 ### Devices
 
 | method | path | body → response |
 | --- | --- | --- |
-| POST | `/v1/me/devices` | `{platform: "ios", token?: string /* APNs token, hex */, relay_token?: string, environment: "production" \| "sandbox", app_version, name}` → `Device`. Exactly one of `token` (push = direct) or `relay_token` (push = relay). Upserts by token; binds the device to the calling session |
+| POST | `/v1/me/devices` | `{platform: "ios" \| "android", token?: string /* APNs token in hex (ios) or FCM registration token (android) */, relay_token?: string, environment: "production" \| "sandbox", app_version, name}` → `Device`. Exactly one of `token` (the platform's push is direct) or `relay_token` (relay). Upserts by token; binds the device to the calling session. An Android device always stores `production` |
 | GET | `/v1/me/devices` | → `Device[]` for the user |
 | PATCH | `/v1/me/devices/{id}` | `{muted_types?: NotificationType[]}` → `Device` |
 | DELETE | `/v1/me/devices/{id}` | → 204 |
 
 ```ts
-type Device = { id: string; platform: "ios"; name: string; app_version: string; environment: "production" | "sandbox";
+type Device = { id: string; platform: "ios" | "android"; name: string; app_version: string; environment: "production" | "sandbox";
   muted_types: string[]; current: boolean /* bound to the caller's session */; created_at: string; last_push_at: string | null };
 ```
 
@@ -244,13 +278,13 @@ device's environment, topic `APNS_TOPIC` (default `de.swovo.opendesk`).
 
 ### Relay
 
-Served by an instance with an APNs key and `PUSH_RELAY_SERVE=true` (Cloud). The relay sees
+Served by an instance with an APNs key or an FCM account and `PUSH_RELAY_SERVE=true` (Cloud). The relay sees
 which instance pushes and the notification type and number, never ticket text, names or
 email addresses.
 
 | method | path | body → response |
 | --- | --- | --- |
-| POST | `/v1/push/relay/register` | `{token, environment, instance: "<instance API origin>"}` → `{relay_token}`. Called by the app. `relay_token` is `d.Box`-sealed `{token, environment, instance}`; only the relay can open it. Rate limited per IP |
+| POST | `/v1/push/relay/register` | `{platform?: "ios" \| "android", token, environment, instance: "<instance API origin>"}` → `{relay_token}`. Called by the app. `relay_token` is `d.Box`-sealed `{token, environment, instance}`; only the relay can open it. Rate limited per IP |
 | POST | `/v1/push/relay/send` | `{relay_token, push: {kind: "alert" \| "badge", type?, notification_id?, ticket_id?, ticket_number?, workspace_id?, badge}}` → 204, `410 gone` when APNs drops the token. Signed (below). Rate limited per instance |
 | GET | `/v1/push/instance-key` | on every instance: `{public_key}` (Ed25519, base64url) |
 
@@ -264,6 +298,55 @@ email addresses.
 So a leaked relay token is useless to anyone but the instance that registered it. The
 instance key is derived from `AUTH_SECRET` (HKDF-SHA256, info `opendesk-push-instance/v1`)
 and needs no storage.
+
+## Push (Android)
+
+Android phones use the same `/v1/me/devices`, the same session binding and deletion rules, the same
+`hd.Notify` job and worker, and the same per-type and per-device mutes as iPhones. What differs:
+
+- **Mode per platform.** `native.android_push` is `direct` when the instance has an FCM service
+  account (`FCM_SERVICE_ACCOUNT`, the Firebase key as JSON or base64 of it), `relay` when it has
+  `PUSH_RELAY_URL` and no account, else `off`. An instance may push to iPhones directly and to
+  Android through the relay, or the reverse. `POST /v1/me/devices` answers `422 push_unavailable` for
+  the mode a platform does not have.
+- **Provider.** Firebase Cloud Messaging HTTP v1 (`POST /v1/projects/<project>/messages:send`, OAuth
+  access token from the service account, scope `firebase.messaging`, token endpoint
+  `oauth2.googleapis.com` only). `404`, `UNREGISTERED` and `403 SENDER_ID_MISMATCH` delete the
+  device. Errors name the HTTP status and FCM's error code, never a token or a message.
+- **Payload.** An alert carries identifiers, the type, the ticket number and the badge, and never
+  ticket text, a subject, a name or an address, direct or relayed:
+
+```jsonc
+{ "message": { "token": "<registration token>",
+    "android": { "priority": "HIGH", "ttl": "86400s", "collapse_key": "<notification id>",
+      "notification": { "title_loc_key": "push_<type>_title", "body_loc_key": "push_<type>_body",
+                        "body_loc_args": ["1234"], "tag": "<ticket id, else the type>", "notification_count": 3 } },
+    "data": { "v": "1", "kind": "alert", "server": "<API_URL>", "type": "customer_replied", "badge": "3",
+              "workspace_id": "…", "notification_id": "…", "ticket_id": "…", "ticket_number": "1234" } } }
+```
+
+  `body_loc_args` and `ticket_number` exist only for a notification with a ticket. A badge update
+  (reading notifications) is data only: `{"v":"1","kind":"badge","badge":"0"}`, priority `NORMAL`,
+  `collapse_key` `badge`. As on iPhone, the app reads `server` and `workspace_id` to find the account
+  a push is for.
+- **Text** comes from the app's strings (`android/app/src/main/res/values/strings.xml`): a title
+  and a body for every notification type, named `push_<type>_title` and `push_<type>_body`
+  (`internal/push` tests that each type has both). The body may show the ticket number (`%1$s`, the
+  only argument); the title gets none.
+- **Relay.** The relay register body takes `platform` (`ios` default, or `android`); the platform is
+  sealed inside the relay token beside the token and the instance (`p`), so the relay, not the
+  sender, decides which provider receives it, and a token sealed before Android existed opens as an
+  iPhone's. A relay serves a platform only when it holds that platform's key (`APNS_KEY` or
+  `FCM_SERVICE_ACCOUNT`; `PUSH_RELAY_SERVE` needs at least one). The relay sees the instance, the
+  type, the number and the badge, never ticket text, as for iPhones.
+
+### Adaptive layout
+
+The window width class (not the device type) chooses the navigation, so folding, rotating and
+split screen follow it: under 600 dp a bottom bar with the iPhone's tabs, 600 to 839 dp a navigation
+rail with every section, 840 dp and up a permanent drawer 240 dp wide (the web's `--pane-nav`, 15rem)
+beside the work panel, the same sections as the web sidebar. Light and dark themes follow the system;
+colours are `brand/tokens.css` and the web theme tokens, type is Geist and Geist Mono.
 
 ## Web Push (browsers)
 
@@ -384,5 +467,7 @@ type UpdateState =
 | `APP_ATTEST_DEVELOPMENT` | API | also accept development-environment attestations (debug builds) |
 | `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC` | API | APNs token auth; with a key, push = direct |
 | `PUSH_RELAY_URL` | API (self-hosted) | relay origin; without an APNs key, push = relay |
-| `PUSH_RELAY_SERVE` | API (Cloud) | serve `/v1/push/relay/*` (needs an APNs key) |
+| `PUSH_RELAY_SERVE` | API (Cloud) | serve `/v1/push/relay/*` (needs an APNs key or an FCM account) |
 | `APPLE_APP_IDS` | Pages build | app ids written into `apple-app-site-association` |
+| `FCM_SERVICE_ACCOUNT` | API | Firebase service account key (JSON or base64 of it); with it, Android push = direct |
+| `ANDROID_APP_PACKAGE`, `ANDROID_APP_FINGERPRINTS` | API (self-hosted) and Pages build | the Android app's application id and its comma-separated SHA-256 signing-certificate fingerprints (`AB:CD:…`, 32 pairs), written into `/.well-known/assetlinks.json`; both or neither, no defaults |

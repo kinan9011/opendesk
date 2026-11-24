@@ -28,6 +28,9 @@ name: Deploy
 #            CLOUDFLARE_ACCOUNT_ID, WEB_POSTHOG_KEY, WEB_POSTHOG_HOST, TURNSTILE_SITE_KEY,
 #            APPLE_APP_IDS (TEAMID.bundle ids for app.opendesk.sh's
 #            apple-app-site-association; unset writes none),
+#            ANDROID_APP_PACKAGE and ANDROID_APP_FINGERPRINTS (the Android app's package and
+#            SHA-256 signing certificate fingerprints for app.opendesk.sh's
+#            assetlinks.json; unset writes none),
 #            MAILBOX_OAUTH (mailbox sign-in the wizard offers: "google",
 #            "microsoft", "google,microsoft" or "none"; unset means "microsoft")
 #   secrets: CLOUDFLARE_API_TOKEN
@@ -453,6 +456,8 @@ jobs:
           WEB_POSTHOG_HOST: ${{ vars.WEB_POSTHOG_HOST }}
           TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
           APPLE_APP_IDS: ${{ vars.APPLE_APP_IDS }}
+          ANDROID_APP_PACKAGE: ${{ vars.ANDROID_APP_PACKAGE }}
+          ANDROID_APP_FINGERPRINTS: ${{ vars.ANDROID_APP_FINGERPRINTS }}
           MAILBOX_OAUTH: ${{ vars.MAILBOX_OAUTH || 'microsoft' }}
           # Help centers at https://<slug>.<HELP_DOMAIN> (contracts/native.md "helpDomain").
           # The repository variable is set once the help zone and its worker serve

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/useopendesk/opendesk/internal/auth"
+	"github.com/useopendesk/opendesk/internal/config"
 	"github.com/useopendesk/opendesk/internal/crypto"
 	"github.com/useopendesk/opendesk/internal/db"
 	"github.com/useopendesk/opendesk/internal/displayname"
@@ -30,7 +31,7 @@ var notificationTypeRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 // CoreDevice is a phone that receives pushes (contracts/native.md "Devices").
 type CoreDevice struct {
 	ID          uuid.UUID  `json:"id"`
-	Platform    string     `json:"platform" enum:"ios"`
+	Platform    string     `json:"platform" enum:"ios,android"`
 	Name        string     `json:"name"`
 	AppVersion  string     `json:"app_version"`
 	Environment string     `json:"environment" enum:"production,sandbox"`
@@ -61,12 +62,35 @@ func loadDevice(ctx context.Context, q db.Querier, p *auth.Principal, id uuid.UU
 }
 
 type coreDeviceCreate struct {
-	Platform    string `json:"platform" enum:"ios"`
-	Token       string `json:"token,omitempty" maxLength:"200" doc:"APNs device token, hex (push = direct)"`
+	Platform    string `json:"platform" enum:"ios,android"`
+	Token       string `json:"token,omitempty" maxLength:"1024" doc:"APNs device token in hex (ios) or FCM registration token (android), for push = direct"`
 	RelayToken  string `json:"relay_token,omitempty" maxLength:"2048" doc:"From the push relay (push = relay)"`
-	Environment string `json:"environment" enum:"production,sandbox"`
+	Environment string `json:"environment" enum:"production,sandbox" doc:"APNs environment; Android has one and sends production"`
 	AppVersion  string `json:"app_version" maxLength:"40"`
 	Name        string `json:"name" maxLength:"200"`
+}
+
+// deviceToken normalizes a push token and reports whether it has the shape its platform's
+// provider issues: hex for APNs, the FCM registration token charset for Android.
+func deviceToken(platform, raw string) (string, bool) {
+	switch platform {
+	case "ios":
+		return push.NormalizeDeviceToken(raw)
+	case "android":
+		return push.NormalizeFCMToken(raw)
+	}
+	return "", false
+}
+
+// pushModeFor is how this instance reaches phones of a platform: direct, relay or off.
+func pushModeFor(cfg *config.Config, platform string) string {
+	switch platform {
+	case "ios":
+		return cfg.PushMode()
+	case "android":
+		return cfg.AndroidPushMode()
+	}
+	return "off"
 }
 
 func (s *svc) registerDevices(api huma.API) {
@@ -86,9 +110,9 @@ func (s *svc) registerDevices(api huma.API) {
 			var mode, secret string
 			switch {
 			case b.Token != "" && b.RelayToken == "":
-				tok, ok := push.NormalizeDeviceToken(b.Token)
+				tok, ok := deviceToken(b.Platform, b.Token)
 				if !ok {
-					return nil, httpx.Validation("token must be an APNs device token in hex.")
+					return nil, httpx.Validation("token must be this platform's push token (APNs hex for ios, an FCM registration token for android).")
 				}
 				mode, secret = "direct", tok
 			case b.RelayToken != "" && b.Token == "":
@@ -96,14 +120,18 @@ func (s *svc) registerDevices(api huma.API) {
 			default:
 				return nil, httpx.Validation("Send exactly one of token and relay_token.")
 			}
-			if s.d.Cfg.PushMode() != mode {
+			if pushModeFor(s.d.Cfg, b.Platform) != mode {
 				return nil, httpx.E(422, "push_unavailable", "This server does not send notifications that way.")
 			}
 			sealed, err := s.d.Box.Seal([]byte(secret))
 			if err != nil {
 				return nil, httpx.Wrap(err)
 			}
-			name := displayname.CleanOr(b.Name, displayname.Workspace, "iPhone")
+			fallback, env := "iPhone", b.Environment
+			if b.Platform == push.PlatformAndroid {
+				fallback, env = "Android", push.EnvProduction // FCM has no sandbox
+			}
+			name := displayname.CleanOr(b.Name, displayname.Workspace, fallback)
 			version := truncate(b.AppVersion, 40)
 			hash := crypto.HashToken(mode + ":" + secret)
 			var dev CoreDevice
@@ -123,8 +151,8 @@ func (s *svc) registerDevices(api huma.API) {
 				case db.IsNotFound(err):
 					id = ids.New()
 					if _, err := tx.Exec(ctx, `INSERT INTO push_devices (id, user_id, session_id, platform, mode, token_hash, token_sealed,
-						environment, name, app_version) VALUES ($1, $2, $3, 'ios', $4, $5, $6, $7, $8, $9)`,
-						id, p.UserID, p.SessionID, mode, hash, sealed, b.Environment, name, version); err != nil {
+						environment, name, app_version) VALUES ($1, $2, $3, $10, $4, $5, $6, $7, $8, $9)`,
+						id, p.UserID, p.SessionID, mode, hash, sealed, env, name, version, b.Platform); err != nil {
 						return err
 					}
 				case err != nil:
@@ -133,10 +161,10 @@ func (s *svc) registerDevices(api huma.API) {
 					// The token now belongs to this sign-in. Another person's mute choices do
 					// not carry over.
 					if _, err := tx.Exec(ctx, `UPDATE push_devices SET user_id = $2, session_id = $3, token_sealed = $4, environment = $5,
-						name = $6, app_version = $7, updated_at = now(),
+						name = $6, app_version = $7, platform = $8, updated_at = now(),
 						muted_types = CASE WHEN user_id = $2 THEN muted_types ELSE '{}' END,
 						last_push_at = CASE WHEN user_id = $2 THEN last_push_at ELSE NULL END
-						WHERE id = $1`, id, p.UserID, p.SessionID, sealed, b.Environment, name, version); err != nil {
+						WHERE id = $1`, id, p.UserID, p.SessionID, sealed, env, name, version, b.Platform); err != nil {
 						return err
 					}
 				}
@@ -146,7 +174,7 @@ func (s *svc) registerDevices(api huma.API) {
 				}
 				if prevUser != p.UserID || prevSession != p.SessionID {
 					if _, err := auditUser(ctx, tx, p, p.UserID, "push_device.registered", map[string]any{"device_id": id,
-						"platform": "ios", "environment": b.Environment, "name": name}); err != nil {
+						"platform": b.Platform, "environment": env, "name": name}); err != nil {
 						return err
 					}
 				}

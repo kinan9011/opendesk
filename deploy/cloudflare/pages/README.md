@@ -62,7 +62,9 @@ same object as JSON, which the desktop and iPhone apps read to find the API
 (`contracts/native.md`). With `APPLE_APP_IDS` set it also writes
 `.well-known/apple-app-site-association`: `webcredentials` (passkeys on
 app.opendesk.sh) and `applinks` (ticket links `/inbox/*/<id>`, `/views/*/<id>`
-and `/tickets/<id>` open in the iPhone app) for those app ids. Env vars:
+and `/tickets/<id>` open in the iPhone app) for those app ids. With `ANDROID_APP_PACKAGE` and
+`ANDROID_APP_FINGERPRINTS` set it writes `.well-known/assetlinks.json` (passkeys and
+ticket links for the Android app). Env vars:
 
 | Env | Default |
 | --- | --- |
@@ -72,6 +74,8 @@ and `/tickets/<id>` open in the iPhone app) for those app ids. Env vars:
 | `WEB_POSTHOG_HOST` | unset |
 | `TURNSTILE_SITE_KEY` | unset |
 | `APPLE_APP_IDS` | unset (no apple-app-site-association). Comma-separated `TEAMID.bundle` |
+| `ANDROID_APP_PACKAGE` | unset (no assetlinks.json). The Android application id; set together with `ANDROID_APP_FINGERPRINTS` |
+| `ANDROID_APP_FINGERPRINTS` | unset. Comma-separated SHA-256 signing certificate fingerprints (`AB:CD:...`, 32 pairs) |
 | `MAILBOX_OAUTH` | unset (the wizard follows the API). `google`, `microsoft`, `google,microsoft` or `none`: the providers whose mailbox sign-in the wizard offers. deploy.yml sets it from the repository variable, default `microsoft`. Keep it in step with the API's `GOOGLE_MAILBOX_OAUTH` and `MICROSOFT_MAILBOX_OAUTH` |
 
 Test it with `node --test deploy/cloudflare/pages/app/write-config.test.mjs`.
@@ -85,6 +89,7 @@ Headers (`app/_headers`) match what the Go binary sends for the same files:
 - `/config.js`, `/config.json`: `no-store`
 - `/.well-known/apple-app-site-association`: `Content-Type: application/json`
   (the file has no extension), `max-age=3600`
+- `/.well-known/assetlinks.json`: `Content-Type: application/json`, `max-age=3600`
 - HTML: Pages' default `max-age=0, must-revalidate`
 
 SPA fallback needs no rule: an output with no top-level `404.html` makes Pages serve

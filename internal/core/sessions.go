@@ -291,7 +291,7 @@ type CoreSession struct {
 	CreatedAt  time.Time `json:"created_at"`
 	LastUsedAt time.Time `json:"last_used_at"`
 	Current    bool      `json:"current"`
-	Client     string    `json:"client" enum:"web,desktop,ios" doc:"The app the session signed in from"`
+	Client     string    `json:"client" enum:"web,desktop,ios,android" doc:"The app the session signed in from"`
 }
 
 func (s *svc) registerSessions(api huma.API) {

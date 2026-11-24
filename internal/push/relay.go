@@ -109,12 +109,20 @@ func NormalizeInstance(raw string, dev bool) (string, error) {
 	return u.Scheme + "://" + strings.ToLower(u.Host) + strings.TrimRight(u.EscapedPath(), "/"), nil
 }
 
-// RelayToken is what a relay token seals: the APNs token, its environment and the only
-// instance allowed to push to it.
+// Platforms a push device belongs to.
+const (
+	PlatformIOS     = "ios"
+	PlatformAndroid = "android"
+)
+
+// RelayToken is what a relay token seals: the APNs or FCM token, its environment, its
+// platform and the only instance allowed to push to it. A token sealed without a platform
+// is an iPhone's.
 type RelayToken struct {
 	Token       string `json:"t"`
 	Environment string `json:"e"`
 	Instance    string `json:"i"`
+	Platform    string `json:"p,omitempty"`
 }
 
 // SealRelayToken seals t with the relay's key; only the relay can open it.
@@ -138,6 +146,13 @@ func OpenRelayToken(box *crypto.Box, s string) (RelayToken, error) {
 	}
 	if t.Token == "" || t.Instance == "" {
 		return t, errors.New("push: relay token is incomplete")
+	}
+	switch t.Platform {
+	case "":
+		t.Platform = PlatformIOS
+	case PlatformIOS, PlatformAndroid:
+	default:
+		return t, errors.New("push: relay token is for an unknown platform")
 	}
 	return t, nil
 }

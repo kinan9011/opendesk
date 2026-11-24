@@ -40,6 +40,8 @@ type Deps struct {
 	Plan *plan.Service
 	// APNs sends pushes to the iPhone app; nil unless APNS_KEY is set (push = direct).
 	APNs *push.APNs
+	// FCM sends pushes to the Android app; nil unless FCM_SERVICE_ACCOUNT is set (Android push = direct).
+	FCM *push.FCM
 	// Overview holds the areas' sidebar numbers for GET /v1/me/overview; each area sets
 	// its own while registering.
 	Overview OverviewParts

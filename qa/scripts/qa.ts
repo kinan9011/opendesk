@@ -119,6 +119,13 @@ const AREAS: Area[] = [
       },
     ],
   },
+  {
+    name: "android",
+    match: /^android\//,
+    checks: () => [
+      { name: "gradle (assembleDebug, lint, unit tests)", dir: "android", cmd: ["./gradlew", "assembleDebug", "lint", "testDebugUnitTest"] },
+    ],
+  },
   { name: "terraform", match: /^deploy\/terraform\//, checks: () => [{ name: "fmt and validate", dir: ".", cmd: ["make", "tf-check"] }] },
   { name: "installer", match: /^(deploy\/(install|self-host|caddy)\/|docker-compose\.yml$)/, checks: () => [{ name: "installer checks", dir: ".", cmd: ["make", "installer-check"] }] },
 ];

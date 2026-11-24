@@ -42,6 +42,7 @@ jobs:
       site: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.site }}
       docs: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.docs }}
       ios: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.ios }}
+      android: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.android }}
       realtime: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.realtime }}
       e2e: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.e2e }}
       qa: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.qa }}
@@ -66,6 +67,8 @@ jobs:
               - '**/*.go'
               - 'migrations/**'
               - 'internal/**'
+              # The Android push strings test reads the app's strings.
+              - 'android/app/src/main/res/values/strings.xml'
             migrations:
               - *shared
               - 'migrations/**'
@@ -95,6 +98,14 @@ jobs:
               - *shared
               - 'ios/**'
               - '.github/workflows/ios.yml'
+            android:
+              - *shared
+              - 'android/**'
+              - '.github/workflows/android.yml'
+              # The palette test reads the brand and web tokens and the shell's pane width.
+              - 'brand/tokens.css'
+              - 'web/src/styles/app.css'
+              - 'web/src/app/AppLayout.tsx'
             realtime:
               - *shared
               - 'realtime/**'
@@ -689,10 +700,16 @@ jobs:
     if: needs.changes.outputs.ios == 'true'
     uses: ./.github/workflows/ios.yml
 
+  android:
+    name: Android
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    uses: ./.github/workflows/android.yml
+
   ci-status:
     name: CI status
     runs-on: ubuntu-latest
-    needs: [changes, secrets, go, migrations, web, admin, site, docs, ios, realtime, e2e, qa, images, installer, terraform, cloudflare, help-worker]
+    needs: [changes, secrets, go, migrations, web, admin, site, docs, ios, android, realtime, e2e, qa, images, installer, terraform, cloudflare, help-worker]
     if: always()
     steps:
       # The one check to require in branch protection. Skipped jobs pass;

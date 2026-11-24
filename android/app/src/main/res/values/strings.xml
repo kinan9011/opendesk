@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">
+    <string name="app_name" translatable="false">opendesk</string>
+    <string name="nav_main">Main</string>
+    <string name="nav_workspace">Workspace</string>
+    <string name="nav_inbox">Inbox</string>
+    <string name="nav_notifications">Notifications</string>
+    <string name="nav_contacts">Contacts</string>
+    <string name="nav_kb">Knowledge base</string>
+    <string name="nav_wiki">Wiki</string>
+    <string name="nav_reports">Reports</string>
+    <string name="nav_settings">Settings</string>
+    <string name="placeholder_body">This section arrives in a later release.</string>
+
+    <!-- Used by name when Firebase shows a push, so nothing in code refers to them.
+         Push notification text: Firebase shows these by key (contracts/native.md "Push (Android)"). -->
+    <string name="push_ai_balance_low_body">Top up to keep Ollie answering</string>
+    <string name="push_ai_balance_low_title">AI balance is running low</string>
+    <string name="push_ai_balance_out_body">Top up in billing settings</string>
+    <string name="push_ai_balance_out_title">AI balance is used up</string>
+    <string name="push_ai_cap_reached_body">The chat agent reached its monthly cap</string>
+    <string name="push_ai_cap_reached_title">Monthly AI cap reached</string>
+    <string name="push_ai_handoff_body">Ollie handed ticket #%1$s to the team</string>
+    <string name="push_ai_handoff_title">A person is needed</string>
+    <string name="push_ai_key_failed_body">Check your AI provider key in settings</string>
+    <string name="push_ai_key_failed_title">AI provider key problem</string>
+    <string name="push_assigned_body">Ticket #%1$s is yours now</string>
+    <string name="push_assigned_title">Assigned to you</string>
+    <string name="push_auto_recharge_failed_body">We could not recharge your AI balance</string>
+    <string name="push_auto_recharge_failed_title">Auto-recharge failed</string>
+    <string name="push_collab_assigned_body">A mail conversation was assigned to you</string>
+    <string name="push_collab_assigned_title">Conversation assigned to you</string>
+    <string name="push_collab_mention_body">In a comment on a mail conversation</string>
+    <string name="push_collab_mention_title">You were mentioned</string>
+    <string name="push_customer_replied_body">On ticket #%1$s</string>
+    <string name="push_customer_replied_title">Customer replied</string>
+    <string name="push_import_finished_body">Your history import has finished</string>
+    <string name="push_import_finished_title">Import finished</string>
+    <string name="push_mentioned_body">In a note on ticket #%1$s</string>
+    <string name="push_mentioned_title">You were mentioned</string>
+    <string name="push_new_ticket_body">Ticket #%1$s came in and nobody is assigned</string>
+    <string name="push_new_ticket_title">New ticket</string>
+    <string name="push_scheduled_reply_failed_body">It is back in your reply box as a draft</string>
+    <string name="push_scheduled_reply_failed_title">Scheduled reply not sent</string>
+    <string name="push_sla_breached_body">Ticket #%1$s missed its target</string>
+    <string name="push_sla_breached_title">Target missed</string>
+    <string name="push_support_channel_unhealthy_body">Test the connection and check its provider setup</string>
+    <string name="push_support_channel_unhealthy_title">Support channel needs attention</string>
+    <string name="push_team_joined_body">An admin joined a team you lead</string>
+    <string name="push_team_joined_title">Team changes</string>
+    <string name="push_thread_replied_body">On ticket #%1$s</string>
+    <string name="push_thread_replied_title">Side conversation answered</string>
+    <string name="push_wiki_comment_body">On a wiki page</string>
+    <string name="push_wiki_comment_title">New comment</string>
+    <string name="push_wiki_mention_body">On a wiki page</string>
+    <string name="push_wiki_mention_title">You were mentioned</string>
+    <string name="push_wiki_reminder_body">In a wiki page</string>
+    <string name="push_wiki_reminder_title">Your reminder is due</string>
+</resources>

@@ -152,6 +152,12 @@ func Build(ctx context.Context, cfg *config.Config, log *slog.Logger) (*deps.Dep
 		}
 	}
 
+	if cfg.FCMServiceAccount != "" {
+		if d.FCM, err = push.NewFCM(cfg.FCMServiceAccount); err != nil {
+			return nil, nil, err
+		}
+	}
+
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &events.PruneWorker{Pool: database.Direct, Retention: cfg.EventRetention})
 	periodic := []*river.PeriodicJob{events.PrunePeriodic()}
@@ -212,6 +218,7 @@ func Router(d *deps.Deps) http.Handler {
 	})
 	mountHealth(r, d)
 	mountSecurityTxt(r, cfg)
+	mountAssetLinks(r, cfg)
 
 	// The API version, not the build: a public spec never says which release runs here.
 	hc := huma.DefaultConfig("opendesk API", "1")

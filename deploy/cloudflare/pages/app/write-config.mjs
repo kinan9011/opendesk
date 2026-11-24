@@ -6,6 +6,10 @@
 //   <outdir>/.well-known/apple-app-site-association
 //                          only when APPLE_APP_IDS is set: associates the iPhone app
 //                          with this host for passkeys and ticket links
+//   <outdir>/.well-known/assetlinks.json
+//                          only when ANDROID_APP_PACKAGE and ANDROID_APP_FINGERPRINTS are
+//                          set: associates the Android app with this host for passkeys
+//                          and ticket links (Digital Asset Links)
 //
 // The self-hosted binary serves config.js and config.json itself (internal/webui
 // RuntimeConfig); on Cloudflare Pages there is no server, so deploy.yml writes the
@@ -16,6 +20,8 @@
 //
 // Env: APP_API_URL, APP_GATEWAY_URL, WEB_POSTHOG_KEY, WEB_POSTHOG_HOST,
 // TURNSTILE_SITE_KEY, APPLE_APP_IDS (comma-separated TEAMID.bundle ids),
+// ANDROID_APP_PACKAGE (the Android application id) and ANDROID_APP_FINGERPRINTS
+// (comma-separated SHA-256 signing certificate fingerprints, both or neither),
 // MAILBOX_OAUTH (the providers whose sign-in the mailbox wizard offers: "google",
 // "microsoft", "google,microsoft" or "none"; unset leaves it to the API),
 // HELP_DOMAIN (the domain help centers live under, as <slug>.<HELP_DOMAIN>, e.g.
@@ -129,10 +135,46 @@ export function buildAppSiteAssociation(ids) {
   };
 }
 
+// ANDROID_APP_PACKAGE and ANDROID_APP_FINGERPRINTS: both or neither. The package is an Android
+// application id; each fingerprint is 32 colon-separated hex pairs. Nothing is written
+// without them, and nothing here has a default.
+export function androidAppLinks(env = {}) {
+  const pkg = (env.ANDROID_APP_PACKAGE ?? "").trim();
+  const fingerprints = [
+    ...new Set(
+      (env.ANDROID_APP_FINGERPRINTS ?? "")
+        .split(",")
+        .map((s) => s.trim().toUpperCase())
+        .filter(Boolean),
+    ),
+  ];
+  if (!pkg && fingerprints.length === 0) return null;
+  if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(pkg) || pkg.length > 200) {
+    throw new Error(`ANDROID_APP_PACKAGE must be an Android application id, got ${pkg || "nothing"}`);
+  }
+  for (const f of fingerprints) {
+    if (!/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(f)) {
+      throw new Error("ANDROID_APP_FINGERPRINTS must be SHA-256 certificate fingerprints (32 hex pairs separated by colons)");
+    }
+  }
+  if (fingerprints.length === 0) throw new Error("ANDROID_APP_FINGERPRINTS is required with ANDROID_APP_PACKAGE");
+  return { pkg, fingerprints };
+}
+
+export function buildAssetLinks({ pkg, fingerprints }) {
+  return [
+    {
+      relation: ["delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"],
+      target: { namespace: "android_app", package_name: pkg, sha256_cert_fingerprints: fingerprints },
+    },
+  ];
+}
+
 export function writeConfig(outdir, env = process.env) {
   if (!outdir) throw new Error("usage: write-config.mjs <outdir>");
   const cfg = buildConfig(env);
   const ids = appleAppIds(env.APPLE_APP_IDS);
+  const android = androidAppLinks(env);
   mkdirSync(outdir, { recursive: true });
   const files = [join(outdir, "config.js"), join(outdir, "config.json")];
   writeFileSync(files[0], render(cfg) + "\n");
@@ -143,6 +185,13 @@ export function writeConfig(outdir, env = process.env) {
     const aasa = join(dir, "apple-app-site-association");
     writeFileSync(aasa, JSON.stringify(buildAppSiteAssociation(ids)) + "\n");
     files.push(aasa);
+  }
+  if (android) {
+    const dir = join(outdir, ".well-known");
+    mkdirSync(dir, { recursive: true });
+    const links = join(dir, "assetlinks.json");
+    writeFileSync(links, JSON.stringify(buildAssetLinks(android)) + "\n");
+    files.push(links);
   }
   return files;
 }

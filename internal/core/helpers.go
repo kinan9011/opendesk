@@ -45,17 +45,18 @@ func newSvc(d *deps.Deps) *svc {
 type reqInfo struct {
 	IP        string
 	UserAgent string
-	// Client is the app the request comes from: web, desktop or ios (sessions.client).
+	// Client is the app the request comes from: web, desktop, ios or android (sessions.client).
 	Client string
-	// Native marks a native request (contracts/native.md): OD-Client ios/<version> and
-	// no Origin header. Only a native request receives a refresh token in a body.
+	// Native marks a native request (contracts/native.md): OD-Client ios/<version> or
+	// android/<version> and no Origin header. Only a native request receives a refresh
+	// token in a body.
 	Native bool
 	// Cookies are the refresh cookies the browser sent, one per signed-in account (and
 	// the legacy single-account cookie). Native requests never read them.
 	Cookies []presentedCookie
 }
 
-// ClientHeader names the calling app: ios/<version> or desktop/<version>.
+// ClientHeader names the calling app: ios/<version>, android/<version> or desktop/<version>.
 const ClientHeader = "OD-Client"
 
 // desktopUA is the user agent suffix of the desktop shell.
@@ -77,8 +78,8 @@ func (s *svc) readReqInfo(r *http.Request) reqInfo {
 	ri := reqInfo{IP: httpx.ClientIP(s.d.Cfg.TrustProxy, s.d.Cfg.ProxyHops)(r), UserAgent: truncate(r.UserAgent(), 400), Client: "web"}
 	od := r.Header.Get(ClientHeader)
 	switch {
-	case strings.HasPrefix(od, "ios/") && r.Header.Get("Origin") == "":
-		ri.Client, ri.Native = "ios", true
+	case nativeClient(od) != "" && r.Header.Get("Origin") == "":
+		ri.Client, ri.Native = nativeClient(od), true
 	case strings.HasPrefix(od, "desktop/") || strings.Contains(r.UserAgent(), desktopUA):
 		ri.Client = "desktop"
 	}
@@ -88,6 +89,16 @@ func (s *svc) readReqInfo(r *http.Request) reqInfo {
 		ri.Cookies = readRefreshCookies(r)
 	}
 	return ri
+}
+
+// nativeClient names the native app an OD-Client value announces (ios or android), or "".
+func nativeClient(od string) string {
+	for _, app := range []string{"ios", "android"} {
+		if strings.HasPrefix(od, app+"/") {
+			return app
+		}
+	}
+	return ""
 }
 
 func requestInfo(ctx context.Context) reqInfo {

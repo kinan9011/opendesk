@@ -52,7 +52,7 @@ type AdminUserMembership struct {
 
 type AdminSession struct {
 	ID          uuid.UUID `json:"id"`
-	Client      string    `json:"client" enum:"web,desktop,ios"`
+	Client      string    `json:"client" enum:"web,desktop,ios,android"`
 	IP          string    `json:"ip"`
 	UserAgent   string    `json:"user_agent"`
 	MFAVerified bool      `json:"mfa_verified"`

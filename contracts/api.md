@@ -274,7 +274,7 @@ type Webhook = { id: string; url: string; description: string; events: string[];
 type WebhookDelivery = { id: string; event_id: string; event_type: string; status: "pending" | "succeeded" | "failed"; attempts: number; response_code: number | null; duration_ms: number | null; created_at: string };
 type AuditLog = { id: string; actor: { type: "user" | "api_key" | "system"; user: UserRef | null; api_key_id: string | null }; action: string; entity_type: string; entity_id: string | null; data: Record<string, unknown>; ip: string; created_at: string };
 type Notification = { id: string; type: "assigned" | "new_ticket" /* data {channel, contact?: {id, name}}: a new ticket nobody is assigned to, see "Assignment" */ | "mentioned" | "customer_replied" | "thread_replied" /* data {message_id, thread_id, subject, preview, from: {name, email}}: someone outside the team answered a third-party thread on a ticket assigned to you */ | "sla_breached" | "scheduled_reply_failed" /* data {reason}: a reply you scheduled did not go out and is your draft again, see "Reply drafts" */ | "ai_handoff" | "ai_cap_reached" | "ai_balance_low" | "ai_balance_out" | "auto_recharge_failed" | "ai_key_failed" | "team_joined" /* data {team_id, team: {id, name, private}, user: {id, name}, by}: an admin joined a team you lead (a private one to see its tickets) */ | "import_finished" /* data contracts/imports.md: a history import you started completed, failed or needs new credentials */ | "support_channel_unhealthy" /* data {connection_id,name,provider,status,detail}: a provider connection stayed unhealthy for 15 minutes; owners and admins */ | "collab_assigned" | "collab_mention" /* Collab conversations, contracts/collab.md "Notifications" */ | "wiki_mention" | "wiki_comment" | "wiki_reminder" /* wiki pages, contracts/wiki.md */; ticket: { id: string; number: number; subject: string } | null; data: Record<string, unknown>; read_at: string | null; created_at: string };
-type Device = { id: string; platform: "ios"; name: string; app_version: string; environment: "production" | "sandbox";
+type Device = { id: string; platform: "ios" | "android"; name: string; app_version: string; environment: "production" | "sandbox";
   muted_types: string[]; current: boolean /* bound to the caller's session */; created_at: string; last_push_at: string | null };
 // Notification preferences ("Notification preferences and emails" below). Channels per type, per workspace;
 // the email schedule and the pause are the account's, across workspaces.
@@ -329,8 +329,8 @@ type NotificationPreferences = {
 | DELETE | `/v1/me/avatar` | → `User` with no picture; the next Google or GitHub sign-in brings the provider picture back. Audit `user.avatar_removed` |
 | POST | `/v1/me/heartbeat` | → 204. Marks the user seen (auto-away). The web app sends it every 2 minutes while a tab is visible, the iPhone app every 5 while open. With `OD-Workspace` it also counts toward the member's online time there ("Agents report"), unless the workspace's `settings.agent_online_time` is false |
 | POST | `/v1/me/password` | `{current_password, new_password}` → 204 |
-| GET | `/v1/me/sessions` / DELETE `/v1/me/sessions/{id}` | paginated `[{id, user_agent, ip, created_at, last_used_at, current, client: "web"\|"desktop"\|"ios"}]` / revoke (deletes the session's push devices) |
-| POST | `/v1/me/devices` | `{platform: "ios", token?, relay_token?, environment: "production"\|"sandbox", app_version, name}` → `Device`. Exactly one of `token` (hex APNs token, `push: "direct"`) or `relay_token` (`push: "relay"`); the other mode answers `422 push_unavailable`. Upserts by token and binds the device to the calling session, which keeps one device (a new token replaces the old). Audit `push_device.registered` |
+| GET | `/v1/me/sessions` / DELETE `/v1/me/sessions/{id}` | paginated `[{id, user_agent, ip, created_at, last_used_at, current, client: "web"\|"desktop"\|"ios"\|"android"}]` / revoke (deletes the session's push devices) |
+| POST | `/v1/me/devices` | `{platform: "ios"\|"android", token?, relay_token?, environment: "production"\|"sandbox", app_version, name}` → `Device`. Exactly one of `token` (hex APNs token for ios, FCM registration token for android; the platform's push mode is `"direct"`) or `relay_token` (`"relay"`); the other mode answers `422 push_unavailable`. Android has no sandbox and always stores `production`. Upserts by token and binds the device to the calling session, which keeps one device (a new token replaces the old). Audit `push_device.registered` |
 | GET | `/v1/me/devices` | → `Device[]` (not paginated; devices of live sessions) |
 | PATCH | `/v1/me/devices/{id}` | `{muted_types?: string[]}` (notification types, at most 32) → `Device`. Mutes on that phone only, on top of the `push` channel of the notification preferences |
 | DELETE | `/v1/me/devices/{id}` | → 204. Audit `push_device.removed`. Other users' devices answer `404` |
@@ -458,8 +458,8 @@ Core notes:
   account; requests name the workspace with `OD-Workspace` as before.
 - `401` with `code: "unauthenticated"` means the access token is missing or expired (refresh and retry); other
   401 codes (`invalid_credentials`, `invalid_code`) answer the request itself and must not trigger a refresh.
-- Native requests (`OD-Client: ios/<version>` and no `Origin`, `contracts/native.md`) receive `refresh_token` in the
-  body of every session-issuing answer and never a cookie. Sessions record their `client`: `ios` for native
+- Native requests (`OD-Client: ios/<version>` or `android/<version>` and no `Origin`, `contracts/native.md`) receive `refresh_token` in the
+  body of every session-issuing answer and never a cookie. Sessions record their `client`: `ios` or `android` for native
   requests, `desktop` for `OD-Client: desktop/<version>` or a user agent with `opendesk-desktop/`, `web` otherwise.
 - `app_attest` (native requests, when App Attest is on) replaces `turnstile_token` on register, login and password
   forgot: `{key_id, assertion, challenge}`, the assertion over

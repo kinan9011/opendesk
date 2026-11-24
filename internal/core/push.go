@@ -26,10 +26,10 @@ import (
 	"github.com/useopendesk/opendesk/internal/push"
 )
 
-// Push to the iPhone app (contracts/native.md "Push") and to browsers ("Web Push"):
-// hd.Notify enqueues a PushNotificationArgs in its transaction, reading notifications
-// enqueues a badge update, and these workers deliver them directly over APNs, through the
-// relay, or over Web Push.
+// Push to the iPhone and Android apps (contracts/native.md "Push") and to browsers ("Web
+// Push"): hd.Notify enqueues a PushNotificationArgs in its transaction, reading notifications
+// enqueues a badge update, and these workers deliver them directly over APNs or FCM, through
+// the relay, or over Web Push.
 
 const (
 	relayRegisterPerIP   = 30   // per hour
@@ -49,7 +49,8 @@ type pushSender struct {
 
 func (s *svc) newPushSender() *pushSender {
 	ps := &pushSender{keys: &instanceKeys{m: map[string]cachedKey{}}}
-	if s.d.Cfg.PushMode() == "relay" {
+	// Either platform may use the relay: iPhones and Android phones choose their mode apart.
+	if s.d.Cfg.PushMode() == "relay" || s.d.Cfg.AndroidPushMode() == "relay" {
 		ps.relay = &push.RelayClient{URL: s.d.Cfg.PushRelayURL, Instance: s.d.Cfg.APIURL, Key: s.instanceKey(),
 			HTTP: &http.Client{Timeout: 15 * time.Second}}
 	}
@@ -72,7 +73,7 @@ func (s *svc) instanceKey() ed25519.PrivateKey {
 
 // enqueueBadge queues a badge update for a user with a phone, in tx.
 func (s *svc) enqueueBadge(ctx context.Context, tx pgx.Tx, uid uuid.UUID) error {
-	if s.d.Cfg.PushMode() == "off" {
+	if s.d.Cfg.PushMode() == "off" && s.d.Cfg.AndroidPushMode() == "off" {
 		return nil
 	}
 	var phone bool
@@ -84,23 +85,24 @@ func (s *svc) enqueueBadge(ctx context.Context, tx pgx.Tx, uid uuid.UUID) error 
 }
 
 type pushDevice struct {
-	id     uuid.UUID
-	mode   string
-	env    string
-	sealed []byte
-	muted  []string
+	id       uuid.UUID
+	platform string
+	mode     string
+	env      string
+	sealed   []byte
+	muted    []string
 }
 
 // liveDevices are the user's phones whose sessions are still signed in.
 func liveDevices(ctx context.Context, q db.Querier, uid uuid.UUID) ([]pushDevice, error) {
-	rows, err := q.Query(ctx, `SELECT d.id, d.mode, d.environment, d.token_sealed, d.muted_types FROM `+liveDevice+`
+	rows, err := q.Query(ctx, `SELECT d.id, d.platform, d.mode, d.environment, d.token_sealed, d.muted_types FROM `+liveDevice+`
 		WHERE d.user_id = $1 LIMIT 50`, uid)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (pushDevice, error) {
 		var x pushDevice
-		err := r.Scan(&x.id, &x.mode, &x.env, &x.sealed, &x.muted)
+		err := r.Scan(&x.id, &x.platform, &x.mode, &x.env, &x.sealed, &x.muted)
 		return x, err
 	})
 }
@@ -113,24 +115,52 @@ func unreadBadge(ctx context.Context, q db.Querier, uid uuid.UUID) (int, error) 
 	return n, err
 }
 
-// deliver sends p to one device. A token APNs dropped deletes the device. subtitle (the
-// ticket subject) goes only into a push this instance sends to APNs itself.
+// The senders a device can be pushed by (route).
+const (
+	routeNone  = ""
+	routeAPNs  = "apns"
+	routeFCM   = "fcm"
+	routeRelay = "relay"
+)
+
+// route names the sender for a device: its platform's provider when this instance pushes
+// directly, the relay for a relay device, and none when this instance no longer pushes
+// that way. A platform never reaches another platform's provider.
+func (s *svc) route(dev pushDevice) string {
+	switch {
+	case dev.mode == "direct" && dev.platform == push.PlatformIOS && s.d.APNs != nil:
+		return routeAPNs
+	case dev.mode == "direct" && dev.platform == push.PlatformAndroid && s.d.FCM != nil:
+		return routeFCM
+	case dev.mode == "relay" && s.push.relay != nil && (dev.platform == push.PlatformIOS || dev.platform == push.PlatformAndroid):
+		return routeRelay
+	}
+	return routeNone
+}
+
+// deliver sends p to one device. A token its provider dropped deletes the device. subtitle
+// (the ticket subject) goes only into a push this instance sends to APNs itself: Android
+// pushes and relayed pushes carry no text.
 func (s *svc) deliver(ctx context.Context, dev pushDevice, p push.Push, subtitle string) error {
+	route := s.route(dev)
+	if route == routeNone {
+		return nil // this instance no longer pushes that way
+	}
 	raw, err := s.d.Box.Open(dev.sealed)
 	if err != nil {
 		return err
 	}
-	switch {
-	case dev.mode == "direct" && s.d.APNs != nil:
+	switch route {
+	case routeAPNs:
 		payload, perr := push.Payload(p, s.d.Cfg.APIURL, subtitle)
 		if perr != nil {
 			return perr
 		}
 		err = s.d.APNs.Send(ctx, string(raw), dev.env, p, payload)
-	case dev.mode == "relay" && s.push.relay != nil:
+	case routeFCM:
+		err = s.d.FCM.Send(ctx, string(raw), p, s.d.Cfg.APIURL)
+	case routeRelay:
 		err = s.push.relay.Send(ctx, string(raw), p)
-	default:
-		return nil // this instance no longer pushes that way
 	}
 	if errors.Is(err, push.ErrUnregistered) {
 		_, err = s.d.DB.Pool.Exec(ctx, `DELETE FROM push_devices WHERE id = $1`, dev.id)
@@ -340,7 +370,11 @@ func errRelaySignature() *httpx.Error {
 	return httpx.E(401, "invalid_signature", "The request is not signed by the instance this relay token belongs to.")
 }
 
-func (s *svc) relayServing() bool { return s.d.Cfg.PushRelayServe && s.d.APNs != nil }
+// relayServing reports whether this instance relays pushes for others: it must hold a
+// provider key for at least one platform.
+func (s *svc) relayServing() bool {
+	return s.d.Cfg.PushRelayServe && (s.d.APNs != nil || s.d.FCM != nil)
+}
 
 func (s *svc) registerPush(api huma.API) {
 	tags := []string{"Push"}
@@ -367,10 +401,11 @@ func (s *svc) registerPush(api huma.API) {
 		})
 
 	register(s, api, huma.Operation{OperationID: "push-relay-register", Method: http.MethodPost, Path: "/v1/push/relay/register",
-		Summary: "Seal a phone's APNs token for one instance (push relay)", Tags: tags, Security: []map[string][]string{}},
+		Summary: "Seal a phone's push token for one instance (push relay)", Tags: tags, Security: []map[string][]string{}},
 		func(ctx context.Context, in *struct {
 			Body struct {
-				Token       string `json:"token" maxLength:"200" doc:"APNs device token, hex"`
+				Platform    string `json:"platform,omitempty" enum:"ios,android" doc:"Defaults to ios"`
+				Token       string `json:"token" maxLength:"1024" doc:"APNs device token in hex (ios) or FCM registration token (android)"`
 				Environment string `json:"environment" enum:"production,sandbox"`
 				Instance    string `json:"instance" maxLength:"500" doc:"The instance's API URL"`
 			}
@@ -387,15 +422,26 @@ func (s *svc) registerPush(api huma.API) {
 			if err := s.limit("pushrelay:register:"+ri.IP, relayRegisterPerIP, time.Hour); err != nil {
 				return nil, err
 			}
-			tok, ok := push.NormalizeDeviceToken(in.Body.Token)
+			platform := in.Body.Platform
+			if platform == "" {
+				platform = push.PlatformIOS
+			}
+			tok, ok := deviceToken(platform, in.Body.Token)
 			if !ok {
-				return nil, httpx.Validation("token must be an APNs device token in hex.")
+				return nil, httpx.Validation("token must be this platform's push token (APNs hex for ios, an FCM registration token for android).")
+			}
+			if (platform == push.PlatformIOS && s.d.APNs == nil) || (platform == push.PlatformAndroid && s.d.FCM == nil) {
+				return nil, httpx.E(422, "push_unavailable", "This relay does not push to that platform.")
 			}
 			instance, err := push.NormalizeInstance(in.Body.Instance, s.devURL)
 			if err != nil {
 				return nil, httpx.Validation("instance must be the server's https API URL.")
 			}
-			rt, err := push.SealRelayToken(s.d.Box, push.RelayToken{Token: tok, Environment: in.Body.Environment, Instance: instance})
+			env := in.Body.Environment
+			if platform == push.PlatformAndroid {
+				env = push.EnvProduction // FCM has no sandbox
+			}
+			rt, err := push.SealRelayToken(s.d.Box, push.RelayToken{Token: tok, Environment: env, Instance: instance, Platform: platform})
 			if err != nil {
 				return nil, httpx.Wrap(err)
 			}
@@ -449,17 +495,24 @@ func (s *svc) registerPush(api huma.API) {
 				return nil, httpx.Validation("An alert needs its notification type.")
 			}
 			// The relay builds the payload itself, from the whitelisted fields, with no subtitle.
-			payload, err := push.Payload(p, instance, "")
-			if err != nil {
-				return nil, httpx.Wrap(err)
+			switch {
+			case rt.Platform == push.PlatformAndroid && s.d.FCM != nil:
+				err = s.d.FCM.Send(ctx, rt.Token, p, instance)
+			case rt.Platform == push.PlatformIOS && s.d.APNs != nil:
+				var payload []byte
+				if payload, err = push.Payload(p, instance, ""); err != nil {
+					return nil, httpx.Wrap(err)
+				}
+				err = s.d.APNs.Send(ctx, rt.Token, rt.Environment, p, payload)
+			default:
+				return nil, httpx.E(422, "push_unavailable", "This relay does not push to that platform.")
 			}
-			err = s.d.APNs.Send(ctx, rt.Token, rt.Environment, p, payload)
 			if errors.Is(err, push.ErrUnregistered) {
-				return nil, httpx.E(410, "gone", "APNs no longer accepts this device token.")
+				return nil, httpx.E(410, "gone", "The push provider no longer accepts this device token.")
 			}
 			if err != nil {
-				s.d.Log.Warn("push relay delivery failed", "err", err)
-				return nil, httpx.E(502, "push_failed", "APNs did not accept the push. Try again later.")
+				s.d.Log.Warn("push relay delivery failed", "platform", rt.Platform, "err", err)
+				return nil, httpx.E(502, "push_failed", "The push provider did not accept the push. Try again later.")
 			}
 			return nil, nil
 		})

@@ -126,7 +126,7 @@ rotates on use, reuse outside the 30 s grace window revokes it, 30-day cap wheth
 
 ## Native apps (`contracts/native.md`)
 
-- **Native request**: `OD-Client: ios/<version>` and no `Origin` header. Browsers always send `Origin` on `POST`, so
+- **Native request**: `OD-Client: ios/<version>` or `android/<version>` and no `Origin` header. Browsers always send `Origin` on `POST`, so
   page script can never read a refresh token from a body. Every session-issuing answer to a native request carries
   `refresh_token` in the body and sets no cookie; the session is otherwise the same (stored hashed, rotates on use,
   reuse outside the 30 s grace window revokes it, 30-day cap).

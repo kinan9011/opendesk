@@ -35,6 +35,11 @@
   Content-Type: application/json
   Cache-Control: public, max-age=3600
 
+# Written by write-config.mjs when ANDROID_APP_PACKAGE and ANDROID_APP_FINGERPRINTS are set.
+/.well-known/assetlinks.json
+  Content-Type: application/json
+  Cache-Control: public, max-age=3600
+
 /portal/*
   ! Referrer-Policy
   X-Robots-Tag: noindex, nofollow
