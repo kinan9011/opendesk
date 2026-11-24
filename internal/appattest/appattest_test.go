@@ -138,6 +138,46 @@ func TestVerifyAssertion(t *testing.T) {
 	}
 }
 
+// TestAppleGuideVector reads the authenticator data of Apple's own sample attestation:
+// the extensions map follows the COSE key with the ED flag clear, and the category is a
+// 4-byte little-endian byte string. (The sample's certificate nonce does not match its
+// own data, so only the parsing is covered.)
+func TestAppleGuideVector(t *testing.T) {
+	raw, err := os.ReadFile("testdata/apple_guide_vector.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		AppID       string `json:"app_id"`
+		Attestation string
+	}
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Fatal(err)
+	}
+	object, err := base64.StdEncoding.DecodeString(v.Attestation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var att attestationObject
+	if err := cbor.Unmarshal(object, &att); err != nil {
+		t.Fatal(err)
+	}
+	if att.AuthData[32]&flagExtensions != 0 {
+		t.Fatal("the sample sets the extensions flag; the test no longer covers it clear")
+	}
+	ad, err := parseAuthenticatorData(att.AuthData, true)
+	if err != nil {
+		t.Fatalf("sample authenticator data refused: %v", err)
+	}
+	if _, ok := matchAppID(ad.rpIDHash, []string{v.AppID}); !ok {
+		t.Error("sample app id does not match")
+	}
+	// Category 1 is an operating system executable: refused, and only for that.
+	if err := ad.checkCategory(true); err == nil || err.Error() != "appattest: invalid: validation category 1 is not accepted" {
+		t.Errorf("category err = %v", err)
+	}
+}
+
 func TestValidationCategory(t *testing.T) {
 	ad := &authenticatorData{extensions: map[string]any{}}
 	for category, want := range map[uint64]bool{2: true, 3: false, 4: true, 5: false, 10: false, 0: false} {
@@ -149,6 +189,18 @@ func TestValidationCategory(t *testing.T) {
 	ad.extensions[extValidationCategory] = uint64(3)
 	if err := ad.checkCategory(true); err != nil {
 		t.Errorf("development build refused with development allowed: %v", err)
+	}
+	// Devices send the category as a 4-byte little-endian byte string.
+	for raw, want := range map[string]bool{"\x02\x00\x00\x00": true, "\x03\x00\x00\x00": false, "\x04\x00\x00\x00": true,
+		"\x00\x00\x00\x04": false, "\x04": false, "\x04\x00\x00\x00\x00": false} {
+		ad.extensions[extValidationCategory] = []byte(raw)
+		if got := ad.checkCategory(false) == nil; got != want {
+			t.Errorf("byte category %x accepted = %v", raw, got)
+		}
+	}
+	ad.extensions[extValidationCategory] = []byte{3, 0, 0, 0}
+	if err := ad.checkCategory(true); err != nil {
+		t.Errorf("development byte category refused with development allowed: %v", err)
 	}
 	delete(ad.extensions, extValidationCategory)
 	if err := ad.checkCategory(false); err != nil {

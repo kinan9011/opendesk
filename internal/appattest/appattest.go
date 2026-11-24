@@ -145,7 +145,9 @@ func parseAuthenticatorData(raw []byte, attested bool) (*authenticatorData, erro
 			return nil, invalid("credential public key: %v", err)
 		}
 	}
-	if ad.flags&flagExtensions != 0 {
+	// Apple appends the extensions without always setting the flag, so bytes that remain
+	// are read as the extensions map too. The nonce and the signature cover them either way.
+	if ad.flags&flagExtensions != 0 || len(rest) > 0 {
 		var err error
 		if rest, err = cbor.UnmarshalFirst(rest, &ad.extensions); err != nil {
 			return nil, invalid("extensions: %v", err)
@@ -173,6 +175,12 @@ func (ad *authenticatorData) checkCategory(allowDevelopment bool) error {
 			return invalid("validation category %d", v)
 		}
 		category = uint64(v)
+	case []byte:
+		// Devices send Apple's UInt32 as a 4-byte little-endian byte string.
+		if len(v) != 4 {
+			return invalid("validation category is %d bytes", len(v))
+		}
+		category = uint64(binary.LittleEndian.Uint32(v))
 	default:
 		return invalid("validation category has type %T", raw)
 	}

@@ -127,7 +127,10 @@ Verification (`internal/appattest`, Apple's App Attest server rules):
   `SHA256(authData || SHA256(challenge))`; `key_id == SHA256(credential public key)`;
   `rpIdHash == SHA256(app id)` for an app id in `APP_ATTEST_APP_IDS`; counter 0; AAGUID
   `appattest` + 7 zero bytes (production), or `appattestdevelop` only with
-  `APP_ATTEST_DEVELOPMENT=true`.
+  `APP_ATTEST_DEVELOPMENT=true`. The extensions Apple appends to the authenticator data are
+  read whether or not the ED flag is set; `apple_validation_category_01`, a UInt32 sent as 4
+  little-endian bytes, must be App Store (4) or TestFlight (2), or development (3) only with
+  `APP_ATTEST_DEVELOPMENT=true`, and a device that sends none is judged on the other checks.
 - Assertion: ECDSA P-256 signature over `SHA256(authData || SHA256(clientData))` with the
   stored key; `rpIdHash` matches the key's app id; counter strictly greater than the stored
   one (then stored). The challenge is consumed on first use, success or not.
