@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 // A release is signed only when the whole upload key is configured (CI secrets or a local
@@ -12,6 +13,15 @@ val releaseKeystorePassword: String? = System.getenv("ANDROID_KEYSTORE_PASSWORD"
 val releaseKeyAlias: String? = System.getenv("ANDROID_KEY_ALIAS")?.takeIf { it.isNotBlank() }
 val releaseKeyPassword: String? = System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
 val releaseSigned = listOf(releaseKeystore, releaseKeystorePassword, releaseKeyAlias, releaseKeyPassword).all { it != null }
+
+// The Firebase project of the app build (contracts/native.md "Push (Android)"): four public client
+// values from Gradle properties or the environment, never from a file in the repository. Unset, the
+// app builds and runs with push off.
+fun fcmValue(name: String): String {
+    val value = (findProperty(name) as String?)?.takeIf { it.isNotBlank() } ?: System.getenv(name)?.takeIf { it.isNotBlank() } ?: ""
+    require(Regex("^[A-Za-z0-9_:.-]*$").matches(value)) { "$name has characters a Firebase client value never has" }
+    return value
+}
 
 android {
     namespace = "de.swovo.opendesk"
@@ -23,6 +33,9 @@ android {
         targetSdk = 36
         versionCode = (findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
         versionName = (findProperty("versionName") as String?) ?: "0.0.0-dev"
+        for (name in listOf("FCM_API_KEY", "FCM_APP_ID", "FCM_PROJECT_ID", "FCM_SENDER_ID")) {
+            buildConfigField("String", name, "\"${fcmValue(name)}\"")
+        }
     }
 
     signingConfigs {
@@ -52,6 +65,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {
@@ -73,6 +87,8 @@ android {
 // Robolectric downloads its Android jar into the local Maven repository. Where the home
 // directory is read-only, ROBOLECTRIC_REPO names a writable one (the first run then needs network).
 tasks.withType<Test>().configureEach {
+    // Robolectric and Compose tests hold many classes and windows at once.
+    maxHeapSize = "2g"
     System.getenv("ROBOLECTRIC_REPO")?.takeIf { it.isNotBlank() }?.let { systemProperty("maven.repo.local", it) }
 }
 
@@ -92,10 +108,24 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.material3.adaptive.navigation.suite)
     implementation(libs.compose.material.icons)
+    implementation(libs.okhttp)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.browser)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play)
+    implementation(libs.firebase.messaging)
+    // Play services bring an old Fragment; the activity-result API needs 1.3 or newer.
+    constraints {
+        implementation(libs.androidx.fragment) { because("an older Fragment from Play services breaks registerForActivityResult") }
+    }
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)

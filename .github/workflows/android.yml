@@ -93,6 +93,12 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # The Firebase project of the app: public client values, read by Gradle into the build.
+          # Unset, the bundle builds with push off.
+          FCM_API_KEY: ${{ vars.FCM_API_KEY }}
+          FCM_APP_ID: ${{ vars.FCM_APP_ID }}
+          FCM_PROJECT_ID: ${{ vars.FCM_PROJECT_ID }}
+          FCM_SENDER_ID: ${{ vars.FCM_SENDER_ID }}
         run: |
           set -euo pipefail
           # The key lives only in the runner's temp directory.

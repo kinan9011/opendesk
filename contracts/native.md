@@ -105,6 +105,17 @@ in the response body and keeps it in the Keychain.
   version that held one account (its token under the server alone) moves it to its own item
   on the first launch after the update, so nobody is signed out by it.
 
+- **Several accounts on Android.** The same up to 5 accounts, each its own native session. Each refresh
+  token is sealed with an Android Keystore AES-256-GCM key (generated in the Keystore, never exported,
+  usable while the phone is locked so a push can refresh) and kept in a DataStore file, one record
+  per account named by server and user id, which is also the associated data, so a record cannot be
+  moved to another account; the list of accounts, with names and addresses, is sealed the same way. The
+  access token is never stored. A request that answers 401 refreshes once for every caller at a time
+  and is retried once; a refused refresh, or a second 401, signs that account out of the phone. Signing
+  out removes the phone's push device, ends the session (`/v1/auth/logout`) and wipes the record. A
+  server address is https only, without user information, and not a private, loopback or link-local host
+  (a debug build may use plain http to `localhost` and `10.0.2.2`).
+
 ### App Attest (iPhone stand-in for Turnstile)
 
 Login, registration and password reset stay behind a human check. The web uses Turnstile;
@@ -173,10 +184,15 @@ through the `opendesk://` scheme, protected with PKCE:
 
 1. The client makes `verifier` (43..128 chars) and `challenge = BASE64URL(SHA256(verifier))`
    and opens
-   `{apiUrl}/v1/auth/oauth/{provider}/start?client=native&code_challenge=<challenge>&redirect_to=<path>?`.
+   `{apiUrl}/v1/auth/oauth/{provider}/start?client=native&code_challenge=<challenge>&state=<state>&redirect_to=<path>?`.
+   `state` is optional, 16 to 128 characters of `A-Z a-z 0-9 - _` (anything else is
+   `?error=invalid_request`); the Android app always sends one, from `SecureRandom`.
 2. The callback, for a flow started with `client=native`, redirects to
-   `opendesk://auth/callback?code=<one-time code>` (or `?error=<code>`) instead of the app.
-   No other scheme or redirect target is accepted.
+   `opendesk://auth/callback?code=<one-time code>` (or `?error=<code>`) instead of the app, and
+   with the `state` the client sent, unchanged and only on a verified callback (`&state=<state>`).
+   The client accepts a callback only while its own sign-in is pending and only when `state`
+   equals its own. A browser's flow ignores `state` and is unchanged. No other scheme or
+   redirect target is accepted.
 3. The client calls `POST /v1/auth/oauth/exchange` with `{code, code_verifier}`. A code issued
    to a native flow requires the verifier (`400 invalid_code` otherwise, and the code is spent).
    The desktop shell hands `{code, verifier}` to the page, which calls exchange itself so the
@@ -206,6 +222,16 @@ itself) answers `application/json` with one statement for the `android_app` targ
 signing-certificate fingerprints come only from configuration (`ANDROID_APP_PACKAGE`,
 `ANDROID_APP_FINGERPRINTS`, both or neither, validated at boot, no defaults): without them the file
 is not served. Self-hosted instances sign in with password, OAuth or SSO in the app, as on iPhone.
+
+Credential Manager signs a native app's passkey ceremonies with the client data origin
+`android:apk-key-hash:<base64url, unpadded, of the SHA-256 of the app's signing certificate>`, not the web
+origin. The relying party therefore accepts that origin for each certificate in
+`ANDROID_APP_FINGERPRINTS` (the upload key and Play's app signing key) beside the app origin, and none
+when the variable is unset; every other origin stays refused. The RP ID is still the app host.
+
+App Links: the manifest verifies `app.opendesk.sh` only. A self-hosted instance's https links are
+matched by the app against the instance it knows, but the platform cannot verify a host that is chosen at
+runtime, so they open in the browser unless the person sets the app as the handler.
 
 ## Push (iPhone)
 
@@ -329,6 +355,11 @@ Android phones use the same `/v1/me/devices`, the same session binding and delet
   (reading notifications) is data only: `{"v":"1","kind":"badge","badge":"0"}`, priority `NORMAL`,
   `collapse_key` `badge`. As on iPhone, the app reads `server` and `workspace_id` to find the account
   a push is for.
+- **Sender.** A registration token is valid only for the Firebase project of the app build that asked
+  for it, so the project belongs to the app, not to an instance: the build is given its four public
+  client values (`FCM_API_KEY`, `FCM_APP_ID`, `FCM_PROJECT_ID`, `FCM_SENDER_ID`, Gradle properties or
+  environment variables, never a file in the repository), and the instance that sends (or the relay)
+  holds a service account of the same project. Without the values the app builds and runs with push off.
 - **Text** comes from the app's strings (`android/app/src/main/res/values/strings.xml`): a title
   and a body for every notification type, named `push_<type>_title` and `push_<type>_body`
   (`internal/push` tests that each type has both). The body may show the ticket number (`%1$s`, the

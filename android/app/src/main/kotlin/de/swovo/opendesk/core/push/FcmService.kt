@@ -1,0 +1,20 @@
+package de.swovo.opendesk.core.push
+
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+import de.swovo.opendesk.OpendeskApp
+import kotlinx.coroutines.launch
+
+/** Firebase's callbacks: a new registration token, and a message that arrives while the app is open. */
+class FcmService : FirebaseMessagingService() {
+    private val container get() = (application as OpendeskApp).container
+
+    override fun onNewToken(token: String) {
+        container.scope.launch { container.push.onNewToken(token) }
+    }
+
+    override fun onMessageReceived(message: RemoteMessage) {
+        val payload = PushPayload.fromData(message.data) ?: return
+        PushNotifications.show(this, payload)
+    }
+}

@@ -65,6 +65,7 @@ fun navTagFor(layout: NavigationSuiteType): String = when (layout) {
 fun AppShell(
     modifier: Modifier = Modifier,
     windowSizeClass: WindowSizeClass = currentWindowAdaptiveInfo().windowSizeClass,
+    sectionContent: @Composable (Section) -> Unit = { SectionPlaceholder(it) },
 ) {
     var selected by rememberSaveable { mutableStateOf(Section.Inbox) }
     val layout = navLayoutFor(windowSizeClass)
@@ -118,7 +119,7 @@ fun AppShell(
                     shape = if (inset) RoundedCornerShape(Radius.Panel) else RoundedCornerShape(0.dp),
                     border = if (inset) androidx.compose.foundation.BorderStroke(1.dp, colors.line) else null,
                 ) {
-                    SectionPlaceholder(selected)
+                    sectionContent(selected)
                 }
             }
         }
@@ -127,7 +128,7 @@ fun AppShell(
 
 /** Until a section's screens arrive, its panel says so in the app's empty-state voice. */
 @Composable
-private fun SectionPlaceholder(section: Section) {
+internal fun SectionPlaceholder(section: Section) {
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center,

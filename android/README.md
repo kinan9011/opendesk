@@ -3,8 +3,9 @@
 Kotlin and Jetpack Compose app (`de.swovo.opendesk`, minSdk 28, target 36). It talks to the
 same public API as the web app and the iPhone app; `contracts/native.md` is the contract
 (client header, device platform, push, App Links, human check). This is the platform
-foundation: the build, the brand theme and the adaptive shell. Sign-in, stores and screens
-arrive in later waves.
+foundation (the build, the brand theme, the adaptive shell) plus the core: the API client, sign-in
+(password, two-factor, OAuth, passkeys), several accounts, realtime, push registration and the
+stores the first screens stand on. The section screens arrive in later waves.
 
 ## Build
 
@@ -22,6 +23,39 @@ required `CI status` check) and the `android` area of `pnpm qa` (`qa/README.md`)
 
 Where the home directory is read-only, `ROBOLECTRIC_REPO` names a writable directory for the
 Android jar Robolectric downloads on its first run.
+
+## Sign-in, sessions and storage
+
+- Every request is a native request: `OD-Client: android/<version>` and never an `Origin`. The access
+  token lives in memory; the refresh token is sealed with an Android Keystore AES-GCM key (never
+  exported) in a DataStore file, one record per account, with the record's name as associated data.
+  A 401 refreshes once for every caller at a time and retries once; a refused refresh signs the account out.
+- Up to five accounts, each its own session. Signing out ends the session on the server and wipes the
+  account's token, record and push device.
+- Servers are chosen at runtime (`opendesk.sh` or an address): https only, no user information, no
+  private or loopback host (a debug build may use `localhost` and `10.0.2.2` over http).
+- Provider sign-in runs in a browser tab with PKCE (S256) and a `state`, and returns on
+  `opendesk://auth/callback`. Passkeys use Credential Manager and need the app associated with the
+  server (Cloud). The human check is Turnstile (`ui/turnstile`).
+- Realtime is the Phoenix gateway over a WebSocket; the realtime token rides in
+  `Sec-WebSocket-Protocol`, never in the URL.
+
+## Push (FCM)
+
+The Firebase project belongs to the app build, not to an instance. Supply its four public client
+values when building, as Gradle properties (`-PFCM_API_KEY=…`) or environment variables; nothing is
+committed and there is no `google-services.json`:
+
+| value | where it comes from in the Firebase console |
+| --- | --- |
+| `FCM_API_KEY` | Project settings, the Android app's API key |
+| `FCM_APP_ID` | the app's `1:<number>:android:<id>` |
+| `FCM_PROJECT_ID` | the project id |
+| `FCM_SENDER_ID` | the project number (cloud messaging sender id) |
+
+Without all four the app builds and runs, push is off, and the account screen says so. CI passes them
+from the repository variables of the same names to the release bundle. The instance that sends must
+use the same project (`FCM_SERVICE_ACCOUNT`), or a relay that does.
 
 ## What is here
 
