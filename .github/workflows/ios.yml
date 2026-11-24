@@ -139,3 +139,32 @@ jobs:
             ${{ runner.temp }}/Opendesk.xcarchive/dSYMs
           if-no-files-found: error
           retention-days: 14
+
+  # The signed build joins the release once release.yml has published it. A separate Linux
+  # job, so the macOS runner never waits for the release and a missing release holds back
+  # nothing else. The file is not in SHA256SUMS: it is for download, TestFlight is the install path.
+  attach:
+    name: Attach the build to the release
+    needs: testflight
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Download the .ipa
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[]|select(.name=="ios-build")|.id')
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > ios-build.zip
+          unzip -o -j ios-build.zip 'ios-export/*.ipa'
+          mv ./*.ipa "Opendesk-${TAG#v}.ipa"
+      - name: Wait for the release, then attach
+        run: |
+          for _ in $(seq 120); do
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break
+            sleep 60
+          done
+          gh release upload "$TAG" "Opendesk-${TAG#v}.ipa" --clobber --repo "$GITHUB_REPOSITORY"
