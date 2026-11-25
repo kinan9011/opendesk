@@ -31,7 +31,7 @@ sealed interface DeepLink {
         private val WIKI_PLACES = setOf("trash", "templates", "graph", "tags")
 
         /** Every id a link carries ends up in an API path: only the plain shape of an id (the push payload's) passes. */
-        private val ID = Regex("^[A-Za-z0-9_-]{1,64}$")
+        private val ID = Ids.REGEX
         private fun ok(vararg parts: String?) = parts.all { it == null || ID.matches(it) }
 
         /** An app path such as `/inbox/mine/<id>`, `/views/<view>/<id>`, `/contacts/<id>`, `/kb/articles/<id>`, `/wiki/<id>`, `/reports`. */

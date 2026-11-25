@@ -59,6 +59,8 @@ data class OutgoingMessage(
     val mailboxId: String? = null,
     val fromNoteId: String? = null,
     val savedReplyIds: List<String> = emptyList(),
+    /** Answer from one of the member's own Collab addresses (`from_account`); then the ticket's reply address is not named. */
+    val fromAccount: de.swovo.opendesk.core.model.MessageFromAccount? = null,
 ) {
     val attachmentIds: List<String> get() = attachments.map { it.id }
 }
@@ -83,7 +85,15 @@ data class TicketState(
     val removed: Boolean = false,
     /** Messages of the original email, loaded on request, by message id. */
     val originals: Map<String, String> = emptyMap(),
+    /** The member's own Collab accounts, loaded once a reply could go from one (memory only, only while Collab is on). */
+    val mailAccounts: List<de.swovo.opendesk.core.model.MailAccount> = emptyList(),
 )
+
+/** An address the member may answer a ticket from: one of their own Collab addresses, under a mailbox's rules. */
+data class PersonalSender(val account: de.swovo.opendesk.core.model.MailAccount, val email: String, val name: String) {
+    val id: String get() = account.id + "/" + email
+    val label: String get() = if (name.isEmpty()) email else "$name <$email>"
+}
 
 /**
  * One open ticket: the conversation, what sits around it, and every change to it (iOS `TicketStore`).
@@ -125,6 +135,47 @@ class TicketStore(
     } catch (error: Exception) {
         if (error !is CancellationException && error.isNotFound()) markGone()
         throw error
+    }
+
+    // MARK: Personal senders (Collab)
+
+    /** The member's Collab accounts (`GET /v1/collab/accounts`). Only asked while Collab is on; `403 feature_disabled` empties them. */
+    suspend fun loadMailAccounts(collabOn: Boolean) {
+        if (!collabOn) { mutable.update { it.copy(mailAccounts = emptyList()) }; return }
+        if (mutable.value.mailAccounts.isNotEmpty()) return
+        try {
+            val list = api.get<List<de.swovo.opendesk.core.model.MailAccount>>("v1/collab/accounts")
+            mutable.update { it.copy(mailAccounts = list) }
+        } catch (c: CancellationException) { throw c } catch (_: Exception) { mutable.update { it.copy(mailAccounts = emptyList()) } }
+    }
+
+    /**
+     * The addresses the member may answer from, under every rule that decides it: the mailbox's own `personal_replies.enabled` (which
+     * overrides the workspace's `collab_ticket_replies`; both default to on), and a ticket that is an email conversation with a customer address.
+     * Anything else the server would refuse with `409 collab_ticket_replies_off`.
+     */
+    fun personalSenders(address: de.swovo.opendesk.core.model.ReplyAddress?, workspaceEnabled: Boolean?, emailTicket: Boolean): List<PersonalSender> {
+        val allowed = address?.personalReplies?.enabled ?: workspaceEnabled ?: true
+        return if (allowed && emailTicket) personalSenders(address) else emptyList()
+    }
+
+    /** The addresses the member may answer from under [address]'s rules ("Answering tickets"): accounts they see that need no reconnecting, limited to shared accounts or the address's own domains when its mailbox says so. */
+    fun personalSenders(address: de.swovo.opendesk.core.model.ReplyAddress?): List<PersonalSender> {
+        val rule = address?.personalReplies?.accounts?.ifEmpty { null } ?: "any"
+        val domains = address?.let { (listOf(it.email) + it.aliases).map { e -> e.substringAfter('@').lowercase() } }.orEmpty()
+        return mutable.value.mailAccounts.filter { !it.reconnect }.flatMap { a ->
+            val usable = a.identities.filter { it.canSend }
+            val ids = if (a.identities.isEmpty()) listOf(de.swovo.opendesk.core.model.MailIdentity(email = a.email.lowercase(), primary = true)) else usable
+            ids.map { PersonalSender(a, it.email.lowercase(), it.fromName.ifEmpty { it.displayName.ifEmpty { a.displayName } }) }
+        }.filter { snd ->
+            when (rule) { "shared" -> !snd.account.isPrivate; "domain" -> snd.email.substringAfter('@') in domains; else -> true }
+        }
+    }
+
+    /** Where the member's next reply starts: the address they last answered this ticket from. */
+    fun lastPersonalFrom(me: String?): de.swovo.opendesk.core.model.MessageFromAccount? {
+        me ?: return null
+        return mutable.value.messages.lastOrNull { it.direction == "outbound" && it.kind == MessageKind.Reply && it.threadId == null && it.author.user?.id == me }?.fromAccount
     }
 
     // MARK: Loading
@@ -380,7 +431,8 @@ class TicketStore(
             "cc" to message.cc.takeIf { it.isNotEmpty() }?.let { JsonArray(it.map(::JsonPrimitive)) },
             "bcc" to message.bcc.takeIf { it.isNotEmpty() }?.let { JsonArray(it.map(::JsonPrimitive)) },
             "attachment_ids" to message.attachmentIds.takeIf { it.isNotEmpty() }?.let { JsonArray(it.map(::JsonPrimitive)) },
-            "status" to message.status?.let { TicketPatch.wire(it) }, "mailbox_id" to message.mailboxId, "from_note_id" to message.fromNoteId,
+            "status" to message.status?.let { TicketPatch.wire(it) }, "mailbox_id" to message.mailboxId.takeIf { message.fromAccount == null }, "from_note_id" to message.fromNoteId,
+            "from_account" to message.fromAccount?.let { f -> jsonBody("account_id" to f.accountId, "email" to f.email.ifEmpty { null }, "reply_to" to f.replyTo.ifEmpty { null }) },
             "saved_reply_ids" to message.savedReplyIds.takeIf { it.isNotEmpty() }?.let { JsonArray(it.map(::JsonPrimitive)) },
         )
         return try {

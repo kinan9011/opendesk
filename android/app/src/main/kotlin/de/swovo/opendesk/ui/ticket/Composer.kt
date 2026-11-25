@@ -45,6 +45,7 @@ class ComposerCallbacks(
     val onPreview: () -> Unit = {},
     val onUseSharedDraft: () -> Unit = {},
     val onDiscardSharedDraft: () -> Unit = {},
+    val onFromAccount: (de.swovo.opendesk.core.model.MessageFromAccount?) -> Unit = {},
 )
 
 /**
@@ -60,6 +61,8 @@ fun Composer(
     sendAndSolve: Boolean,
     callbacks: ComposerCallbacks,
     modifier: Modifier = Modifier,
+    /** The member's own addresses a reply may go from (empty without Collab, or when the mailbox allows none). */
+    personalSenders: List<de.swovo.opendesk.core.stores.PersonalSender> = emptyList(),
 ) {
     val c = OpendeskTheme.colors
     val focus = remember { FocusRequester() }
@@ -89,6 +92,13 @@ fun Composer(
                 Chip(stringResource(R.string.ticket_note), state.kind == MessageKind.Note, { callbacks.onOpen(MessageKind.Note) }, tag = "kind-note")
                 Row(Modifier.weight(1f)) {}
                 Chip(stringResource(R.string.action_close), false, callbacks.onClose, tag = "composer-close")
+            }
+            if (state.kind == MessageKind.Reply && personalSenders.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                Chip(stringResource(R.string.composer_from_team), state.fromAccount == null, { callbacks.onFromAccount(null) }, tag = "composer-from-team")
+                personalSenders.forEach { snd ->
+                    val chosen = state.fromAccount?.let { it.accountId == snd.account.id && it.email.equals(snd.email, true) } == true
+                    Chip(snd.label, chosen, { callbacks.onFromAccount(de.swovo.opendesk.core.model.MessageFromAccount(snd.account.id, snd.email)) }, tag = "composer-from-${snd.email}")
+                }
             }
             OutlinedTextField(
                 value = state.text, onValueChange = callbacks.onText, minLines = 3, maxLines = 8,

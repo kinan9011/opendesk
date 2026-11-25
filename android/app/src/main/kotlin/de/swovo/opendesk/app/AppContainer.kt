@@ -90,6 +90,103 @@ class AppContainer(context: Context) {
     val imageGate = RemoteImageGate()
     val attachments = AttachmentFiles(java.io.File(context.cacheDir, "attachments"), publicHttp) { session.api.instance.apiUrl }
 
+    /** Whether the workspace has AI and Collab, as the API says. */
+    val features = de.swovo.opendesk.core.stores.FeaturesStore(scope)
+
+    // Contacts and companies: bound to the open workspace (a switch of workspace starts them over); unsent edits are memory only.
+    val directory = de.swovo.opendesk.core.stores.DirectoryHub(scope)
+    val contacts get() = directory.contacts
+    val companies get() = directory.companies
+    val contactLabels get() = directory.contactLabels
+    val companyLabels get() = directory.companyLabels
+    val directoryEdits get() = directory.edits
+
+    fun ensureDirectory() {
+        val state = session.state.value
+        val workspace = state.workspace?.id ?: return
+        directory.ensure(session.api, state.activeAccountId.orEmpty(), workspace)
+    }
+
+    /** The open contact's store, kept here so rotating the phone loses nothing; a gone contact also leaves the list. */
+    fun contactDetail(id: String) = directory.contactDetail(session.api, id)
+    fun companyDetail(id: String) = directory.companyDetail(session.api, id)
+    fun closeDirectoryDetail(id: String) = directory.close(id)
+
+    /** The contact or company a link, a push or a ticket asked to see (`contact:<id>` or `company:<id>`); the directory clears it once it shows it. */
+    val directoryRequest = MutableStateFlow<String?>(null)
+
+    // Collab mail: memory only; the unsent comment of a conversation is the one thing kept, sealed, in the draft store.
+    val mail = de.swovo.opendesk.core.stores.MailStore(scope).also { store -> store.onStatus = { if (!it.enabled) features.collabRefused() } }
+    private val mailThreads = java.util.concurrent.ConcurrentHashMap<String, de.swovo.opendesk.core.stores.MailThreadStore>()
+    /** The conversation a link, a push or a notification asked to open; the mail section clears it once it shows it. */
+    val mailRequest = MutableStateFlow<String?>(null)
+    /** The box, account or folder a link or a Space row asked for; it survives the restart that follows a switch of workspace. */
+    @Volatile var pendingMailScope: de.swovo.opendesk.core.stores.MailScope? = null
+
+    fun mailThread(id: String): de.swovo.opendesk.core.stores.MailThreadStore = mailThreads.getOrPut(id) {
+        de.swovo.opendesk.core.stores.MailThreadStore(
+            id, session.api, mail, scope, drafts, { session.state.value.activeAccount }, { acc -> session.state.value.accounts.any { it.id == acc.id } },
+            workspaceId = session.state.value.workspace?.id,
+        )
+    }
+    private val mutableMailCompose = MutableStateFlow<de.swovo.opendesk.core.stores.MailComposeStore?>(null)
+    /** The message being written, if any: one at a time, in memory (its text is also kept sealed, under the account it belongs to). */
+    val mailCompose: StateFlow<de.swovo.opendesk.core.stores.MailComposeStore?> = mutableMailCompose.asStateFlow()
+
+    fun openMailCompose(mode: de.swovo.opendesk.core.stores.MailComposeMode, threadId: String?, original: de.swovo.opendesk.core.model.MailMessage?, senders: List<de.swovo.opendesk.core.stores.MailSender>, draft: de.swovo.opendesk.core.model.MailMessage? = null) {
+        mutableMailCompose.value?.let { old -> scope.launch { old.close() } }
+        val sendersNow = senders.ifEmpty { de.swovo.opendesk.core.stores.mailSenders(mail.state.value.accounts) }
+        val store = de.swovo.opendesk.core.stores.MailComposeStore(
+            mode, threadId, original, sendersNow, mail.state.value.ownEmails, api = session.api, owner = session.state.value.activeAccount, account = { session.state.value.activeAccount },
+            known = { acc -> session.state.value.accounts.any { it.id == acc.id } }, drafts = drafts, scope = scope, uploader = AttachmentUploader(session.api, ContentResolverSource(resolver2)),
+            onSent = { mail.reload() },
+        )
+        mutableMailCompose.value = store
+        scope.launch { if (draft != null) store.continueDraft(draft) else store.restoreLocal() }
+    }
+
+    fun closeMailCompose(discard: Boolean = false) {
+        val store = mutableMailCompose.value ?: return
+        mutableMailCompose.value = null
+        scope.launch { if (discard) runCatching { store.discard() } else store.close() }
+    }
+
+    /** What belongs to the workspace just left: open conversations and the message being written (its text is kept sealed first). */
+    private fun dropWorkspaceScopedMail() {
+        mutableMailCompose.value?.let { c -> scope.launch { c.flushForLeave() }; c.cancel() }
+        mutableMailCompose.value = null
+        mailThreads.values.forEach { t -> scope.launch { t.flushForLeave() }; t.cancel() }
+        mailThreads.clear(); mailRequest.value = null; imageGate.clear()
+    }
+
+    fun closeMailThread(id: String) { mailThreads.remove(id)?.let { scope.launch { it.flushForLeave() } } }
+
+    // Ollie: the stores of the open account and workspace, kept so the conversation survives closing the panel.
+    val assistant = de.swovo.opendesk.core.stores.AssistantHolder(scope)
+    val ollieOpen = MutableStateFlow(false)
+    val currentSection = MutableStateFlow(de.swovo.opendesk.ui.shell.Section.Inbox)
+    fun assistantSuite() = assistant.suite(session.api, session.state.value.workspace?.id, session.state.value.user?.id)
+
+    // Spaces and Everywhere: the Space list is the person's (account level); the overview socket runs only while a screen shows other workspaces.
+    val spaces = de.swovo.opendesk.core.stores.SpacesStore(scope, object : de.swovo.opendesk.core.stores.ActiveSpaceMemory {
+        override suspend fun get(owner: String) = prefs.activeSpace(owner)
+        override suspend fun set(owner: String, id: String?) = prefs.setActiveSpace(owner, id)
+    })
+    val overview = de.swovo.opendesk.core.stores.OverviewStore(scope, { endpoint -> PhoenixSocket(http, scope, endpoint) }, { api, token -> realtime.socketUrl(api.instance, token) })
+    val everywhere = de.swovo.opendesk.core.stores.EverywhereStore(scope)
+
+    /** Opens a link in another of the person's workspaces: that workspace is selected first, and the link waits until it is the open one. */
+    fun openIn(workspaceId: String, link: DeepLink) {
+        val state = session.state.value
+        val membership = state.memberships.firstOrNull { it.id == workspaceId } ?: return
+        if (membership.id == state.workspace?.id) { pendingLink.value = DeepLink.Target(link, null, null); return }
+        scope.launch {
+            session.select(membership)
+            // The link opens only if that workspace really is the open one now.
+            if (session.state.value.workspace?.id == membership.id) pendingLink.value = DeepLink.Target(link, null, null)
+        }
+    }
+
     val search = SearchStore(scope)
     val newTicket = NewTicketStore(scope, { client -> AttachmentUploader(client, ContentResolverSource(context.contentResolver)) })
     val chatAlerts = ChatAlertsStore(scope, sink = { reminder, quiet -> if (!quiet) ChatAlertSound.play(reminder) }, visibleTicket = { ticket.value?.ticketId })
@@ -160,6 +257,15 @@ class AppContainer(context: Context) {
                 realtime.start(session.api, membership.id, user.id)
                 notifications.start(session.api, membership.id, state.memberships)
                 ticketCounts.start(session.api)
+                // A switch of workspace does not end the account: whatever belonged to the workspace left is forgotten here.
+                directory.reset(); directoryRequest.value = null
+                dropWorkspaceScopedMail()
+                assistant.clear()
+                features.start(session.api)
+                state.activeAccount?.let { spaces.start(session.api, it.id) }
+                overview.start(session.api, user.id, membership.id, state.memberships.map { it.id }.toSet())
+                everywhere.start(session.api, state.memberships.map { it.id }.toSet())
+                mail.start(session.api, membership.id, user.id, pendingMailScope.also { pendingMailScope = null })
                 lookups.start(session.api)
                 inbox.start(session.api, user.id, membership.id)
                 search.start(session.api)
@@ -168,12 +274,18 @@ class AppContainer(context: Context) {
             }
         }
         session.onLeave = {
-            // What is typed is saved under its own account before the composers are dropped (an account that ended is skipped by the composer).
-            kotlinx.coroutines.runBlocking(Dispatchers.IO) { kotlinx.coroutines.withTimeoutOrNull(2_000) { composers.values.forEach { it.flushForLeave() } } }
+            // What is typed is saved under its own account before the stores are dropped: one flush for all of them, at most 2 s in all.
+            de.swovo.opendesk.core.support.LeaveFlush.run(2_000, composers.values.map { c -> suspend { c.flushForLeave() } } + mailThreads.values.map { t -> suspend { t.flushForLeave() } } + listOfNotNull(mutableMailCompose.value?.let { c -> suspend { c.flushForLeave() } }))
+            assistant.clear(); ollieOpen.value = false
+            spaces.stop(); overview.stop(); everywhere.stop()
+            mutableMailCompose.value?.cancel(); mutableMailCompose.value = null
+            mailThreads.values.forEach { it.cancel() }; mailThreads.clear(); mail.stop(); mailRequest.value = null
             composers.values.forEach { it.cancel() }
             realtime.stop()
             notifications.stop()
             ticketCounts.stop()
+            features.stop()
+            directory.reset(); directoryRequest.value = null
             lookups.stop()
             inbox.stop()
             search.stop()
@@ -193,6 +305,10 @@ class AppContainer(context: Context) {
                 lookups.handle(update)
                 inbox.handle(update)
                 chatAlerts.handle(update)
+                features.handle(update)
+                if (update is de.swovo.opendesk.core.realtime.RealtimeUpdate.Event && de.swovo.opendesk.core.stores.OverviewStore.counts(update.envelope.type)) overview.markFocus()
+                mail.handle(update); mailThreads.values.forEach { it.handle(update) }
+                directory.handle(update)
                 mutableTicket.value?.handle(update)
             }
         }

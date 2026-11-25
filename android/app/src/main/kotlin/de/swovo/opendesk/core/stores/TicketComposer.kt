@@ -39,9 +39,16 @@ data class ComposerState(
     val error: String? = null,
     /** The bar is open: a reply is being written. */
     val open: Boolean = false,
+    /** What the last AI text replaced, until the message is sent or Undo is used. */
+    val undo: ComposerUndo? = null,
+    /** Answering from one of the member's own addresses instead of the ticket's reply address; reset when a new bar starts. */
+    val fromAccount: de.swovo.opendesk.core.model.MessageFromAccount? = null,
 ) {
     val canSend: Boolean get() = !sending && attachments.none { it.uploading } && (text.isNotBlank() || attachments.any { it.attachment != null })
 }
+
+/** What an AI text replaced: the composer as it was (kind and text) and the target kind's own text, so Undo puts back both. */
+data class ComposerUndo(val beforeKind: MessageKind, val beforeText: String, val targetKind: MessageKind, val targetText: String)
 
 /**
  * The reply bar's state for one ticket: what is typed (kept as a sealed draft per ticket and kind, restored when the ticket opens
@@ -136,6 +143,8 @@ class TicketComposer(
 
     fun setCc(cc: List<String>) { mutable.update { it.copy(cc = cc) }; saveSoon() }
     fun setMailbox(id: String?) { mutable.update { it.copy(mailboxId = id) } }
+    /** Answer from one of the member's own addresses (null: the ticket's reply address). Never persisted: it is a choice for the reply being written. */
+    fun setFromAccount(from: de.swovo.opendesk.core.model.MessageFromAccount?) { mutable.update { it.copy(fromAccount = from) } }
 
     /** Inserts a saved reply's text as typed text, `{{ }}` untouched; its id goes with the message so the server applies its actions. */
     fun useSavedReply(reply: SavedReply) {
@@ -145,6 +154,43 @@ class TicketComposer(
     }
 
     /** Puts a shared draft (a teammate's or the AI's) into the field. */
+    /** Switches to [kind] and waits until that kind's stored draft has been read into the bar (so what is put in next is not merged or lost). */
+    private suspend fun switchTo(kind: MessageKind) {
+        if (kind == mutable.value.kind) return
+        flush()
+        mutable.update { it.copy(kind = kind, text = "", cc = emptyList(), attachments = emptyList(), savedReplies = emptyList(), error = null) }
+        restore()
+    }
+
+    /**
+     * Puts an AI text in the bar as the given [kind]. Nothing typed or stored is lost: the text goes after what the kind's own draft already
+     * holds, and [undoAi] puts back both the kind and the text the bar had, and the kind's own text.
+     */
+    suspend fun applyAi(kind: MessageKind, text: String): ComposerUndo {
+        val before = mutable.value
+        switchTo(kind)
+        val target = mutable.value.text
+        val u = ComposerUndo(before.kind, before.text, kind, if (before.kind == kind) before.text else target)
+        takeText(if (target.isBlank() || before.kind == kind && target == before.text) text.let { if (before.kind == kind && before.text.isNotBlank()) before.text.trimEnd() + "\n\n" + it else it } else target.trimEnd() + "\n\n" + text)
+        mutable.update { it.copy(undo = u) }
+        return u
+    }
+
+    /** Rewrite and translate replace the bar's own text; Undo puts the old text back. */
+    fun replaceWithAi(text: String) {
+        val s = mutable.value
+        mutable.update { it.copy(undo = ComposerUndo(s.kind, s.text, s.kind, s.text)) }
+        takeText(text)
+    }
+
+    suspend fun undoAi() {
+        val u = mutable.value.undo ?: return
+        // The target kind gets its own text back first, then the bar returns to what it was.
+        if (u.targetKind != u.beforeKind) { takeText(u.targetText); flush(); switchTo(u.beforeKind) }
+        takeText(u.beforeText)
+        mutable.update { s -> s.copy(undo = null, kind = u.beforeKind) }
+    }
+
     fun takeText(text: String) { mutable.update { it.copy(text = text, open = true) }; saveSoon() }
 
     private fun saveSoon() {
@@ -194,7 +240,7 @@ class TicketComposer(
         return OutgoingMessage(
             kind = s.kind, html = HtmlText.fromPlain(s.text), text = s.text, cc = if (s.kind == MessageKind.Reply) s.cc else emptyList(),
             attachments = s.attachments.mapNotNull { it.attachment }, status = if (solve && s.kind == MessageKind.Reply) TicketStatus.Solved else null,
-            mailboxId = s.mailboxId.takeIf { s.kind == MessageKind.Reply }, savedReplyIds = s.savedReplies.map { it.id }.distinct().takeIf { s.kind == MessageKind.Reply }.orEmpty(),
+            mailboxId = s.mailboxId.takeIf { s.kind == MessageKind.Reply && s.fromAccount == null }, fromAccount = s.fromAccount.takeIf { s.kind == MessageKind.Reply }, savedReplyIds = s.savedReplies.map { it.id }.distinct().takeIf { s.kind == MessageKind.Reply }.orEmpty(),
         )
     }
 
@@ -210,7 +256,7 @@ class TicketComposer(
         saveJob?.cancel()
         val kind = draftKind(message.kind)
         owner?.let { acc -> scope.launch { drafts.clear(acc, ticketId, kind) } }
-        mutable.update { it.copy(text = "", cc = emptyList(), attachments = emptyList(), savedReplies = emptyList(), sending = false, open = false, error = null) }
+        mutable.update { it.copy(text = "", cc = emptyList(), attachments = emptyList(), savedReplies = emptyList(), sending = false, open = false, error = null, fromAccount = null, undo = null) }
         scope.launch {
             try {
                 store.deliver(localId)

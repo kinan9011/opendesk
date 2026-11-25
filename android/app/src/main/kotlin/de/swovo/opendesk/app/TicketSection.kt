@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +79,18 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
     val composerState by composer.state.collectAsState()
     val allowed by container.imageGate.allowed.collectAsState()
     val lookups by container.lookups.state.collectAsState()
+    val features by container.features.state.collectAsState()
+    val sessionRole = container.session.state.collectAsState().value.role
+    val sessionWorkspaceSetting = container.session.state.collectAsState().value.workspace?.workspace?.settings?.collabTicketReplies
+    LaunchedEffect(id, features.collabOn) { store.loadMailAccounts(features.collabOn) }
+    // Ollie on the ticket: only while the workspace has AI; its requests carry only what the person asked for.
+    val ai = remember(id) { de.swovo.opendesk.core.stores.TicketAi(id, container.session.api) }
+    val aiState by ai.state.collectAsState()
+    var aiDialog by remember(id) { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    LaunchedEffect(state.ticket?.custom) {
+        ai.setSummary((state.ticket?.custom?.get("ai_summary") as? kotlinx.serialization.json.JsonObject)?.let { runCatching { de.swovo.opendesk.core.net.ApiJson.decodeFromJsonElement(de.swovo.opendesk.core.model.AISummary.serializer(), it) }.getOrNull() })
+    }
+    LaunchedEffect(id, features.ai.enabled, state.messages.lastOrNull()?.id) { if (features.assistantOn) ai.loadSuggestedReply() else ai.dropSuggestedReply() }
     LaunchedEffect(id, state.ticket?.contact?.id) { if (state.ticket != null) container.realtime.setActiveTicket(id, state.ticket?.contact?.id) }
     var notice by remember { mutableStateOf<String?>(null) }
     var over by remember { mutableStateOf<Over?>(null) }
@@ -149,6 +165,19 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
         composer = {
             Column {
             LiveStripHost(container, id)
+            if (features.assistantOn) de.swovo.opendesk.ui.ticket.OllieCard(
+                aiState, de.swovo.opendesk.core.model.AISuggestion.all(state.ticket?.custom), sessionRole.canWrite,
+                de.swovo.opendesk.ui.ticket.OllieCardCallbacks(
+                    onSummarize = { scope.launch { ai.summarize() } },
+                    onDraft = { aiDialog = "draft" }, onRewrite = { aiDialog = "rewrite" }, onTranslate = { aiDialog = "translate" },
+                    onTriage = { scope.launch { ai.triage(apply = false) } }, onAsk = { aiDialog = "ask" },
+                    onUseSuggestedReply = { r -> scope.launch { composer.applyAi(MessageKind.Reply, HtmlText.toPlain(r.bodyHtml)); composer.open() } },
+                    onSendSuggestedReply = { r -> scope.launch { ai.sendSuggestedReply(r)?.let { store.load() } } }, onDismissSuggestedReply = { r -> scope.launch { ai.dismissSuggestedReply(r) } },
+                    onAcceptSuggestion = { sg -> sg.toPatch()?.let(patch) },
+                    onDismissSuggestion = { sg -> scope.launch { ai.dismissSuggestion(sg.field) } }, onClearAnswer = ai::clearAnswer,
+                    onUndo = composerState.undo?.let { { scope.launch { composer.undoAi() } } },
+                ),
+            )
             Composer(
                 composerState, state.sharedDraft, sendAndSolve = true,
                 callbacks = ComposerCallbacks(
@@ -157,7 +186,9 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
                     onPreview = { guard { over = Over.Preview(HtmlText.toPlain(store.previewReply(HtmlText.fromPlain(composerState.text), composerState.mailboxId).html)) } },
                     onUseSharedDraft = { state.sharedDraft?.let { composer.takeText(it.text) } },
                     onDiscardSharedDraft = { guard { store.discardDraft() } },
+                    onFromAccount = composer::setFromAccount,
                 ),
+                personalSenders = if (features.collabOn) store.personalSenders(lookups.mailboxes.firstOrNull { it.id == (composerState.mailboxId ?: state.ticket?.mailboxId) }, sessionWorkspaceSetting, state.ticket?.channel == de.swovo.opendesk.core.model.Channel.Email && !state.ticket?.contact?.email.isNullOrBlank()) else emptyList(),
             )
             }
         },
@@ -172,6 +203,30 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
         )
     }
 
+    aiDialog?.let { which ->
+        Dialog(onDismissRequest = { aiDialog = null }) {
+            var text by remember { androidx.compose.runtime.mutableStateOf("") }
+            if (which == "translate") PickerContent(stringResource(R.string.ollie_translate), de.swovo.opendesk.core.stores.TranslateTargets.all.map { PickerOption(it.first, it.second) }) { o ->
+                aiDialog = null
+                de.swovo.opendesk.core.stores.TranslateTargets.of(o.id)?.let { (code, _) -> scope.launch { ai.translate(composerState.text, code)?.let(composer::replaceWithAi) } }
+            } else if (which == "rewrite") PickerContent(stringResource(R.string.ollie_rewrite), listOf(
+                PickerOption("friendlier", stringResource(R.string.ollie_friendlier)), PickerOption("more_formal", stringResource(R.string.ollie_formal)), PickerOption("shorter", stringResource(R.string.ollie_shorter)),
+                PickerOption("longer", stringResource(R.string.ollie_longer)), PickerOption("fix_grammar", stringResource(R.string.ollie_fix_grammar)),
+            )) { o ->
+                aiDialog = null
+                de.swovo.opendesk.core.stores.RewriteMode.entries.firstOrNull { it.wire == o.id }?.let { mode -> scope.launch { ai.rewrite(composerState.text, mode)?.let(composer::replaceWithAi) } }
+            } else androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(de.swovo.opendesk.ui.theme.Radius.Panel), color = de.swovo.opendesk.ui.theme.OpendeskTheme.colors.raised) {
+                Column(androidx.compose.ui.Modifier.padding(20.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                    androidx.compose.material3.Text(stringResource(if (which == "ask") R.string.ollie_ask_ticket else R.string.ollie_draft), style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                    androidx.compose.material3.OutlinedTextField(text, { text = it }, modifier = androidx.compose.ui.Modifier.fillMaxWidth().testTag("ollie-dialog-input"))
+                    de.swovo.opendesk.ui.auth.PrimaryButton(stringResource(R.string.ollie_send), {
+                        val typed = text; aiDialog = null
+                        if (which == "ask") scope.launch { ai.ask(typed) } else scope.launch { ai.draft(typed)?.let { t -> composer.applyAi(MessageKind.Reply, t); composer.open() } }
+                    }, tag = "ollie-dialog-go")
+                }
+            }
+        }
+    }
     when (val dialog = over) {
         null -> Unit
         Over.NewThread -> Dialog(onDismissRequest = { over = null }) {

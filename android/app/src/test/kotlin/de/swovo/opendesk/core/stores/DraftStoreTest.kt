@@ -61,7 +61,7 @@ class DraftStoreTest {
     @Test fun plaintextNeverReachesTheFile() = runBlocking {
         drafts.save(ada, "t1", DraftKind.Reply, Draft("a very private customer reply", cc = listOf("secret@example.org")))
         val raw = fileText()
-        assertFalse(raw.contains("private customer reply")); assertFalse(raw.contains("secret@example.org")); assertFalse("the account is a digest, not its id", raw.contains("u1"))
+        assertFalse(raw.contains("private customer reply")); assertFalse(raw.contains("secret@example.org")); assertFalse("the account is a digest, not its id", raw.contains(ada.id))
         assertTrue("something was stored", raw.isNotEmpty())
     }
 

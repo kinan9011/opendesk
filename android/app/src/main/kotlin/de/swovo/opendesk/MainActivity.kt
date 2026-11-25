@@ -15,9 +15,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.unit.dp
+import de.swovo.opendesk.ui.shortcuts.toInput
 import de.swovo.opendesk.app.AppRoot
+import de.swovo.opendesk.app.DirectorySection
 import de.swovo.opendesk.app.InboxSection
+import de.swovo.opendesk.app.MailSection
 import de.swovo.opendesk.app.NotificationsSection
+import de.swovo.opendesk.app.SpacesSection
 import de.swovo.opendesk.core.support.Destination
 import de.swovo.opendesk.core.support.DeepLinkRouter
 import de.swovo.opendesk.core.support.PendingLink
@@ -39,6 +49,7 @@ class MainActivity : ComponentActivity() {
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { container.onNotificationPermission() }
 
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -70,22 +81,56 @@ class MainActivity : ComponentActivity() {
                                         is Destination.Inbox -> { container.inbox.setScope(d.scope); requested = Section.Inbox }
                                         Destination.Notifications -> requested = Section.Notifications
                                         is Destination.SectionOnly -> requested = d.section
+                                        is Destination.Contact -> { d.id?.let { container.directoryRequest.value = "contact:$it" }; requested = Section.Contacts }
+                                        is Destination.Company -> { d.id?.let { container.directoryRequest.value = "company:$it" }; requested = Section.Contacts }
+                                        is Destination.Mail -> { d.threadId?.let { container.mailRequest.value = it }; requested = Section.Mail }
                                         Destination.None -> Unit
                                     }
                                 }
                             }
                         }
-                        AppShell(requestedSection = requested, onSectionRequestHandled = { requested = null }, sectionContent = { section ->
+                        val features by container.features.state.collectAsState()
+                        val ollieShortcuts = remember { de.swovo.opendesk.ui.shortcuts.Shortcuts() }
+                        val ollieOpen by container.ollieOpen.collectAsState()
+                        val windowSize = androidx.compose.material3.adaptive.currentWindowAdaptiveInfo().windowSizeClass
+                        val expanded = de.swovo.opendesk.ui.shell.navLayoutFor(windowSize) == androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType.NavigationDrawer
+                        val navigateRef: (de.swovo.opendesk.core.support.RefTarget) -> Unit = { target ->
+                            when (target) {
+                                is de.swovo.opendesk.core.support.RefTarget.Ticket -> { container.ticketRequest.value = target.id; requested = Section.Inbox }
+                                is de.swovo.opendesk.core.support.RefTarget.Contact -> { container.directoryRequest.value = "contact:${target.id}"; requested = Section.Contacts }
+                                is de.swovo.opendesk.core.support.RefTarget.View -> { container.inbox.setScope(de.swovo.opendesk.core.model.InboxScope.View(target.id)); requested = Section.Inbox }
+                                de.swovo.opendesk.core.support.RefTarget.KnowledgeBase -> requested = Section.KnowledgeBase
+                                else -> Unit
+                            }
+                            if (!expanded) container.ollieOpen.value = false
+                        }
+                        androidx.compose.foundation.layout.Box(Modifier.onPreviewKeyEvent { event ->
+                            val input = event.toInput() ?: return@onPreviewKeyEvent false
+                            if (features.assistantOn && ollieShortcuts.resolve(input, de.swovo.opendesk.ui.shortcuts.ShortcutContext.Typing) == de.swovo.opendesk.ui.shortcuts.ShortcutAction.Ollie) { container.ollieOpen.value = !container.ollieOpen.value; true } else false
+                        }) {
+                        AppShell(endPane = if (features.assistantOn && ollieOpen) ({ de.swovo.opendesk.app.AssistantHost(container, navigateRef, { container.ollieOpen.value = false }) }) else null, hidden = if (features.collabOn) emptySet() else setOf(Section.Mail), requestedSection = requested, onSectionRequestHandled = { requested = null }, sectionContent = { section ->
                             if (section == Section.Inbox) {
                                 InboxSection(container, onSection = { requested = it })
                             } else if (section == Section.Notifications) {
                                 NotificationsSection(container, onTicket = { container.ticketRequest.value = it; requested = Section.Inbox }, onSection = { requested = it })
+                            } else if (section == Section.Spaces) {
+                                SpacesSection(container, onLink = { link -> container.pendingLink.value = de.swovo.opendesk.core.support.DeepLink.Target(link, null, null) })
+                            } else if (section == Section.Mail) {
+                                MailSection(container)
+                            } else if (section == Section.Contacts) {
+                                DirectorySection(container, onTicket = { container.ticketRequest.value = it; requested = Section.Inbox }, onLink = { de.swovo.opendesk.ui.ticket.LinkLauncher.open(this@MainActivity, it) })
                             } else if (section == Section.Settings) {
-                                AccountScreen(container.session, container.accounts, { container.signInFlow(adding = true) }, TurnstileHumanCheck, onOpenBrowser = ::openInBrowserTab, push = container.push, onEnablePush = ::askForNotifications, passkeys = passkeys, deviceName = container.appInfo.deviceName)
+                                AccountScreen(container.session, container.accounts, { container.signInFlow(adding = true) }, TurnstileHumanCheck, onOpenBrowser = ::openInBrowserTab, push = container.push, onEnablePush = ::askForNotifications, passkeys = passkeys, deviceName = container.appInfo.deviceName, onSpaces = { requested = Section.Spaces })
                             } else {
                                 SectionPlaceholder(section)
                             }
+                            androidx.compose.runtime.LaunchedEffect(section) { container.currentSection.value = section }
                         })
+                        if (features.assistantOn && !(expanded && ollieOpen)) de.swovo.opendesk.app.OllieFab({ container.ollieOpen.value = true }, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 88.dp))
+                        if (features.assistantOn && ollieOpen && !expanded) androidx.compose.material3.ModalBottomSheet(onDismissRequest = { container.ollieOpen.value = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+                            de.swovo.opendesk.app.AssistantHost(container, navigateRef, { container.ollieOpen.value = false }, Modifier.height(640.dp))
+                        }
+                        }
                     },
                 )
             }

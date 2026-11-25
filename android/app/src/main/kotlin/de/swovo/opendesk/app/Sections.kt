@@ -39,8 +39,9 @@ fun InboxSection(container: AppContainer, onSection: (de.swovo.opendesk.ui.shell
             onMailboxFolder = container.inbox::setMailboxFolder,
         ),
         pickers = InboxPickers(container.inbox::setScope, container.inbox::setFilters, container.inbox::setSort),
-        navigation = de.swovo.opendesk.ui.inbox.InboxNavigation(onPaletteQuery = container.search::setQuery, paletteResults = search.hits?.tickets.orEmpty().take(6), onTicketAction = { action, id -> ticketKeyboardAction(container, action, id, lookups) }, onGo = { action ->
+        navigation = de.swovo.opendesk.ui.inbox.InboxNavigation(onSection = onSection, onPaletteQuery = container.search::setQuery, paletteResults = search.hits?.tickets.orEmpty().take(6), onTicketAction = { action, id -> ticketKeyboardAction(container, action, id, lookups) }, onGo = { action ->
             when (action) {
+                de.swovo.opendesk.ui.shortcuts.ShortcutAction.GoMail -> onSection(de.swovo.opendesk.ui.shell.Section.Mail)
                 de.swovo.opendesk.ui.shortcuts.ShortcutAction.GoContacts -> onSection(de.swovo.opendesk.ui.shell.Section.Contacts)
                 de.swovo.opendesk.ui.shortcuts.ShortcutAction.GoKnowledgeBase -> onSection(de.swovo.opendesk.ui.shell.Section.KnowledgeBase)
                 de.swovo.opendesk.ui.shortcuts.ShortcutAction.GoWiki -> onSection(de.swovo.opendesk.ui.shell.Section.Wiki)
@@ -111,6 +112,11 @@ fun NotificationsSection(container: AppContainer, onTicket: (String) -> Unit, on
                 when (val target = de.swovo.opendesk.ui.notifications.NotificationStyle.target(n)) {
                     is de.swovo.opendesk.ui.notifications.NotificationTarget.Ticket -> onTicket(target.id)
                     de.swovo.opendesk.ui.notifications.NotificationTarget.Wiki -> onSection(de.swovo.opendesk.ui.shell.Section.Wiki)
+                    // A mention or an assignment in Collab mail: the conversation, by a validated id; the mail section says so when it is gone.
+                    de.swovo.opendesk.ui.notifications.NotificationTarget.Mail -> {
+                        (n.data as? kotlinx.serialization.json.JsonObject)?.get("thread_id")?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.takeIf { it.isString }?.content?.takeIf(de.swovo.opendesk.core.support.Ids::ok)?.let { container.mailRequest.value = it }
+                        onSection(de.swovo.opendesk.ui.shell.Section.Mail)
+                    }
                     is de.swovo.opendesk.ui.notifications.NotificationTarget.Web ->
                         container.session.state.value.instance.appOrigin.newBuilder().encodedPath("/").build().resolve(target.path.removePrefix("/"))
                             ?.let { de.swovo.opendesk.ui.ticket.LinkLauncher.open(context, de.swovo.opendesk.ui.ticket.email.LinkAction.Tab(it)) }

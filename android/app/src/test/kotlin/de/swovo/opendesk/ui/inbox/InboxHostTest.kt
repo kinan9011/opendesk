@@ -28,6 +28,7 @@ import de.swovo.opendesk.core.stores.InboxState
 import de.swovo.opendesk.core.stores.WorkspaceLookups
 import de.swovo.opendesk.ui.theme.OpendeskTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -186,4 +187,12 @@ class InboxHostTest {
     }
 
     private fun Modifier.clickableForTest(onClick: () -> Unit) = this.then(Modifier.clickable(onClick = onClick))
+
+    @Test fun thePaletteOffersSpacesAndPicksNavigateThere() {
+        val ids = mutableListOf<String>()
+        rule.setContent { OpendeskTheme { ids += paletteCommandsForTest().map { it.id } } }
+        assertTrue("go-spaces" in ids)
+        assertEquals(de.swovo.opendesk.ui.shell.Section.Spaces, paletteSection("go-spaces"))
+        assertEquals(null, paletteSection("go-inbox"))
+    }
 }

@@ -27,12 +27,17 @@ class DeepLinkRouterTest {
         assertEquals(Destination.Notifications, route("/notifications"))
     }
 
+    @Test fun contactsCompaniesAndMailHaveTheirOwnDestinations() {
+        assertEquals(Destination.Contact("c1"), route("/contacts/c1")); assertEquals(Destination.Contact(null), route("/contacts"))
+        assertEquals(Destination.Company("k1"), route("/companies/k1"))
+        assertEquals(Destination.Mail("th1"), route("/mail/inbox/th1")); assertEquals(Destination.Mail(null), route("/mail/inbox"))
+        assertEquals("a dot segment is not a link", null, DeepLink.parse("/contacts/../x"))
+    }
+
     @Test fun sectionsWhoseScreensComeLaterOpenOnTheirOwnPage() {
-        assertEquals(Destination.SectionOnly(Section.Contacts), route("/contacts/c1"))
         assertEquals(Destination.SectionOnly(Section.KnowledgeBase), route("/kb/articles/a1"))
         assertEquals(Destination.SectionOnly(Section.Wiki), route("/wiki/p1"))
         assertEquals(Destination.SectionOnly(Section.Reports), route("/reports"))
-        assertEquals(Destination.None, route("/mail/inbox/th1"))
     }
 }
 

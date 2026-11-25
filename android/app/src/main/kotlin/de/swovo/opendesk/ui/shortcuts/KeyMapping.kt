@@ -9,6 +9,7 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
 
 /** The web's name for a key, or null for one no shortcut uses. */
 fun keyName(key: Key): String? = when (key) {
@@ -31,6 +32,8 @@ private val LETTERS: Map<Key, String> = mapOf(
 /** A key-down as a [KeyInput], or null for a key-up or a key no shortcut uses. */
 fun KeyEvent.toInput(): KeyInput? {
     if (type != KeyEventType.KeyDown) return null
-    val name = keyName(key) ?: return null
-    return KeyInput(name, ctrl = isCtrlPressed, shift = isShiftPressed, alt = isAltPressed, meta = isMetaPressed)
+    // `#` and `!` are shifted symbols: named by the character the key produced, not by the key.
+    val symbol = utf16CodePoint.takeIf { it == '#'.code || it == '!'.code }?.toChar()?.toString()
+    val name = symbol ?: keyName(key) ?: return null
+    return KeyInput(name, ctrl = isCtrlPressed, shift = if (symbol != null) false else isShiftPressed, alt = isAltPressed, meta = isMetaPressed)
 }

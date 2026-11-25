@@ -8,11 +8,21 @@ import de.swovo.opendesk.core.support.SystemClock
 import kotlinx.serialization.Serializable
 import java.security.MessageDigest
 
-enum class DraftKind(val raw: String) { Reply("reply"), Note("note"), Thread("thread") }
+enum class DraftKind(val raw: String) { Reply("reply"), Note("note"), Thread("thread"), MailComment("mailcomment"), MailCompose("mailcompose") }
 
 /** What was typed and not sent: the text as typed (never HTML), who it is copied to, the files already uploaded for it. */
 @Serializable
-data class Draft(val text: String, val cc: List<String> = emptyList(), val attachmentIds: List<String> = emptyList(), val savedAtMs: Long = 0)
+data class Draft(
+    val text: String,
+    val cc: List<String> = emptyList(),
+    val attachmentIds: List<String> = emptyList(),
+    val savedAtMs: Long = 0,
+    /** Mail compose only: recipients, subject and the comment a reply is to (ids and text typed by the person; empty for tickets). */
+    val to: List<String> = emptyList(),
+    val bcc: List<String> = emptyList(),
+    val subject: String = "",
+    val replyTo: String = "",
+)
 
 /**
  * Unsent replies and notes, one per account, ticket and kind, kept only in the sealed store (AES-GCM under the Keystore, the
@@ -31,7 +41,7 @@ class DraftStore(private val sealed: SealedStore, private val clock: Clock = Sys
 
     suspend fun save(account: DeviceAccount, ticketId: String, kind: DraftKind, draft: Draft) {
         val name = recordName(account, ticketId, kind) ?: return
-        if (draft.text.isBlank() && draft.attachmentIds.isEmpty()) { sealed.remove(name); return }
+        if (draft.text.isBlank() && draft.attachmentIds.isEmpty() && draft.to.isEmpty() && draft.subject.isBlank()) { sealed.remove(name); return }
         sealed.put(name, ApiJson.encodeToString(Draft.serializer(), draft.copy(savedAtMs = clock.nowMs())).toByteArray(Charsets.UTF_8))
     }
 
@@ -52,6 +62,6 @@ class DraftStore(private val sealed: SealedStore, private val clock: Clock = Sys
 
     companion object {
         const val MAX_AGE_MS = 30L * 24 * 3600 * 1000
-        private val ID = Regex("^[A-Za-z0-9_-]{1,64}$")
+        private val ID = de.swovo.opendesk.core.support.Ids.REGEX
     }
 }

@@ -40,6 +40,8 @@ class AccountPanelActions(
     val onChangePassword: () -> Unit,
     val onSignOut: (DeviceAccount) -> Unit,
     val onSignOutAll: () -> Unit,
+    /** Where the shell has a Spaces section, this opens it (the bottom bar of a phone has no slot for it). */
+    val onSpaces: (() -> Unit)? = null,
 )
 
 /** The signed-in accounts: the open one, the others to switch to, adding another (at most five), and ending sessions. */
@@ -75,6 +77,7 @@ fun AccountPanel(
             val full = state.accounts.size >= AccountKeyring.MAX_ACCOUNTS
             TextLink(stringResource(R.string.account_add), { if (!full) actions.onAdd() }, modifier = Modifier.padding(top = 12.dp), tag = "account-add")
             if (full) Text(stringResource(R.string.account_add_full, AccountKeyring.MAX_ACCOUNTS), style = MaterialTheme.typography.bodySmall, color = colors.fg3, modifier = Modifier.testTag("account-full"))
+            actions.onSpaces?.let { TextLink(stringResource(R.string.nav_spaces), it, tag = "account-spaces") }
             if (pushStatus != null) PushCard(pushStatus, onEnablePush)
             TextLink(stringResource(R.string.account_change_password), actions.onChangePassword, tag = "account-change-password")
             if (onAddPasskey != null) TextLink(stringResource(R.string.passkey_add), onAddPasskey, tag = "account-add-passkey")

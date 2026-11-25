@@ -1,12 +1,13 @@
 package de.swovo.opendesk.ui.shortcuts
 
 /** Where a key is heard: the ticket list, an open ticket, or a text field (where almost nothing is). */
-enum class ShortcutContext { List, Ticket, Typing }
+enum class ShortcutContext { List, Ticket, Mail, Typing }
 
 enum class ShortcutAction {
     NextTicket, PreviousTicket, OpenTicket, ToggleSelect, SelectAll, Solve, Reply, Note, Assign, AssignMe, Status, Priority, Team, Snooze, Spam,
-    Search, Escape, NewTicket, Palette, Send, SendAndClose, ToggleDetails,
-    GoInbox, GoMine, GoTeam, GoContacts, GoKnowledgeBase, GoWiki, GoReports, GoSettings,
+    Search, Escape, NewTicket, Palette, Send, SendAndClose, ToggleDetails, Ollie,
+    GoInbox, GoMine, GoTeam, GoContacts, GoKnowledgeBase, GoWiki, GoReports, GoSettings, GoMail,
+    MailNext, MailPrevious, MailOpen, MailArchive, MailTrash, MailSpam, MailStar, MailUnread, MailRead, MailMove, MailLabel, MailReply, MailReplyAll, MailForward, MailComment, MailSearch, MailEscape,
 }
 
 /** A key press as the hardware keyboard reports it: the key's name (as the web names it) and its modifiers. */
@@ -52,11 +53,14 @@ class Shortcuts(private val now: () -> Long = System::currentTimeMillis) {
         private val list = setOf(ShortcutContext.List)
         private val ticket = setOf(ShortcutContext.Ticket)
         private val both = setOf(ShortcutContext.List, ShortcutContext.Ticket)
+        private val mail = setOf(ShortcutContext.Mail)
         private val everywhere = setOf(ShortcutContext.List, ShortcutContext.Ticket, ShortcutContext.Typing)
 
         val bindings: List<Binding> = listOf(
             Binding("global.palette", "mod+k", ShortcutAction.Palette, everywhere),
+            Binding("global.ollie", "mod+j", ShortcutAction.Ollie, everywhere),
             Binding("global.new", "c", ShortcutAction.NewTicket, both),
+            Binding("go.mail", "g a", ShortcutAction.GoMail, both + ShortcutContext.Mail),
             Binding("go.inbox", "g i", ShortcutAction.GoInbox, both),
             Binding("go.mine", "g m", ShortcutAction.GoMine, both),
             Binding("go.team", "g t", ShortcutAction.GoTeam, both),
@@ -91,6 +95,15 @@ class Shortcuts(private val now: () -> Long = System::currentTimeMillis) {
             Binding("ticket.solve", "e", ShortcutAction.Solve, ticket),
             Binding("ticket.spam", "shift+s", ShortcutAction.Spam, ticket),
             Binding("ticket.panel", "]", ShortcutAction.ToggleDetails, ticket),
+            Binding("mail.next", "j", ShortcutAction.MailNext, mail), Binding("mail.previous", "k", ShortcutAction.MailPrevious, mail),
+            Binding("mail.down", "arrowdown", ShortcutAction.MailNext, mail), Binding("mail.up", "arrowup", ShortcutAction.MailPrevious, mail),
+            Binding("mail.open", "o", ShortcutAction.MailOpen, mail), Binding("mail.enter", "enter", ShortcutAction.MailOpen, mail),
+            Binding("mail.archive", "e", ShortcutAction.MailArchive, mail), Binding("mail.trash", "#", ShortcutAction.MailTrash, mail), Binding("mail.spam", "!", ShortcutAction.MailSpam, mail),
+            Binding("mail.star", "s", ShortcutAction.MailStar, mail), Binding("mail.unread", "shift+u", ShortcutAction.MailUnread, mail), Binding("mail.read", "shift+i", ShortcutAction.MailRead, mail),
+            Binding("mail.move", "m", ShortcutAction.MailMove, mail), Binding("mail.label", "l", ShortcutAction.MailLabel, mail),
+            Binding("mail.reply", "r", ShortcutAction.MailReply, mail), Binding("mail.replyAll", "a", ShortcutAction.MailReplyAll, mail), Binding("mail.forward", "f", ShortcutAction.MailForward, mail),
+            Binding("mail.comment", "shift+c", ShortcutAction.MailComment, mail), Binding("mail.search", "/", ShortcutAction.MailSearch, mail),
+            Binding("mail.escape", "escape", ShortcutAction.MailEscape, mail),
             Binding("ticket.send", "mod+enter", ShortcutAction.Send, everywhere),
             Binding("ticket.sendAndFinish", "mod+shift+enter", ShortcutAction.SendAndClose, everywhere),
         )

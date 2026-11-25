@@ -1,6 +1,7 @@
 package de.swovo.opendesk.ui.shell
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,8 +47,8 @@ fun navLayoutFor(windowSizeClass: WindowSizeClass): NavigationSuiteType = when {
 }
 
 /** The sections a layout shows: the phone's tabs in the bar, every section otherwise. */
-fun sectionsFor(layout: NavigationSuiteType): List<Section> =
-    if (layout == NavigationSuiteType.NavigationBar) Section.entries.filter { it.compact } else Section.entries
+fun sectionsFor(layout: NavigationSuiteType, hidden: Set<Section> = emptySet()): List<Section> =
+    (if (layout == NavigationSuiteType.NavigationBar) Section.entries.filter { it.compact } else Section.entries).filter { it !in hidden }
 
 /** Tags of the navigation component per layout, for tests and accessibility services. */
 fun navTagFor(layout: NavigationSuiteType): String = when (layout) {
@@ -67,6 +68,10 @@ fun AppShell(
     windowSizeClass: WindowSizeClass = currentWindowAdaptiveInfo().windowSizeClass,
     requestedSection: Section? = null,
     onSectionRequestHandled: () -> Unit = {},
+    /** Sections the workspace does not offer (Mail without Collab). */
+    hidden: Set<Section> = emptySet(),
+    /** A pane beside the content on an expanded window (Ollie); ignored on narrower ones, where the owner shows a sheet. */
+    endPane: (@Composable () -> Unit)? = null,
     sectionContent: @Composable (Section) -> Unit = { SectionPlaceholder(it) },
 ) {
     var selected by rememberSaveable { mutableStateOf(Section.Inbox) }
@@ -89,7 +94,7 @@ fun AppShell(
                     ),
                 ) {
                     var lastGroup: SectionGroup? = null
-                    for (section in sectionsFor(layout)) {
+                    for (section in sectionsFor(layout, hidden)) {
                         if (layout == NavigationSuiteType.NavigationDrawer && section.group != lastGroup && section.group == SectionGroup.Workspace) {
                             Text(
                                 text = stringResource(R.string.nav_workspace),
@@ -115,15 +120,19 @@ fun AppShell(
             // A phone's content runs edge to edge; beside a rail or drawer it is a white panel
             // inset in the frame.
             val inset = layout != NavigationSuiteType.NavigationBar
-            Box(Modifier.fillMaxSize().then(if (inset) Modifier.padding(end = 8.dp, top = 8.dp, bottom = 8.dp) else Modifier)) {
+            Row(Modifier.fillMaxSize().then(if (inset) Modifier.padding(end = 8.dp, top = 8.dp, bottom = 8.dp) else Modifier), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
-                    modifier = Modifier.fillMaxSize().testTag("panel"),
+                    modifier = Modifier.weight(1f).fillMaxSize().testTag("panel"),
                     color = colors.surface,
                     shape = if (inset) RoundedCornerShape(Radius.Panel) else RoundedCornerShape(0.dp),
                     border = if (inset) androidx.compose.foundation.BorderStroke(1.dp, colors.line) else null,
                 ) {
                     sectionContent(selected)
                 }
+                if (endPane != null && layout == NavigationSuiteType.NavigationDrawer) Surface(
+                    modifier = Modifier.width(360.dp).fillMaxSize().testTag("end-pane"), color = colors.surface, shape = RoundedCornerShape(Radius.Panel),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.line),
+                ) { endPane() }
             }
         }
     }

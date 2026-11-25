@@ -3,6 +3,9 @@ package de.swovo.opendesk.core.files
 import de.swovo.opendesk.core.model.Attachment
 import de.swovo.opendesk.core.net.apiHttpClient
 import de.swovo.opendesk.core.net.dispatcher
+import de.swovo.opendesk.core.model.attachmentFor
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -112,5 +115,42 @@ class AttachmentFilesTest {
         answer = { ok("<html><script>x()</script></html>".toByteArray(), "text/html") }
         val saved = runBlocking { files().download(att(name = "page.html", type = "text/html")) }
         assertEquals(AttachmentPolicy.Safe.Text, saved.safe)
+    }
+
+    @Test fun collabAttachmentLinkIsAcceptedOnlyOnTheInstanceOrigin() {
+        val origin = server.url("/")
+        assertEquals(origin.resolve("/v1/collab/attachments/m1/0?exp=1&sig=s"), AttachmentFiles.resolve("/v1/collab/attachments/m1/0?exp=1&sig=s", origin))
+        assertEquals(null, AttachmentFiles.resolve("https://evil.example/v1/collab/attachments/m1/0", origin))
+        assertEquals(null, AttachmentFiles.resolve("http://user:pw@" + origin.host + ":" + origin.port + "/v1/collab/attachments/m1/0", origin))
+    }
+
+    @Test fun otherPathsStillRefused() {
+        val origin = server.url("/")
+        assertEquals(null, AttachmentFiles.resolve("/v1/collab/threads/t1", origin))
+        assertEquals(null, AttachmentFiles.resolve("/v1/collab/attachmentsx/m1/0", origin))
+        assertEquals(null, AttachmentFiles.resolve("/v1/me", origin))
+    }
+
+    @Test fun twoMessagesWithTheSameIndexAndNameAreSavedSeparately() {
+        val a = de.swovo.opendesk.core.net.ApiJson.decodeFromString(de.swovo.opendesk.core.model.MailMessage.serializer(), """{"id":"mA","attachments":[{"id":"0","filename":"report.pdf","url":"/v1/collab/attachments/mA/0?exp=1&sig=s"}]}""")
+        val b = de.swovo.opendesk.core.net.ApiJson.decodeFromString(de.swovo.opendesk.core.model.MailMessage.serializer(), """{"id":"mB","attachments":[{"id":"0","filename":"report.pdf","url":"/v1/collab/attachments/mB/0?exp=1&sig=s"}]}""")
+        answer = { r -> ok(if (r.url.encodedPath.contains("/mA/")) "from A".toByteArray() else "from B".toByteArray()) }
+        val sa = runBlocking { files().download(a.attachmentFor(a.attachments[0])!!) }; val sb = runBlocking { files().download(b.attachmentFor(b.attachments[0])!!) }
+        assertEquals("from A", sa.file.readText()); assertEquals("from B", sb.file.readText()); assertTrue(sa.file.parentFile != sb.file.parentFile)
+        assertEquals("mA-0", a.attachmentFor(a.attachments[0])!!.id)
+    }
+
+    @Test fun anAttachmentOfAMessageWithABadIdHasNoFile() {
+        val m = de.swovo.opendesk.core.net.ApiJson.decodeFromString(de.swovo.opendesk.core.model.MailMessage.serializer(), """{"id":"../x","attachments":[{"id":"0","filename":"a"}]}""")
+        assertEquals(null, m.attachmentFor(m.attachments[0]))
+    }
+
+    @Test fun twoParallelDownloadsOfOneFileBothGetTheWholeFile() {
+        val big = ByteArray(300_000) { 7 }
+        answer = { ok(big) }
+        val f = files()
+        val results = runBlocking { kotlinx.coroutines.coroutineScope { listOf(async { f.download(att()) }, async { f.download(att()) }, async { f.download(att()) }).awaitAll() } }
+        for (r in results) assertEquals(big.size.toLong(), r.file.length())
+        assertEquals(emptyList<String>(), base.resolve("a1").listFiles()!!.map { it.name }.filter { it.startsWith(".part") })
     }
 }

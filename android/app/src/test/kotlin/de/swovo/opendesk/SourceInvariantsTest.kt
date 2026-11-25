@@ -150,7 +150,7 @@ class SourceInvariantsTest {
     }
 
     @Test fun noNativeCheckboxOrSpinnerOrAlert() {
-        val bad = offenders(listOf("ui/inbox", "ui/ticket", "ui/notifications", "ui/components", "ui/shortcuts")) { Regex("""\bCheckbox\(|TriStateCheckbox|NumberPicker|android\.widget\.Spinner|AlertDialog|DatePickerDialog|\bSwitch\(""").containsMatchIn(it) }
+        val bad = offenders(listOf("ui/inbox", "ui/ticket", "ui/notifications", "ui/components", "ui/shortcuts", "ui/mail", "ui/directory", "ui/assistant", "ui/spaces")) { Regex("""\bCheckbox\(|TriStateCheckbox|NumberPicker|android\.widget\.Spinner|AlertDialog|DatePickerDialog|\bSwitch\(""").containsMatchIn(it) }
         assertEquals(emptyList<String>(), bad)
     }
 
@@ -177,8 +177,100 @@ class SourceInvariantsTest {
         val container = text(File(root, "app/AppContainer.kt"))
         // A ticket that went 404 or to the trash leaves the list; a composer is saved under its own account before it is dropped.
         assertTrue("onGone = { gone -> inbox.remove(gone) }" in container)
-        assertTrue("composers.values.forEach { it.flushForLeave() }" in container && "known = { acc -> session.state.value.accounts.any { it.id == acc.id } }" in container)
+        // One bounded flush for every composer, thread and compose sheet (LeaveFlush, repair B11); each is still saved under its own account.
+        assertTrue("LeaveFlush.run(2_000, composers.values.map { c -> suspend { c.flushForLeave() } }" in container && "known = { acc -> session.state.value.accounts.any { it.id == acc.id } }" in container)
         // A cold wake waits for the launch before it picks the account of a push.
         assertTrue("PushDelivery.resolveAccount(container.session, payload)" in text(File(root, "core/push/FcmService.kt")))
+    }
+
+    // MARK: W3 (Ollie, Collab mail, directory, Spaces)
+
+    @Test fun mailWritesRunInTheContainerScopeAndASpaceRowClearsItsPendingScope() {
+        // A write in flight is not cancelled by leaving the screen (an action, a comment delete, a send); the screen's own scope serves loads only.
+        val mail = text(File(root, "app/MailSection.kt"))
+        assertTrue("act = { a, id -> container.scope.launch {" in mail)
+        assertTrue("fun run(block: suspend () -> Unit) { container.scope.launch {" in mail)
+        assertTrue("onSend = { container.scope.launch { if (store.send().await()) container.closeMailCompose() } }" in mail)
+        // The mail list reaches its folders, labels and category tabs.
+        assertTrue("onFolder = container.mail::setFolder, onCategory = container.mail::setCategory" in mail)
+        // The scope a same-workspace Space row applies is not kept for the next restart.
+        assertTrue("container.pendingMailScope?.let(container.mail::setScope); container.pendingMailScope = null" in text(File(root, "app/SpacesSection.kt")))
+    }
+
+    @Test fun aSwitchOfWorkspaceForgetsWhatBelongedToTheWorkspaceLeft() {
+        // A switch fires onReady and not onLeave: the directory, open mail conversations, the compose sheet and Ollie restart there.
+        val container = text(File(root, "app/AppContainer.kt"))
+        val ready = container.substringAfter("session.onReady = { membership ->").substringBefore("session.onLeave")
+        for (call in listOf("directory.reset()", "dropWorkspaceScopedMail()", "assistant.clear()")) assertTrue("onReady runs $call", call in ready)
+    }
+
+    @Test fun theGoKeysReachEverySectionTheyAreBoundTo() {
+        val inbox = text(File(root, "app/Sections.kt"))
+        for (go in listOf("GoMail" to "Mail", "GoContacts" to "Contacts", "GoKnowledgeBase" to "KnowledgeBase", "GoWiki" to "Wiki", "GoReports" to "Reports", "GoSettings" to "Settings"))
+            assertTrue("${go.first} reaches ${go.second}", "ShortcutAction.${go.first} -> onSection(de.swovo.opendesk.ui.shell.Section.${go.second})" in inbox)
+    }
+
+    @Test fun mailIsNeverPersisted() {
+        // Mail is memory only; the one thing kept is a typed comment or message, in the sealed draft store under its account.
+        val dirs = listOf("core/model/Collab.kt", "core/stores/MailStore.kt", "core/stores/MailThreadStore.kt", "core/stores/MailComposeStore.kt", "ui/mail", "app/MailSection.kt", "app/MailKeyboard.kt", "core/stores/EverywhereStore.kt")
+        val bad = offenders(dirs) { Regex("""\bPrefs\b|SealedStore|DataStore|SharedPreferences|SavedStateHandle|Bundle|Parcelable|onSaveInstanceState|rememberSaveable|java\.io\.File""").containsMatchIn(it) }
+        assertEquals(emptyList<String>(), bad)
+    }
+
+    @Test fun mailAndAiNeverImportWebView() {
+        val bad = offenders(listOf("ui/mail", "ui/assistant", "ui/directory", "ui/spaces", "core/stores", "core/support/SafeMarkdown.kt", "app/MailSection.kt", "app/AssistantHost.kt", "app/DirectorySection.kt", "app/SpacesSection.kt")) {
+            Regex("""android\.webkit|\bWebView\(|WebViewClient|addJavascriptInterface|evaluateJavascript|\bloadUrl\(|\bloadData""").containsMatchIn(it)
+        }
+        assertEquals(emptyList<String>(), bad)
+    }
+
+    @Test fun onlyTheApprovalCardCallsDecide() {
+        // The decision route has one door, and the two buttons of the approval card are the only callers of it.
+        val callers = sources.flatMap { f -> text(f).lines().filter { Regex("""\.decide\(\w+, (true|false)\)""").containsMatchIn(it) }.map { rel(f) to it } }
+        assertTrue("found the callers", callers.isNotEmpty())
+        for ((file, line) in callers) assertTrue("$file: $line", file == "app/AssistantHost.kt" && (line.contains("onApprove") || line.contains("onDecline")))
+        val route = sources.filter { text(it).contains("v1/assistant/actions/") }.map { rel(it) }
+        assertEquals(listOf("core/stores/AssistantStore.kt"), route)
+    }
+
+    @Test fun aiTextNeverReachesHtmlSinks() {
+        val bad = offenders(listOf("ui/assistant", "ui/ticket/OllieCard.kt", "core/stores/AssistantStore.kt", "core/stores/TicketAi.kt", "core/support/SafeMarkdown.kt")) { Regex("""fromHtml|\bloadData|\bWebView\(|AnnotatedString\.fromHtml|HtmlCompat""").containsMatchIn(it) }
+        assertEquals(emptyList<String>(), bad)
+    }
+
+    @Test fun noAiOrMailOrDirectoryTextInSavedState() {
+        val bad = offenders(listOf("ui/assistant", "ui/mail", "ui/directory", "ui/spaces", "app/AssistantHost.kt", "app/MailSection.kt", "app/DirectorySection.kt", "app/SpacesSection.kt")) { Regex("""rememberSaveable|Bundle|SavedStateHandle|Parcelable|onSaveInstanceState""").containsMatchIn(it) }
+        assertEquals(emptyList<String>(), bad)
+        // The one saved value of the new list screens is the open id.
+        val host = text(File(root, "ui/components/ListDetailHost.kt")).lines().filter { it.contains("rememberSaveable") && !it.trim().startsWith("import") }.map { it.trim() }
+        assertEquals(listOf("var openId by rememberSaveable { mutableStateOf(selected) }"), host)
+    }
+
+    @Test fun directoryEditsNeverPersist() {
+        val bad = offenders(listOf("core/stores/DirectoryEdits.kt", "core/stores/DirectoryDetails.kt", "core/stores/DirectoryList.kt", "ui/directory")) { Regex("""\bPrefs\b|SealedStore|DataStore|SharedPreferences|DraftStore""").containsMatchIn(it) }
+        assertEquals(emptyList<String>(), bad)
+    }
+
+    @Test fun noEmDashesInStringsOrCode() {
+        val strings = File(main, "res/values/strings.xml").readText()
+        assertTrue("no em dash in strings.xml", !strings.contains('\u2014'))
+        val bad = sources.filter { f -> text(f).lines().any { it.contains('\u2014') } }.map(::rel)
+        assertEquals(emptyList<String>(), bad)
+    }
+
+    @Test fun noPlanNamesInSources() {
+        val bad = offenders { Regex("""(?i)\b(pro|team|business|enterprise|starter|free|collab)\s+plan\b""").containsMatchIn(it) }
+        assertEquals(emptyList<String>(), bad)
+        assertTrue(!File(main, "res/values/strings.xml").readText().contains(Regex("""(?i)\b(pro|team|business|enterprise|starter|free|collab)\s+plan\b""")))
+    }
+
+    @Test fun theStreamIsNeverSentAgainByTheTransport() {
+        assertTrue(text(File(root, "core/net/ApiClient.kt")).contains("retryOnConnectionFailure(false)"))
+    }
+
+    @Test fun contentFromAMessageOrTheModelNeverBuildsAnIntentOrPath() {
+        // Names and labels are only shown: an intent or a path is built from validated ids and LinkPolicy only.
+        val bad = offenders(listOf("ui/assistant", "ui/mail", "ui/directory", "ui/spaces")) { Regex("""Intent\(|Uri\.parse|toUri\(|startActivity""").containsMatchIn(it) }
+        assertEquals(emptyList<String>(), bad)
     }
 }

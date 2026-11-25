@@ -36,6 +36,10 @@ class Prefs(private val store: DataStore<Preferences>, private val allowDevHosts
     suspend fun chatAlertsQuiet(): Boolean = store.data.first()[booleanPreferencesKey("inbox.chat.quiet")] ?: false
     suspend fun setChatAlertsQuiet(value: Boolean) { store.edit { it[booleanPreferencesKey("inbox.chat.quiet")] = value } }
 
+    /** The Space the person picked: its id only, per account. */
+    suspend fun activeSpace(owner: String): String? = store.data.first()[stringPreferencesKey("spaces.active.$owner")]
+    suspend fun setActiveSpace(owner: String, id: String?) { store.edit { if (id == null) it.remove(stringPreferencesKey("spaces.active.$owner")) else it[stringPreferencesKey("spaces.active.$owner")] = id } }
+
     suspend fun askedForPush(): Boolean = store.data.first()[askedPushKey] ?: false
     suspend fun setAskedForPush(value: Boolean) { store.edit { it[askedPushKey] = value } }
 }

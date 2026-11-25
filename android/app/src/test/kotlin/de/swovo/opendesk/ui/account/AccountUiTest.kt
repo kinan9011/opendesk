@@ -57,6 +57,13 @@ class AccountUiTest {
 
     private fun click(tag: String) { rule.onNodeWithTag(tag).performClick(); rule.waitForIdle() }
 
+    @Test fun theAccountPanelOpensSpacesWhenTheShellOffersIt() {
+        var opened = 0
+        rule.setContent { OpendeskTheme { AccountPanel(state(1), AccountPanelActions({}, {}, {}, {}, {}, onSpaces = { opened++ })) } }
+        click("account-spaces")
+        assertEquals(1, opened)
+    }
+
     @Test fun listsTheOpenAccountAndTheOthers() {
         panel(state(3))
         rule.onNodeWithTag("account-active").assertIsDisplayed()

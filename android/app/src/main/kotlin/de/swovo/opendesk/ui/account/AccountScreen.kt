@@ -42,6 +42,7 @@ fun AccountScreen(
     onEnablePush: () -> Unit = {},
     passkeys: Passkeys? = null,
     deviceName: String = "",
+    onSpaces: (() -> Unit)? = null,
 ) {
     val state by session.state.collectAsState()
     val reauth by accounts.reauthPrompt.collectAsState()
@@ -82,6 +83,7 @@ fun AccountScreen(
             onChangePassword = { changingPassword = true },
             onSignOut = { signOutOf = it },
             onSignOutAll = { signOutAll = true },
+            onSpaces = onSpaces,
         ),
     )
 

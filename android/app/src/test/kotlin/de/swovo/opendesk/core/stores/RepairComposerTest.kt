@@ -178,4 +178,36 @@ class RepairComposerTest {
         assertEquals(1, c.state.value.attachments.count { it.error == "This file is too large. Files can be up to 25 MB." })
         assertEquals(2, desk.requests("POST /v1/attachments").size)
     }
+
+    // MARK: B2 (repair round 1): Ollie's text and Undo
+
+    @Test fun anAiDraftOverAnInternalNoteIsAReplyAndUndoPutsTheNoteBackAsANote() = runBlocking {
+        val c = composer(); c.setKind(MessageKind.Note); c.edit("internal note text")
+        c.applyAi(MessageKind.Reply, "AI customer reply")
+        assertEquals(MessageKind.Reply, c.state.value.kind); assertEquals("AI customer reply", c.state.value.text)
+        c.undoAi()
+        assertEquals("the undo restores the kind as well as the text", MessageKind.Note, c.state.value.kind); assertEquals("internal note text", c.state.value.text)
+        assertNull(c.state.value.undo)
+    }
+
+    @Test fun anAiTextNeverOverwritesTheStoredReplyDraftAndUndoRestoresIt() = runBlocking {
+        drafts.save(a, "t1", DraftKind.Reply, Draft("stored reply draft"))
+        val c = composer(); c.setKind(MessageKind.Note); c.edit("internal")
+        c.applyAi(MessageKind.Reply, "AI text")
+        assertTrue("both texts are there", c.state.value.text.contains("stored reply draft") && c.state.value.text.contains("AI text"))
+        c.undoAi()
+        assertEquals(MessageKind.Note, c.state.value.kind); assertEquals("internal", c.state.value.text)
+        c.setKind(MessageKind.Reply); desk.await { c.state.value.text == "stored reply draft" }
+    }
+
+    @Test fun anAiTextOverTypedReplyTextKeepsItInTheUndo() = runBlocking {
+        val c = composer(); c.edit("what I typed")
+        c.applyAi(MessageKind.Reply, "suggested reply"); assertEquals("suggested reply", c.state.value.text.substringAfterLast("\n\n"))
+        c.undoAi(); assertEquals("what I typed", c.state.value.text)
+    }
+
+    @Test fun sendingClearsTheUndo() = runBlocking {
+        val c = composer(); c.edit("typed"); c.applyAi(MessageKind.Reply, "ai text")
+        assertTrue(c.state.value.undo != null); assertTrue(c.send()); assertNull(c.state.value.undo)
+    }
 }

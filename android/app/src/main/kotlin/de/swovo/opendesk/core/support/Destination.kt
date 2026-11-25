@@ -12,6 +12,11 @@ sealed interface Destination {
     data class Ticket(val id: String, val scope: InboxScope?) : Destination
     data class Inbox(val scope: InboxScope) : Destination
     data object Notifications : Destination
+    /** A contact or a company (the directory opens it). */
+    data class Contact(val id: String?) : Destination
+    data class Company(val id: String?) : Destination
+    /** A Collab conversation. */
+    data class Mail(val threadId: String?) : Destination
     /** A section whose screens arrive in a later wave: it opens on its own page. */
     data class SectionOnly(val section: Section) : Destination
     data object None : Destination
@@ -22,11 +27,12 @@ object DeepLinkRouter {
         is DeepLink.Ticket -> Destination.Ticket(link.id, InboxScope.of(link))
         is DeepLink.Inbox -> InboxScope.of(link)?.let(Destination::Inbox) ?: Destination.None
         DeepLink.Notifications -> Destination.Notifications
-        is DeepLink.Contact, is DeepLink.Company -> Destination.SectionOnly(Section.Contacts)
+        is DeepLink.Contact -> Destination.Contact(link.id)
+        is DeepLink.Company -> Destination.Company(link.id)
         is DeepLink.Article, DeepLink.Kb, is DeepLink.Changelog -> Destination.SectionOnly(Section.KnowledgeBase)
         is DeepLink.Wiki, is DeepLink.Pages -> Destination.SectionOnly(Section.Wiki)
         DeepLink.Reports -> Destination.SectionOnly(Section.Reports)
-        is DeepLink.Mail -> Destination.None
+        is DeepLink.Mail -> Destination.Mail(link.threadId)
     }
 }
 

@@ -72,6 +72,16 @@ use the same project (`FCM_SERVICE_ACCOUNT`), or a relay that does.
 - Push: an alert is data only; `PushNotifications` builds it from the app's own strings, with Reply, Assign to me and Mark read
   (`PushActions`, run for the account the push belongs to).
 
+## Ollie, Collab mail, contacts and Spaces
+
+- `core/stores`: `AssistantStore` (streamed runs, approvals, history, tips), `TicketAi` (summary, suggested reply, draft, rewrite, translate,
+  ask, triage), `MailStore`, `MailThreadStore`, `MailComposeStore` (Collab mail, memory only), `DirectoryListStore`, `ContactDetailStore`,
+  `CompanyDetailStore`, `DirectoryEdits` (contacts and companies), `SpacesStore`, `OverviewStore`, `EverywhereStore`, `FeaturesStore` (AI and Collab on
+  or off, as the API says).
+- `ui/assistant` (panel, approval card, safe markdown), `ui/mail`, `ui/directory`, `ui/spaces`; Mail and Contacts are list-detail like the inbox, Ollie
+  is a side pane on an expanded window and a sheet below it (`Ctrl+J`). Mail has the web's mail keys.
+- Mail renders only through the inbox's sandboxed message view; nothing of a mailbox is kept after sign-out.
+
 ## What is here
 
 

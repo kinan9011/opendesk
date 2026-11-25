@@ -398,6 +398,31 @@ The inbox, ticket view, live chat and notifications follow the iPhone app's beha
 - **A hidden ticket** (a private team's) answers 404 and is shown as gone, never cached.
 - **Keyboard**: the shortcuts of `web/src/lib/shortcuts.ts` that apply to lists and tickets.
 
+
+### Collab, Ollie, contacts and Spaces on Android
+
+- **Collab mail** (`contracts/collab.md`) is memory only on the phone. A private account and its mail are visible to the member who connected
+  it alone: the app shows only what the API answers for the signed-in member, keeps none of it in preferences, the sealed store, saved state or
+  a cache, and forgets it when the account, the workspace or the session ends. A `404` or `403` on a mail resource is "gone": the conversation
+  leaves the list and every cache, and `403 feature_disabled` empties the mail store. Only events of the open workspace are applied, and an event
+  is only a reason to ask the API again. The one thing kept is a typed comment or message, sealed per account and conversation like ticket drafts.
+- Collab availability comes from `GET /v1/collab` and `403 feature_disabled` (`reason`), never from a plan's name: without it the Mail section,
+  the personal sender choice in the ticket composer and the Space rows of mail are absent.
+- Inbound Collab mail is untrusted email: it renders only in the sandboxed message view of "Daily work on Android" (JavaScript off, a CSP, a
+  request gate, images from other sites per message after a tap, links by `LinkPolicy`); a message without HTML shows its text as plain text. Its
+  attachments use the same download (the signed `/v1/collab/attachments/` link, no `Authorization`), name, type and size policy, and are shared with
+  `ACTION_SEND`, never opened by type. Connecting a mail account opens the instance's own `/settings/mail-accounts` page in a browser tab.
+- **Ollie**: a run streams `text/event-stream`; what the model writes is untrusted text, shown as plain or safe markdown (no HTML, images become
+  alt text) and a link in it is judged by `LinkPolicy` when it is tapped. An approval card shows everything that will run (changes, the body,
+  the full `arguments`, `external`, `system`, what was left out or shortened) and a change runs only after the explicit tap on it: one request per
+  approval, one `Idempotency-Key` per decision, never sent again by the transport; an answer that did not arrive is read back from the conversation,
+  an expired or declined card does nothing. Requests carry only what the person asked to send, the page context holds the kind of page and ids and no
+  free text, and an AI refusal or usage limit is a fixed line (`ai_off`, `assistant_off`, `ai_balance_empty`, `ai_busy`). Ollie never has mail.
+- **Contacts and companies**: names come from the API and are only shown; unsent edits are kept in memory (never in saved state), every id that
+  reaches a path passes `^[A-Za-z0-9_-]{1,64}$`, and an address or number goes through `LinkPolicy`. A picture is not fetched on a record's say-so.
+- **Spaces** (`contracts/spaces.md`) are saved as the whole list, one save at a time; a failed save puts back only the Space it touched. Everywhere
+  and the overview ask only workspaces the person is a member of and use `all_workspaces` realtime events only to ask the API again.
+
 ## Web Push (browsers)
 
 Browsers receive notifications over Web Push (RFC 8030, 8291, 8292) while no opendesk window is

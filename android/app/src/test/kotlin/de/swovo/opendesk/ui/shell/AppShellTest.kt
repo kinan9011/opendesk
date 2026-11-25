@@ -36,11 +36,11 @@ class AppShellTest {
     }
 
     @Test
-    fun compactShowsTheBottomBarWithThreeTabs() {
+    fun compactShowsTheBottomBarWithTheDailyTabs() {
         show(400f)
         only("nav-bar")
-        for (s in listOf(Section.Inbox, Section.Notifications, Section.Settings)) rule.onNodeWithTag("nav-item-${s.name}").assertExists()
-        for (s in listOf(Section.Contacts, Section.KnowledgeBase, Section.Wiki, Section.Reports)) rule.onAllNodesWithTag("nav-item-${s.name}").assertCountEquals(0)
+        for (s in listOf(Section.Inbox, Section.Notifications, Section.Mail, Section.Contacts, Section.Settings)) rule.onNodeWithTag("nav-item-${s.name}").assertExists()
+        for (s in listOf(Section.Spaces, Section.KnowledgeBase, Section.Wiki, Section.Reports)) rule.onAllNodesWithTag("nav-item-${s.name}").assertCountEquals(0)
     }
 
     @Test

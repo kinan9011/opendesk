@@ -135,7 +135,7 @@ data class ContactDetail(
 }
 
 @Serializable
-data class CompanyRef(val id: String = "", val name: String = "")
+data class CompanyRef(val id: String = "", val name: String = "", val domain: String = "", @SerialName("avatar_url") val avatarUrl: String? = null)
 
 /** One custom field's definition (`GET /v1/fields`): how the details pane edits a ticket's value. */
 @Serializable

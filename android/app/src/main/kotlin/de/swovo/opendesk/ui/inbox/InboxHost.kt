@@ -82,6 +82,8 @@ class InboxNavigation(
     val paletteResults: List<Ticket> = emptyList(),
     /** A ticket action the keyboard asked for (reply, status, assign…); true when it was handled. */
     val onTicketAction: (ShortcutAction, ticketId: String?) -> Boolean = { _, _ -> false },
+    /** A section the palette opens. */
+    val onSection: (de.swovo.opendesk.ui.shell.Section) -> Unit = {},
 )
 
 /**
@@ -285,6 +287,7 @@ fun InboxHost(
                             item.id == "filter" -> dialog = "filters"
                             item.id == "sort" -> dialog = "sort"
                             item.id == "scopes" -> dialog = "scopes"
+                            paletteSection(item.id) != null -> navigation.onSection(paletteSection(item.id)!!)
                         }
                     },
                 )
@@ -293,11 +296,18 @@ fun InboxHost(
     }
 }
 
+/** The section a palette command opens, when it is one (the others act inside the inbox). */
+internal fun paletteSection(id: String): de.swovo.opendesk.ui.shell.Section? = if (id == "go-spaces") de.swovo.opendesk.ui.shell.Section.Spaces else null
+
+@Composable
+internal fun paletteCommandsForTest() = paletteCommands()
+
 @Composable
 private fun paletteCommands() = listOf(
     PaletteItem("go-inbox", stringResource(R.string.palette_go_inbox), "g i"), PaletteItem("go-mine", stringResource(R.string.palette_go_mine), "g m"),
     PaletteItem("new", stringResource(R.string.palette_new_ticket), "c"), PaletteItem("filter", stringResource(R.string.palette_filter)),
     PaletteItem("sort", stringResource(R.string.palette_sort)), PaletteItem("scopes", stringResource(R.string.palette_scopes), "g t"),
+    PaletteItem("go-spaces", stringResource(R.string.palette_go_spaces)),
 )
 
 @Composable

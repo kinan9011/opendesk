@@ -40,10 +40,11 @@ class NavLayoutTest {
     @Test
     fun theBarCarriesThePhoneTabsAndTheRestEverySection() {
         assertEquals(
-            listOf(Section.Inbox, Section.Notifications, Section.Settings),
+            listOf(Section.Inbox, Section.Notifications, Section.Mail, Section.Contacts, Section.Settings),
             sectionsFor(NavigationSuiteType.NavigationBar),
         )
-        assertEquals(7, sectionsFor(NavigationSuiteType.NavigationRail).size)
-        assertEquals(7, sectionsFor(NavigationSuiteType.NavigationDrawer).size)
+        assertEquals("mail is hidden while the workspace has no Collab", listOf(Section.Inbox, Section.Notifications, Section.Contacts, Section.Settings), sectionsFor(NavigationSuiteType.NavigationBar, setOf(Section.Mail)))
+        assertEquals(9, sectionsFor(NavigationSuiteType.NavigationRail).size)
+        assertEquals(9, sectionsFor(NavigationSuiteType.NavigationDrawer).size)
     }
 }

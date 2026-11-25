@@ -3,6 +3,7 @@ package de.swovo.opendesk.core.files
 import de.swovo.opendesk.core.instance.InstanceUrl
 import de.swovo.opendesk.core.model.Attachment
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
@@ -28,7 +29,15 @@ class SavedAttachment(val file: File, val displayName: String, val safe: Attachm
  * stream is cut at [AttachmentPolicy.MAX_BYTES], and a program is deleted as soon as its first bytes show it.
  */
 class AttachmentFiles(private val baseDir: File, private val http: OkHttpClient, private val apiOrigin: () -> HttpUrl?) {
-    suspend fun download(attachment: Attachment): SavedAttachment = withContext(Dispatchers.IO) {
+    /** One download of a given file at a time: two taps, or two screens, never write the same folder together. */
+    private val locks = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
+
+    suspend fun download(attachment: Attachment): SavedAttachment {
+        if (!ID.matches(attachment.id)) throw AttachmentRefused(AttachmentRefused.Reason.Unavailable)
+        return locks.getOrPut(attachment.id) { kotlinx.coroutines.sync.Mutex() }.withLock { downloadLocked(attachment) }
+    }
+
+    private suspend fun downloadLocked(attachment: Attachment): SavedAttachment = withContext(Dispatchers.IO) {
         if (!ID.matches(attachment.id)) throw AttachmentRefused(AttachmentRefused.Reason.Unavailable)
         val origin = apiOrigin() ?: throw AttachmentRefused(AttachmentRefused.Reason.Unavailable)
         val start = resolve(attachment.url, origin) ?: throw AttachmentRefused(AttachmentRefused.Reason.Unavailable)
@@ -38,7 +47,8 @@ class AttachmentFiles(private val baseDir: File, private val http: OkHttpClient,
         val base = baseDir.canonicalFile
         if (!target.canonicalFile.path.startsWith(base.path + File.separator)) throw AttachmentRefused(AttachmentRefused.Reason.Unavailable)
         folder.mkdirs()
-        val part = File(folder, ".part")
+        // A temporary file of its own: nothing else ever writes the same name.
+        val part = File(folder, ".part-" + java.util.UUID.randomUUID())
         try {
             val head = fetch(start, origin, part)
             if (AttachmentPolicy.isExecutable(head, name)) throw AttachmentRefused(AttachmentRefused.Reason.Executable)
@@ -99,11 +109,14 @@ class AttachmentFiles(private val baseDir: File, private val http: OkHttpClient,
 
         fun sameOrigin(a: HttpUrl, b: HttpUrl) = a.scheme == b.scheme && a.host == b.host && a.port == b.port
 
-        /** A relative or absolute attachment link, only when it is the instance's own `/v1/attachments/`. */
+        /** The instance's own signed attachment paths: ticket files and Collab mail files. */
+        private val PREFIXES = listOf("/v1/attachments/", "/v1/collab/attachments/")
+
+        /** A relative or absolute attachment link, only when it is the instance's own `/v1/attachments/` or `/v1/collab/attachments/`. */
         fun resolve(link: String, origin: HttpUrl): HttpUrl? {
             val url = origin.resolve(link) ?: return null
             if (!sameOrigin(url, origin) || url.username.isNotEmpty() || url.password.isNotEmpty()) return null
-            return url.takeIf { it.encodedPath.startsWith("/v1/attachments/") }
+            return url.takeIf { u -> PREFIXES.any { u.encodedPath.startsWith(it) } }
         }
     }
 }

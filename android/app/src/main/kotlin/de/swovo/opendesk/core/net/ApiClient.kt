@@ -12,6 +12,12 @@ import de.swovo.opendesk.core.support.Clock
 import de.swovo.opendesk.core.support.Secret
 import de.swovo.opendesk.core.support.SystemClock
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -248,6 +254,66 @@ class ApiClient(
         return send(ApiRequest("POST", path, rawBody = body, idempotencyKey = idempotencyKey, timeoutSeconds = 120), serializer)
     }
 
+    /** A `PUT`/`PATCH` of one file as multipart `file` (an avatar). */
+    suspend fun <T> uploadAs(method: String, path: String, filename: String, bytes: ByteArray, serializer: KSerializer<T>): T {
+        val body = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
+            .addFormDataPart("file", filename, bytes.toRequestBody("application/octet-stream".toMediaType()))
+            .build()
+        return send(ApiRequest(method, path, rawBody = body, timeoutSeconds = 120), serializer)
+    }
+
+    /**
+     * A streamed `POST` (`text/event-stream`, Ollie's runs). Goes through the same [build] as every request (https, no dot
+     * segments), refreshes a 401 once, answers a non-2xx with the problem the other calls throw, hands a JSON answer over
+     * as one `result` event and cancels the call when the collector goes away. The stream is not stored by the idempotency
+     * layer; a key is still sent so the server can tell a retry of the same decision from a new one.
+     */
+    fun stream(path: String, body: JsonElement, idempotencyKey: String? = null, workspace: WorkspaceScope = WorkspaceScope.Current): Flow<SseEvent> = channelFlow {
+        val request = ApiRequest("POST", path, body = body.toString(), workspace = workspace, idempotencyKey = idempotencyKey, accept = "text/event-stream", timeoutSeconds = STREAM_SECONDS)
+        var token = validAccessToken()
+        var refreshed = false
+        while (true) {
+            // A stream is never sent again by the transport: a decision whose connection dropped is read back by the caller, not repeated.
+            val client = http.newBuilder().retryOnConnectionFailure(false).callTimeout(STREAM_SECONDS, TimeUnit.SECONDS).readTimeout(STREAM_SECONDS, TimeUnit.SECONDS).build()
+            val call = client.newCall(build(request, token))
+            val cancel = coroutineContext[Job]!!.invokeOnCompletion { call.cancel() }
+            var retry = false
+            try {
+                withContext(Dispatchers.IO) {
+                    val response = try { call.execute() } catch (error: IOException) { throw ApiError.transport(error) }
+                    response.use { r ->
+                        if (r.code !in 200..299) {
+                            val failure = problem(ApiResponse(r.code, r.body.source().let { src -> src.request(MAX_PROBLEM_BYTES); src.buffer.readByteArray(minOf(src.buffer.size, MAX_PROBLEM_BYTES)) }, r.header("X-Request-Id"), null, r.header("Retry-After")?.trim()?.toIntOrNull()))
+                            if (failure.isUnauthenticated && !refreshed) { retry = true; return@use }
+                            if (failure.isUnauthenticated) { endSession(); throw ApiError.SignedOut() }
+                            throw failure
+                        }
+                        val type = r.header("Content-Type").orEmpty()
+                        if (type.contains("application/json")) {
+                            val source = r.body.source()
+                            source.request(MAX_STREAM_BYTES + 1)
+                            if (source.buffer.size > MAX_STREAM_BYTES) throw ApiError.Decoding()
+                            trySendBlocking(SseEvent("result", source.readUtf8()))
+                        } else {
+                            SseReader().read(r.body.source()) { trySendBlocking(it) }
+                        }
+                    }
+                }
+            } catch (error: IOException) {
+                if (error is ApiError) throw error
+                throw ApiError.transport(error)
+            } finally {
+                cancel.dispose()
+            }
+            if (!retry) break
+            accessToken = null
+            accessExpiryMs = 0
+            refresh()
+            token = accessToken ?: throw ApiError.SignedOut()
+            refreshed = true
+        }
+    }
+
     suspend fun delete(path: String, body: JsonElement? = null, workspace: WorkspaceScope = WorkspaceScope.Current) {
         send(ApiRequest("DELETE", path, body = body?.toString(), workspace = workspace), EmptyBody.serializer())
     }
@@ -275,7 +341,7 @@ class ApiClient(
         request.idempotencyKey?.let { builder.header("Idempotency-Key", it) }
         when (val scopeOf = request.workspace) {
             WorkspaceScope.Current -> workspaceId?.let { builder.header("OD-Workspace", it) }
-            is WorkspaceScope.Id -> builder.header("OD-Workspace", scopeOf.id)
+            is WorkspaceScope.Id -> builder.header("OD-Workspace", de.swovo.opendesk.core.support.Ids.require(scopeOf.id))
             WorkspaceScope.None -> Unit
         }
         token?.let { builder.header("Authorization", "Bearer ${it.reveal()}") }
@@ -335,7 +401,13 @@ class ApiClient(
     }
 
     private suspend fun transport(request: Request, timeoutSeconds: Long): ApiResponse {
-        val client = if (timeoutSeconds == 30L) http else http.newBuilder().callTimeout(timeoutSeconds, TimeUnit.SECONDS).readTimeout(timeoutSeconds, TimeUnit.SECONDS).build()
+        // A request that changes something and has no idempotency key is never sent again by the transport after a reset (a refresh
+        // token would be used twice, a message sent twice); reads and keyed requests are safe to resend and keep OkHttp's default.
+        val unkeyedWrite = request.method != "GET" && request.header("Idempotency-Key") == null
+        val client = if (timeoutSeconds == 30L && !unkeyedWrite) http else http.newBuilder().apply {
+            if (timeoutSeconds != 30L) { callTimeout(timeoutSeconds, TimeUnit.SECONDS); readTimeout(timeoutSeconds, TimeUnit.SECONDS) }
+            if (unkeyedWrite) retryOnConnectionFailure(false)
+        }.build()
         val call = client.newCall(request)
         val response = try {
             call.await()
@@ -360,5 +432,8 @@ class ApiClient(
     private companion object {
         val JSON = "application/json".toMediaType()
         const val MAX_AUTO_RETRY_SECONDS = 10
+        const val STREAM_SECONDS = 300L
+        const val MAX_STREAM_BYTES = 4L * 1024 * 1024
+        const val MAX_PROBLEM_BYTES = 64L * 1024
     }
 }
