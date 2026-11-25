@@ -55,9 +55,22 @@ class SourceInvariantsTest {
         assertTrue(File(main, "AndroidManifest.xml").readText().contains("android:usesCleartextTraffic=\"false\""))
     }
 
-    @Test fun noWebViewOutsideTurnstile() {
-        val bad = offenders(except = listOf("ui/turnstile/Turnstile.kt")) { Regex("""WebView|addJavascriptInterface|loadUrl""").containsMatchIn(it) }
+    @Test fun noWebViewOutsideTurnstileAndTheEmailView() {
+        val allowed = listOf("ui/turnstile/Turnstile.kt", "ui/ticket/email/")
+        val bad = offenders(except = emptyList()) { Regex("""WebView|addJavascriptInterface|loadUrl""").containsMatchIn(it.replace("EmailWebView", "")) }
+            .filter { f -> allowed.none { f.startsWith(it) } }
         assertEquals(emptyList<String>(), bad)
+    }
+
+    @Test fun theEmailWebViewIsTheOnlyOneBesidesTurnstile() {
+        // The message view never runs script, never loads a URL itself and never exposes an object to a page.
+        val email = sources.filter { rel(it).startsWith("ui/ticket/email/") }
+        assertTrue(email.isNotEmpty())
+        val bad = email.filter { Regex("""addJavascriptInterface|evaluateJavascript|loadUrl\(|javaScriptEnabled\s*=\s*true|WebChromeClient|allowFileAccess\s*=\s*true|allowContentAccess\s*=\s*true""").containsMatchIn(text(it)) }.map(::rel)
+        assertEquals(emptyList<String>(), bad)
+        // Every other WebView in the app is Turnstile's.
+        val others = sources.filter { !rel(it).startsWith("ui/ticket/email/") && rel(it) != "ui/turnstile/Turnstile.kt" }.filter { Regex("""WebView""").containsMatchIn(text(it).replace("EmailWebView", "")) }.map(::rel)
+        assertEquals(emptyList<String>(), others)
     }
 
     @Test fun authAndAccountScreensNeverSaveState() {
@@ -104,5 +117,68 @@ class SourceInvariantsTest {
                 assertTrue("<$tag> without android:exported: ${m.value}", m.value.contains("android:exported"))
             }
         }
+    }
+
+    @Test fun noActionViewForFiles() {
+        // A file is shared or saved, never opened by an app picked from what it claims to be.
+        val bad = offenders(inDirs = listOf("core/files", "ui/ticket", "ui/inbox", "app")) { Regex("""ACTION_VIEW""").containsMatchIn(it) }
+        assertEquals(emptyList<String>(), bad)
+    }
+
+    @Test fun noTemplateFillingInTheClient() {
+        // contracts/templates.md: `{{ }}` is filled by the server alone; the client only ever detects it to offer a preview.
+        val bad = offenders { Regex("""replace(All)?\([^)]*\{\{|Regex\([^)]*\\\{\\\{""").containsMatchIn(it) }
+        assertEquals(emptyList<String>(), bad)
+    }
+
+    @Test fun noTicketTextInSavedState() {
+        // A customer's words never ride a Bundle or a saved state; the two places that remember a screen keep an id or a switch only.
+        val bad = offenders(listOf("ui/ticket", "ui/inbox", "ui/notifications", "core/stores", "core/files", "app")) { Regex("""Bundle|SavedStateHandle|Parcelable|onSaveInstanceState""").containsMatchIn(it) }
+        assertEquals(emptyList<String>(), bad)
+        val allowed = mapOf("ui/inbox/InboxHost.kt" to Regex("""rememberSaveable \{ mutableStateOf\((selectedTicket)\) \}"""), "ui/ticket/TicketPane.kt" to Regex("""rememberSaveable \{ mutableStateOf\(false\) \}"""))
+        val saved = sources.filter { rel(it).startsWith("ui/ticket") || rel(it).startsWith("ui/inbox") || rel(it).startsWith("ui/notifications") || rel(it).startsWith("app") }
+        for (file in saved) {
+            val calls = text(file).lines().filter { it.contains("rememberSaveable") && !it.trim().startsWith("import") }.map { it.trim() }
+            val ok = allowed[rel(file)]
+            for (call in calls) assertTrue("${rel(file)}: $call", ok != null && ok.containsMatchIn(call))
+        }
+    }
+
+    @Test fun appLogTakesConstantsOnly() {
+        val bad = offenders(except = listOf("core/support/AppLog.kt")) { Regex("""AppLog\.warn\((?!AppLog\.Event\.)""").containsMatchIn(it) }
+        assertEquals(emptyList<String>(), bad)
+    }
+
+    @Test fun noNativeCheckboxOrSpinnerOrAlert() {
+        val bad = offenders(listOf("ui/inbox", "ui/ticket", "ui/notifications", "ui/components", "ui/shortcuts")) { Regex("""\bCheckbox\(|TriStateCheckbox|NumberPicker|android\.widget\.Spinner|AlertDialog|DatePickerDialog|\bSwitch\(""").containsMatchIn(it) }
+        assertEquals(emptyList<String>(), bad)
+    }
+
+    @Test fun notificationsAreBuiltFromTheAppsOwnStringsOnly() {
+        val code = text(File(root, "core/push/PushNotifications.kt")) + text(File(root, "core/push/PushActions.kt")) + text(File(root, "core/push/PushActionReceiver.kt"))
+        for (word in listOf("bodyText", "bodyHtml", "subject", "lastMessagePreview", "RemoteInput.getResultsFromIntent(intent)?.getString")) assertTrue(word, word !in code)
+    }
+
+    @Test fun theProviderAndTheReceiverAreNotExported() {
+        val manifest = File(main, "AndroidManifest.xml").readText()
+        val provider = Regex("""<provider\b[^>]*>""").findAll(manifest).map { it.value }.toList()
+        assertEquals(1, provider.size); assertTrue(provider.single(), "android:exported=\"false\"" in provider.single() && "android:grantUriPermissions=\"true\"" in provider.single())
+        val paths = File(main, "res/xml/file_paths.xml").readText()
+        assertEquals("only the saved attachments are shared", 1, Regex("""<cache-path""").findAll(paths).count()); assertTrue("attachments/" in paths)
+    }
+
+    @Test fun contentFetchesGoThroughThePublicOnlyResolver() {
+        val container = text(File(root, "app/AppContainer.kt")); val section = text(File(root, "app/TicketSection.kt"))
+        assertTrue("PublicOnlyDns" in container && "AttachmentFiles(java.io.File(context.cacheDir, \"attachments\"), publicHttp)" in container)
+        assertTrue("http = container.publicHttp" in section && "container.http" !in section)
+    }
+
+    @Test fun theContainerWiresTheRepairedBehaviours() {
+        val container = text(File(root, "app/AppContainer.kt"))
+        // A ticket that went 404 or to the trash leaves the list; a composer is saved under its own account before it is dropped.
+        assertTrue("onGone = { gone -> inbox.remove(gone) }" in container)
+        assertTrue("composers.values.forEach { it.flushForLeave() }" in container && "known = { acc -> session.state.value.accounts.any { it.id == acc.id } }" in container)
+        // A cold wake waits for the launch before it picks the account of a push.
+        assertTrue("PushDelivery.resolveAccount(container.session, payload)" in text(File(root, "core/push/FcmService.kt")))
     }
 }

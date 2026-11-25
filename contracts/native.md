@@ -344,15 +344,17 @@ Android phones use the same `/v1/me/devices`, the same session binding and delet
 
 ```jsonc
 { "message": { "token": "<registration token>",
-    "android": { "priority": "HIGH", "ttl": "86400s", "collapse_key": "<notification id>",
-      "notification": { "title_loc_key": "push_<type>_title", "body_loc_key": "push_<type>_body",
-                        "body_loc_args": ["1234"], "tag": "<ticket id, else the type>", "notification_count": 3 } },
+    "android": { "priority": "HIGH", "ttl": "86400s", "collapse_key": "<notification id>" },
     "data": { "v": "1", "kind": "alert", "server": "<API_URL>", "type": "customer_replied", "badge": "3",
               "workspace_id": "…", "notification_id": "…", "ticket_id": "…", "ticket_number": "1234" } } }
 ```
 
-  `body_loc_args` and `ticket_number` exist only for a notification with a ticket. A badge update
-  (reading notifications) is data only: `{"v":"1","kind":"badge","badge":"0"}`, priority `NORMAL`,
+  An alert is **data only**: it has no `notification` block, so Firebase never shows it by itself and the app builds
+  the notification in every app state, from its own strings, with the actions Reply, Assign to me and Mark read. The
+  server sends identifiers only; the text is the app's (`push_<type>_title` and `push_<type>_body`), never a customer's.
+  The actions run for the account the push names (`server` and `workspace_id`), and a reply typed into the notification
+  goes out as escaped text with an `Idempotency-Key`. `ticket_number` and `ticket_id` exist only for a notification
+  with a ticket. A badge update (reading notifications) is data only: `{"v":"1","kind":"badge","badge":"0"}`, priority `NORMAL`,
   `collapse_key` `badge`. As on iPhone, the app reads `server` and `workspace_id` to find the account
   a push is for.
 - **Sender.** A registration token is valid only for the Firebase project of the app build that asked
@@ -378,6 +380,23 @@ split screen follow it: under 600 dp a bottom bar with the iPhone's tabs, 600 to
 rail with every section, 840 dp and up a permanent drawer 240 dp wide (the web's `--pane-nav`, 15rem)
 beside the work panel, the same sections as the web sidebar. Light and dark themes follow the system;
 colours are `brand/tokens.css` and the web theme tokens, type is Geist and Geist Mono.
+
+### Daily work on Android
+
+The inbox, ticket view, live chat and notifications follow the iPhone app's behaviour on the same API. Invariants:
+
+- **Email in a ticket** is stored HTML (sanitized by the server) shown in a WebView with JavaScript off, no file or content access, no
+  storage, no new windows, no JavaScript interface, a document that carries its own Content Security Policy first, and every
+  sub-resource answered by the app. Our own attachment links load; any other image or CSS `url()` loads only after the reader
+  asks, for that message, over https, from a public host, as an image type (never SVG), without cookies, referrer or credentials.
+  A tapped link opens in a Custom Tab (https), `mailto:` or `tel:` (rebuilt from the address or number alone) and nothing else.
+- **Attachments** are saved under the app's cache by id, named by the server's own file-name rules, refused when the first bytes or the
+  name say program, and handed on with `ACTION_SEND` or saved with `ACTION_CREATE_DOCUMENT`, with a type the app decided; they are never
+  opened by an activity chosen from the file's claims. Uploads are at most 25 MB, 20 files and 25 MB a message, and are judged before they leave.
+- **Drafts** (unsent replies and notes) are kept only in the sealed store, per account, ticket and kind, and removed with the account.
+- **Replies** are typed text sent as escaped HTML; the client never fills `{{ }}` (the server does when the message is created).
+- **A hidden ticket** (a private team's) answers 404 and is shown as gone, never cached.
+- **Keyboard**: the shortcuts of `web/src/lib/shortcuts.ts` that apply to lists and tickets.
 
 ## Web Push (browsers)
 

@@ -58,7 +58,7 @@ func decodeMessage(t *testing.T, raw []byte) (msg, android, notification, data m
 }
 
 // TestFCMMessage: an Android push names identifiers, the type, the ticket number and the badge,
-// and nothing a customer wrote. Its text comes from the app's own strings (loc keys).
+// and nothing a customer wrote. The app builds its text from its own strings (push_<type>_*).
 func TestFCMMessage(t *testing.T) {
 	p := fcmPush()
 	raw, err := FCMMessage(fcmToken(), p, "https://api.example.com")
@@ -72,19 +72,11 @@ func TestFCMMessage(t *testing.T) {
 	if android["priority"] != "HIGH" || android["collapse_key"] != p.NotificationID.String() || android["ttl"] != "86400s" {
 		t.Fatalf("android: %v", android)
 	}
-	if n["title_loc_key"] != "push_customer_replied_title" || n["body_loc_key"] != "push_customer_replied_body" ||
-		n["tag"] != p.TicketID.String() || n["notification_count"] != float64(3) {
-		t.Fatalf("notification: %v", n)
+	if n != nil {
+		t.Fatalf("an alert is data only, Firebase shows nothing by itself: %v", n)
 	}
-	if args, _ := n["body_loc_args"].([]any); len(args) != 1 || args[0] != "1234" {
-		t.Fatalf("body_loc_args: %v", n["body_loc_args"])
-	}
-	// Only these keys exist: no subtitle, subject, title or body text reaches Google.
-	wantNotification := map[string]bool{"title_loc_key": true, "body_loc_key": true, "body_loc_args": true, "tag": true, "notification_count": true}
-	for k := range n {
-		if !wantNotification[k] {
-			t.Errorf("unexpected notification key %q", k)
-		}
+	if len(android) != 3 {
+		t.Fatalf("android carries only priority, ttl and the collapse key: %v", android)
 	}
 	wantData := map[string]string{"v": "1", "kind": "alert", "server": "https://api.example.com", "type": "customer_replied",
 		"workspace_id": p.WorkspaceID.String(), "notification_id": p.NotificationID.String(), "ticket_id": p.TicketID.String(),
@@ -104,6 +96,29 @@ func TestFCMMessage(t *testing.T) {
 	}
 }
 
+// TestFCMAlertIsDataOnly: no notification block ever reaches Google for an alert, and no key of the
+// message holds text: only identifiers, the type, the ticket number and the badge.
+func TestFCMAlertIsDataOnly(t *testing.T) {
+	raw, err := FCMMessage(fcmToken(), fcmPush(), "https://api.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "notification\"") || strings.Contains(string(raw), "loc_key") || strings.Contains(string(raw), "title") || strings.Contains(string(raw), "body") {
+		t.Fatalf("an alert must not carry a notification block or text: %s", raw)
+	}
+	_, android, n, data := decodeMessage(t, raw)
+	if n != nil || android["priority"] != "HIGH" {
+		t.Fatalf("data only and high priority: %v %v", n, android)
+	}
+	for k := range data {
+		switch k {
+		case "v", "kind", "server", "type", "badge", "ticket_number", "ticket_id", "notification_id", "workspace_id":
+		default:
+			t.Errorf("unexpected data key %q", k)
+		}
+	}
+}
+
 func TestFCMMessageWithoutTicket(t *testing.T) {
 	p := Push{Kind: KindAlert, Type: "ai_balance_out", Badge: 0}
 	raw, err := FCMMessage(fcmToken(), p, "https://api.example.com")
@@ -111,11 +126,11 @@ func TestFCMMessageWithoutTicket(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, android, n, data := decodeMessage(t, raw)
-	if _, has := n["body_loc_args"]; has {
-		t.Fatalf("no ticket, no args: %v", n)
+	if n != nil {
+		t.Fatalf("no notification block: %v", n)
 	}
-	if n["tag"] != "ai_balance_out" {
-		t.Fatalf("tag falls back to the type: %v", n["tag"])
+	if data["type"] != "ai_balance_out" {
+		t.Fatalf("the type names the strings the app shows: %v", data["type"])
 	}
 	if _, has := android["collapse_key"]; has {
 		t.Fatalf("no notification id, no collapse key: %v", android)
@@ -179,7 +194,7 @@ func TestFCMSend(t *testing.T) {
 	if gotPath != "/v1/projects/proj-1/messages:send" || gotAuth != "Bearer access-123" || gotType != "application/json" {
 		t.Fatalf("request: %s %s %s", gotPath, gotAuth, gotType)
 	}
-	if !strings.Contains(string(gotBody), `"title_loc_key":"push_customer_replied_title"`) {
+	if !strings.Contains(string(gotBody), `"type":"customer_replied"`) || strings.Contains(string(gotBody), "notification\"") {
 		t.Fatalf("body: %s", gotBody)
 	}
 }

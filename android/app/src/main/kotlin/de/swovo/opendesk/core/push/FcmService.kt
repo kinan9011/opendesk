@@ -15,6 +15,8 @@ class FcmService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val payload = PushPayload.fromData(message.data) ?: return
-        PushNotifications.show(this, payload)
+        // Firebase calls this off the main thread and allows several seconds; a cold start waits for the launch to read the accounts.
+        val account = kotlinx.coroutines.runBlocking { PushDelivery.resolveAccount(container.session, payload) }
+        PushNotifications.show(this, payload, account?.id)
     }
 }

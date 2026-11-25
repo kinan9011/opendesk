@@ -17,7 +17,7 @@ class OpendeskApp : Application() {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var started = 0
             override fun onActivityStarted(activity: Activity) { if (started++ == 0) container.onForeground() }
-            override fun onActivityStopped(activity: Activity) { started-- }
+            override fun onActivityStopped(activity: Activity) { if (--started == 0) container.onBackground() }
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
             override fun onActivityResumed(activity: Activity) = Unit
             override fun onActivityPaused(activity: Activity) = Unit

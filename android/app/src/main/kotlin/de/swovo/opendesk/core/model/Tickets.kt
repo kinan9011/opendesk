@@ -254,7 +254,14 @@ data class Message(
     @SerialName("thread_id") val threadId: String? = null,
     @SerialName("edited_at") val editedAt: String? = null,
     @SerialName("from_account") val fromAccount: MessageFromAccount? = null,
+    val bcc: List<String> = emptyList(),
+    @SerialName("deleted_at") val deletedAt: String? = null,
+    @SerialName("sent_as_reply_id") val sentAsReplyId: String? = null,
 ) {
+    /** A deleted message, or a note sent as a reply: a marker the app does not show. */
+    val isHidden: Boolean get() = deletedAt != null || sentAsReplyId != null
+    /** An event copy that left members out (a chat reply arrives customer-safe): it carries no author. */
+    val isPartial: Boolean get() = author.type.isEmpty() && author.user == null && author.contact == null && author.bot == null
     val isNote: Boolean get() = kind == MessageKind.Note
     val isInbound: Boolean get() = direction == "inbound"
     /** A reply shown before the server has answered. */
@@ -278,4 +285,14 @@ data class Activity(
     @SerialName("created_at") val createdAt: String? = null,
 ) {
     val isAi: Boolean get() = actor.type == "ai"
+}
+
+/** An event copy merged into the stored one, keeping the members the event left out. */
+fun Message.merged(with: Message): Message {
+    if (!with.isPartial) return with
+    return with.copy(
+        to = with.to.ifEmpty { to }, cc = with.cc.ifEmpty { cc }, attachments = with.attachments.ifEmpty { attachments },
+        author = if (with.author.user == null && with.author.contact == null && with.author.bot == null) author else with.author,
+        fromEmail = with.fromEmail.ifEmpty { fromEmail }, threadId = with.threadId ?: threadId,
+    )
 }

@@ -65,9 +65,12 @@ fun navTagFor(layout: NavigationSuiteType): String = when (layout) {
 fun AppShell(
     modifier: Modifier = Modifier,
     windowSizeClass: WindowSizeClass = currentWindowAdaptiveInfo().windowSizeClass,
+    requestedSection: Section? = null,
+    onSectionRequestHandled: () -> Unit = {},
     sectionContent: @Composable (Section) -> Unit = { SectionPlaceholder(it) },
 ) {
     var selected by rememberSaveable { mutableStateOf(Section.Inbox) }
+    androidx.compose.runtime.LaunchedEffect(requestedSection) { if (requestedSection != null) { selected = requestedSection; onSectionRequestHandled() } }
     val layout = navLayoutFor(windowSizeClass)
     val colors = OpendeskTheme.colors
     val chrome = colors.chrome

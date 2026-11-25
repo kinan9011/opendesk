@@ -41,7 +41,9 @@ class DeepLinkTest {
     }
 
     @Test fun percentEscapesInPathSegmentsAreDecoded() {
-        assertEquals(DeepLink.Ticket("a b", "/inbox/mine"), DeepLink.parse("/inbox/mine/a%20b"))
+        // Escapes are decoded; the decoded id must then still be a plain id (a space is not: see DeepLinkIdsTest).
+        assertEquals(DeepLink.Ticket("a-b", "/inbox/mine"), DeepLink.parse("/inbox/mine/a%2Db"))
+        assertNull(DeepLink.parse("/inbox/mine/a%20b"))
     }
 
     @Test fun openLinksCarryServerAndWorkspace() {

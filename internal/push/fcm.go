@@ -21,7 +21,8 @@ import (
 
 // FCM sends pushes to the Android app through Firebase Cloud Messaging (HTTP v1). An
 // Android push carries identifiers, the notification type, the ticket number and the badge,
-// never text a customer wrote: the app shows it from its own strings (loc keys).
+// never text a customer wrote, and no notification block: the app builds the notification
+// itself from its own strings (push_<type>_title and push_<type>_body), so it can add actions.
 
 const (
 	fcmHost  = "https://fcm.googleapis.com"
@@ -104,21 +105,14 @@ func FCMMessage(token string, p Push, server string) ([]byte, error) {
 	if !pushTypeRe.MatchString(p.Type) {
 		return nil, errors.New("push: notification type is malformed")
 	}
-	note := map[string]any{
-		"title_loc_key":      "push_" + p.Type + "_title",
-		"body_loc_key":       "push_" + p.Type + "_body",
-		"tag":                p.Type,
-		"notification_count": p.Badge,
-	}
-	android := map[string]any{"priority": "HIGH", "ttl": fcmTTL, "notification": note}
+	// An alert is data only: Firebase shows nothing by itself, so the app always builds the notification
+	// (with its reply, assign and mark-read actions) from its own strings, in every app state.
+	android := map[string]any{"priority": "HIGH", "ttl": fcmTTL}
 	data := map[string]string{"v": "1", "kind": "alert", "server": server, "type": p.Type, "badge": badge}
 	if p.TicketNumber != nil {
-		n := strconv.FormatInt(*p.TicketNumber, 10)
-		note["body_loc_args"] = []string{n}
-		data["ticket_number"] = n
+		data["ticket_number"] = strconv.FormatInt(*p.TicketNumber, 10)
 	}
 	if p.TicketID != nil {
-		note["tag"] = p.TicketID.String()
 		data["ticket_id"] = p.TicketID.String()
 	}
 	if p.NotificationID != nil {

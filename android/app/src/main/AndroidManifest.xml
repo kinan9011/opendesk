@@ -65,6 +65,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Saved attachments handed to another app through the share sheet, one read grant at a time. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+        </provider>
+
         <!-- Firebase Messaging for the registration token and the message service only: no Analytics,
              nothing starts on its own (the app starts Firebase with its build's values). -->
         <service
@@ -74,6 +83,10 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+        <!-- The buttons of a ticket notification: only this app's own intents reach it. -->
+        <receiver
+            android:name=".core.push.PushActionReceiver"
+            android:exported="false" />
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
         <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
         <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />

@@ -12,9 +12,15 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.net.toUri
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import de.swovo.opendesk.app.AppRoot
+import de.swovo.opendesk.app.InboxSection
+import de.swovo.opendesk.app.NotificationsSection
+import de.swovo.opendesk.core.support.Destination
+import de.swovo.opendesk.core.support.DeepLinkRouter
+import de.swovo.opendesk.core.support.PendingLink
 import de.swovo.opendesk.core.session.CredentialManagerPasskeys
 import de.swovo.opendesk.ui.account.AccountScreen
 import de.swovo.opendesk.ui.auth.AuthHost
@@ -50,8 +56,31 @@ class MainActivity : ComponentActivity() {
                         AuthHost(flow, TurnstileHumanCheck, onOpenBrowser = ::openInBrowserTab, passkeys = passkeys)
                     },
                     ready = {
-                        AppShell(sectionContent = { section ->
-                            if (section == Section.Settings) {
+                        var requested by remember { androidx.compose.runtime.mutableStateOf<Section?>(null) }
+                        val pending by container.pendingLink.collectAsState()
+                        androidx.compose.runtime.LaunchedEffect(pending, state.phase, state.activeAccountId) {
+                            val target = pending ?: return@LaunchedEffect
+                            when (PendingLink.decide(target, state)) {
+                                PendingLink.Decision.Wait -> Unit
+                                PendingLink.Decision.Drop -> container.pendingLink.value = null
+                                PendingLink.Decision.Open -> {
+                                    container.pendingLink.value = null
+                                    when (val d = DeepLinkRouter.resolve(target.link)) {
+                                        is Destination.Ticket -> { d.scope?.let(container.inbox::setScope); container.ticketRequest.value = d.id; requested = Section.Inbox }
+                                        is Destination.Inbox -> { container.inbox.setScope(d.scope); requested = Section.Inbox }
+                                        Destination.Notifications -> requested = Section.Notifications
+                                        is Destination.SectionOnly -> requested = d.section
+                                        Destination.None -> Unit
+                                    }
+                                }
+                            }
+                        }
+                        AppShell(requestedSection = requested, onSectionRequestHandled = { requested = null }, sectionContent = { section ->
+                            if (section == Section.Inbox) {
+                                InboxSection(container, onSection = { requested = it })
+                            } else if (section == Section.Notifications) {
+                                NotificationsSection(container, onTicket = { container.ticketRequest.value = it; requested = Section.Inbox }, onSection = { requested = it })
+                            } else if (section == Section.Settings) {
                                 AccountScreen(container.session, container.accounts, { container.signInFlow(adding = true) }, TurnstileHumanCheck, onOpenBrowser = ::openInBrowserTab, push = container.push, onEnablePush = ::askForNotifications, passkeys = passkeys, deviceName = container.appInfo.deviceName)
                             } else {
                                 SectionPlaceholder(section)

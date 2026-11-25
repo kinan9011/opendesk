@@ -42,6 +42,9 @@ object PushText {
 }
 
 object PushNotifications {
+    /** The tag a notification is shown under (a ticket's own, else its type): the buttons dismiss by it. */
+    fun tagFor(payload: PushPayload): String = payload.ticketId ?: payload.type ?: "alert"
+
     const val CHANNEL = "tickets"
 
     fun ensureChannel(context: Context) {
@@ -59,11 +62,11 @@ object PushNotifications {
 
     /** Shows an alert received while the app is open (FCM shows the ones that arrive in the background itself). */
     @SuppressLint("MissingPermission") // Checked by permitted() on the line before.
-    fun show(context: Context, payload: PushPayload) {
+    fun show(context: Context, payload: PushPayload, accountId: String? = null) {
         if (payload.kind != "alert" || !permitted(context)) return
         ensureChannel(context)
         val open = Intent(Intent.ACTION_VIEW, PushLinks.open(payload).toUri()).setClass(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val tag = payload.ticketId ?: payload.type ?: "alert"
+        val tag = tagFor(payload)
         val intent = PendingIntent.getActivity(context, tag.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_opendesk)
@@ -72,7 +75,23 @@ object PushNotifications {
             .setContentIntent(intent).setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicVersion(context))
+            .apply { if (accountId != null) PushActions.build(context, payload, accountId).forEach(::addAction) }
             .build()
         NotificationManagerCompat.from(context).notify(tag, payload.notificationId.hashCode(), notification)
+    }
+
+    /** What shows on a locked screen: the app's name and nothing about the ticket. */
+    private fun publicVersion(context: Context) = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_stat_opendesk).setContentTitle(context.getString(R.string.push_fallback_title)).build()
+
+    /** An action that did not go through: said in the app's own words, never with what was typed. */
+    @SuppressLint("MissingPermission") // Checked by permitted() on the line before.
+    fun showFailure(context: Context, tag: String, id: Int, body: Int = R.string.push_action_failed_body) {
+        if (!permitted(context)) return
+        ensureChannel(context)
+        val note = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_stat_opendesk)
+            .setContentTitle(context.getString(R.string.push_action_failed_title)).setContentText(context.getString(body))
+            .setAutoCancel(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).build()
+        NotificationManagerCompat.from(context).notify(tag, id, note)
     }
 }

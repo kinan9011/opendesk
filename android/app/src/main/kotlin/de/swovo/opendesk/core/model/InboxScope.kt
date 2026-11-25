@@ -56,8 +56,27 @@ enum class Folder(val raw: String, val title: String, val query: Map<String, Str
 }
 
 /** A team inbox's tabs (`/teams/<id>?tab=`). */
-enum class TeamTab(val raw: String) {
-    Unassigned("unassigned"), Open("open"), Pending("pending"), All("all");
+enum class TeamTab(val raw: String, val title: String) {
+    Unassigned("unassigned", "Unassigned"), Open("open", "Open"), Pending("pending", "Pending"), All("all", "All");
+
+    /** The list query of a team inbox (`teamQuery` on the web). */
+    fun query(team: String): Map<String, String> = when (this) {
+        Unassigned -> mapOf("team_id" to team, "status" to "open,pending", "assignee" to "none")
+        Open -> mapOf("team_id" to team, "status" to "open")
+        Pending -> mapOf("team_id" to team, "status" to "pending,on_hold")
+        All -> mapOf("team_id" to team)
+    }
+
+    /** Whether a ticket belongs to this tab, to keep a loaded list right as events arrive. */
+    fun contains(ticket: Ticket): Boolean {
+        if (ticket.spam) return false
+        return when (this) {
+            Unassigned -> (ticket.status == TicketStatus.Open || ticket.status == TicketStatus.Pending) && ticket.assignee == null
+            Open -> ticket.status == TicketStatus.Open
+            Pending -> ticket.status == TicketStatus.Pending || ticket.status == TicketStatus.OnHold
+            All -> true
+        }
+    }
 
     companion object {
         fun of(raw: String?): TeamTab? = entries.firstOrNull { it.raw == raw }
@@ -81,6 +100,12 @@ sealed interface InboxScope {
 
     /** The folder of a plain folder or of a ticket inbox. */
     val folderOrNull: Folder? get() = when (this) { is FolderOf -> folder; is Mailbox -> folder; else -> null }
+
+    /** The list whose order is remembered: a team inbox's tabs share one, and so do a ticket inbox's folders. */
+    val listKey: String get() = when (this) { is Team -> "team:$id"; is Mailbox -> "mailbox:$id"; else -> key }
+
+    val mailboxId: String? get() = (this as? Mailbox)?.id
+    val teamId: String? get() = (this as? Team)?.id
 
     /** The web path of a ticket in this scope (`/inbox/<folder>/<id>`, `/views/<view>/<id>`, `/teams/<team>/<id>`). */
     fun webPath(ticketId: String? = null): String {

@@ -60,6 +60,8 @@ class ApiRequest(
     val idempotencyKey: String? = null,
     val accept: String = "application/json",
     val timeoutSeconds: Long = 30,
+    /** A body that is not JSON text (a multipart upload); takes the place of [body]. */
+    val rawBody: okhttp3.RequestBody? = null,
 )
 
 class ApiResponse(val status: Int, val body: ByteArray, val requestId: String?, val rateLimit: RateLimitInfo?, val retryAfterSeconds: Int? = null) {
@@ -238,6 +240,14 @@ class ApiClient(
     suspend inline fun <reified T> patch(path: String, body: JsonElement, workspace: WorkspaceScope = WorkspaceScope.Current): T =
         send(ApiRequest("PATCH", path, body = body.toString(), workspace = workspace), serializer<T>())
 
+    /** `POST` of one file as multipart `file` (the name already cleaned by the caller); the part's type is always opaque, the server decides what the file is. */
+    suspend fun <T> upload(path: String, filename: String, bytes: ByteArray, serializer: KSerializer<T>, idempotencyKey: String? = null): T {
+        val body = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
+            .addFormDataPart("file", filename, bytes.toRequestBody("application/octet-stream".toMediaType()))
+            .build()
+        return send(ApiRequest("POST", path, rawBody = body, idempotencyKey = idempotencyKey, timeoutSeconds = 120), serializer)
+    }
+
     suspend fun delete(path: String, body: JsonElement? = null, workspace: WorkspaceScope = WorkspaceScope.Current) {
         send(ApiRequest("DELETE", path, body = body?.toString(), workspace = workspace), EmptyBody.serializer())
     }
@@ -245,15 +255,18 @@ class ApiClient(
     // MARK: Plumbing
 
     private fun build(request: ApiRequest, token: Secret?): Request {
+        val segments = request.path.trim('/').split('/').filter { it.isNotEmpty() }
+        // An id that reached a path can never climb out of its route: OkHttp would resolve `..` against the API address.
+        require(segments.none { it == "." || it == ".." }) { "a path segment must not be a dot segment" }
         val url: HttpUrl = instance.apiUrl.newBuilder().apply {
-            request.path.trim('/').split('/').filter { it.isNotEmpty() }.forEach { addPathSegment(it) }
+            segments.forEach { addPathSegment(it) }
             request.query.forEach { (k, v) -> addQueryParameter(k, v) }
         }.build()
         require(url.isHttps || (allowDevHosts && InstanceUrl.isDevHost(url.host))) { "the API address must be https" }
         val builder = Request.Builder().url(url)
             .header("Accept", request.accept)
             .header("OD-Client", app.clientHeader)
-        val body = request.body?.toRequestBody(JSON)
+        val body = request.rawBody ?: request.body?.toRequestBody(JSON)
         when {
             body != null -> builder.method(request.method, body)
             request.method == "GET" -> builder.get()

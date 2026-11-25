@@ -30,12 +30,19 @@ sealed interface DeepLink {
     companion object {
         private val WIKI_PLACES = setOf("trash", "templates", "graph", "tags")
 
+        /** Every id a link carries ends up in an API path: only the plain shape of an id (the push payload's) passes. */
+        private val ID = Regex("^[A-Za-z0-9_-]{1,64}$")
+        private fun ok(vararg parts: String?) = parts.all { it == null || ID.matches(it) }
+
         /** An app path such as `/inbox/mine/<id>`, `/views/<view>/<id>`, `/contacts/<id>`, `/kb/articles/<id>`, `/wiki/<id>`, `/reports`. */
         fun parse(raw: String): DeepLink? {
             val path = raw.substringBefore('?')
             val query = parseQuery(raw.substringAfter('?', ""))
             val segments = path.split('/').map { decode(it) }.filter { it.isNotEmpty() }
             val head = segments.firstOrNull() ?: return null
+            // Everything after the head names an id or a folder: any other shape (a dot segment, a slash, a space) is not a link.
+            if (!ok(*segments.drop(1).toTypedArray())) return null
+            if (query["mailbox"]?.let { ID.matches(it) } == false || query["space"]?.let { it.isNotEmpty() && !ID.matches(it) } == true) return null
             return when (head) {
                 "inbox" -> {
                     val list = segments.take(2).joinToString("/", prefix = "/")

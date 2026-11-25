@@ -27,6 +27,15 @@ class Prefs(private val store: DataStore<Preferences>, private val allowDevHosts
         }
     }
 
+    /** The list a member left open, and each list's order, kept by identifiers only (never a name or text). */
+    suspend fun lastScope(owner: String): String? = store.data.first()[stringPreferencesKey("inbox.scope.$owner")]
+    suspend fun setLastScope(owner: String, key: String) { store.edit { it[stringPreferencesKey("inbox.scope.$owner")] = key } }
+    suspend fun listSort(list: String): String? = store.data.first()[stringPreferencesKey("inbox.sort.$list")]
+    suspend fun setListSort(list: String, saved: String) { store.edit { it[stringPreferencesKey("inbox.sort.$list")] = saved } }
+
+    suspend fun chatAlertsQuiet(): Boolean = store.data.first()[booleanPreferencesKey("inbox.chat.quiet")] ?: false
+    suspend fun setChatAlertsQuiet(value: Boolean) { store.edit { it[booleanPreferencesKey("inbox.chat.quiet")] = value } }
+
     suspend fun askedForPush(): Boolean = store.data.first()[askedPushKey] ?: false
     suspend fun setAskedForPush(value: Boolean) { store.edit { it[askedPushKey] = value } }
 }

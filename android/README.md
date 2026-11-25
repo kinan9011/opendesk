@@ -57,7 +57,23 @@ Without all four the app builds and runs, push is off, and the account screen sa
 from the repository variables of the same names to the release bundle. The instance that sends must
 use the same project (`FCM_SERVICE_ACCOUNT`), or a relay that does.
 
+## Daily work (inbox, ticket, live chat, notifications)
+
+- `core/stores`: `InboxStore` (folders, views, team inboxes, filters, sort, search, bulk changes), `TicketStore` (one open ticket),
+  `TicketComposer` and `DraftStore` (unsent replies, sealed per account, ticket and kind, wiped with the account), `NewTicketStore`,
+  `SearchStore`, `ChatAlertsStore`, `WorkspaceLookupStore`. Realtime events are applied to them; there is no polling.
+- `ui/inbox`, `ui/ticket`, `ui/notifications`: the list and the ticket in one adaptive scaffold (a phone shows one at a time, a tablet
+  both, and an expanded window puts the ticket's details beside the thread). The state survives rotation and folding.
+- Hardware keyboard: the web's shortcuts (`ui/shortcuts`, kept equal to `web/src/lib/shortcuts.ts` by `ShortcutsParityTest`):
+  `j`/`k`, `o`, `x`, `e`, `r`, `n`, `a`, `i`, `s`, `p`, `t`, `h`, `g i`/`g m`, `c`, `Ctrl+K`, `Ctrl+Enter`.
+- Email in a ticket is shown in a sandboxed WebView (`ui/ticket/email`): JavaScript off, no file or content access, a Content
+  Security Policy and a request gate that answers every sub-resource, remote images and CSS `url()` only after the reader asks (per
+  message), links judged by `LinkPolicy`. Attachments are saved and shared, never opened by an app picked from their type (`core/files`).
+- Push: an alert is data only; `PushNotifications` builds it from the app's own strings, with Reply, Assign to me and Mark read
+  (`PushActions`, run for the account the push belongs to).
+
 ## What is here
+
 
 - `ui/theme`: palette, type and theme. Colours are `brand/tokens.css` and the web theme
   (`web/src/styles/app.css`), kept identical by `TokensParityTest`; Geist and Geist Mono are
