@@ -112,6 +112,9 @@ class AppContainer(context: Context) {
     fun companyDetail(id: String) = directory.companyDetail(session.api, id)
     fun closeDirectoryDetail(id: String) = directory.close(id)
 
+    /** What a link, a push or a notification asked the knowledge screens to show: stamped with a workspace, consumed once by the screen, kept across the restart that follows a switch of workspace. */
+    val knowledgeRequest = MutableStateFlow<de.swovo.opendesk.core.support.KnowledgeRequest?>(null)
+
     /** The contact or company a link, a push or a ticket asked to see (`contact:<id>` or `company:<id>`); the directory clears it once it shows it. */
     val directoryRequest = MutableStateFlow<String?>(null)
 
@@ -194,6 +197,19 @@ class AppContainer(context: Context) {
     /** Unsent replies and notes, sealed per account, ticket and kind; wiped with the account. */
     val drafts = DraftStore(sealed)
     private val resolver2 = context.contentResolver
+
+    /** The knowledge base, the changelog, the wiki and Pages, and reports of the open account and workspace; started by the screens ([ensureKnowledge]) and forgotten with the workspace. */
+    val knowledge = de.swovo.opendesk.core.stores.KnowledgeHub(scope, drafts, { session.state.value.activeAccount }, { session.state.value.workspace?.id })
+
+    /** Which stored documents (articles, entries, pages) the reader asked remote images for: one document at a time, memory only, forgotten with the workspace. */
+    val docGate = RemoteImageGate()
+
+    fun ensureKnowledge(): Boolean {
+        val state = session.state.value
+        val membership = state.workspace ?: return false
+        val account = state.activeAccount ?: return false
+        return knowledge.ensure(session.api, account, membership.id, state.memberships.map { it.id }.toSet(), membership.workspace.pagesOn) { lookups.state.value.teams.map { it.id }.toSet() }
+    }
     private val composers = java.util.concurrent.ConcurrentHashMap<String, TicketComposer>()
 
     /** The reply bar's state for a ticket: kept here, so rotating or folding the phone loses nothing. */
@@ -259,6 +275,9 @@ class AppContainer(context: Context) {
                 ticketCounts.start(session.api)
                 // A switch of workspace does not end the account: whatever belonged to the workspace left is forgotten here.
                 directory.reset(); directoryRequest.value = null
+                knowledge.dropWorkspaceScoped(); docGate.clear()
+                // A knowledge screen that is up when the workspace changes starts again for the new one, whichever of the screen and this callback runs first.
+                if (currentSection.value.let { it == de.swovo.opendesk.ui.shell.Section.KnowledgeBase || it == de.swovo.opendesk.ui.shell.Section.Wiki || it == de.swovo.opendesk.ui.shell.Section.Reports }) ensureKnowledge()
                 dropWorkspaceScopedMail()
                 assistant.clear()
                 features.start(session.api)
@@ -275,7 +294,7 @@ class AppContainer(context: Context) {
         }
         session.onLeave = {
             // What is typed is saved under its own account before the stores are dropped: one flush for all of them, at most 2 s in all.
-            de.swovo.opendesk.core.support.LeaveFlush.run(2_000, composers.values.map { c -> suspend { c.flushForLeave() } } + mailThreads.values.map { t -> suspend { t.flushForLeave() } } + listOfNotNull(mutableMailCompose.value?.let { c -> suspend { c.flushForLeave() } }))
+            de.swovo.opendesk.core.support.LeaveFlush.run(2_000, composers.values.map { c -> suspend { c.flushForLeave() } } + mailThreads.values.map { t -> suspend { t.flushForLeave() } } + listOfNotNull(mutableMailCompose.value?.let { c -> suspend { c.flushForLeave() } }) + knowledge.flushJobs())
             assistant.clear(); ollieOpen.value = false
             spaces.stop(); overview.stop(); everywhere.stop()
             mutableMailCompose.value?.cancel(); mutableMailCompose.value = null
@@ -286,6 +305,7 @@ class AppContainer(context: Context) {
             ticketCounts.stop()
             features.stop()
             directory.reset(); directoryRequest.value = null
+            knowledge.reset(); docGate.clear(); knowledgeRequest.value = null
             lookups.stop()
             inbox.stop()
             search.stop()
@@ -309,6 +329,7 @@ class AppContainer(context: Context) {
                 if (update is de.swovo.opendesk.core.realtime.RealtimeUpdate.Event && de.swovo.opendesk.core.stores.OverviewStore.counts(update.envelope.type)) overview.markFocus()
                 mail.handle(update); mailThreads.values.forEach { it.handle(update) }
                 directory.handle(update)
+                knowledge.handle(update)
                 mutableTicket.value?.handle(update)
             }
         }

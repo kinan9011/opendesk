@@ -1,5 +1,7 @@
 package de.swovo.opendesk.core.support
 
+import de.swovo.opendesk.core.model.WikiArea
+
 import de.swovo.opendesk.core.instance.Instance
 import de.swovo.opendesk.core.model.Folder
 import de.swovo.opendesk.core.model.InboxScope
@@ -10,6 +12,8 @@ import de.swovo.opendesk.core.session.SessionState
 import de.swovo.opendesk.ui.shell.Section
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class DeepLinkRouterTest {
@@ -34,10 +38,19 @@ class DeepLinkRouterTest {
         assertEquals("a dot segment is not a link", null, DeepLink.parse("/contacts/../x"))
     }
 
-    @Test fun sectionsWhoseScreensComeLaterOpenOnTheirOwnPage() {
-        assertEquals(Destination.SectionOnly(Section.KnowledgeBase), route("/kb/articles/a1"))
-        assertEquals(Destination.SectionOnly(Section.Wiki), route("/wiki/p1"))
-        assertEquals(Destination.SectionOnly(Section.Reports), route("/reports"))
+    @Test fun kbWikiAndReportsHaveTheirOwnDestinations() {
+        assertEquals(Destination.Article("a1"), route("/kb/articles/a1")); assertEquals(Destination.Kb, route("/kb"))
+        assertEquals(Destination.Changelog("e1"), route("/kb/changelog/e1")); assertEquals(Destination.Changelog(null), route("/kb/changelog"))
+        assertEquals(Destination.WikiPage(WikiArea.Wiki, "p1", null), route("/wiki/p1"))
+        assertEquals(Destination.WikiPage(WikiArea.Pages, "p2", null), route("/pages/p2"))
+        assertEquals(Destination.WikiPage(WikiArea.Wiki, null, "trash"), route("/wiki/trash"))
+        assertEquals(Destination.Reports, route("/reports"))
+        assertEquals("a dot segment is not a link", null, DeepLink.parse("/wiki/../x"))
+    }
+
+    @Test fun aKnowledgeRequestIsForTheWorkspaceItWasMadeFor() {
+        val request = KnowledgeRequest("w1", Destination.Kb)
+        assertTrue(request.forWorkspace("w1")); assertFalse(request.forWorkspace("w2")); assertFalse(request.forWorkspace(null))
     }
 }
 

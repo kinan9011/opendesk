@@ -1,12 +1,13 @@
 package de.swovo.opendesk.ui.shortcuts
 
 /** Where a key is heard: the ticket list, an open ticket, or a text field (where almost nothing is). */
-enum class ShortcutContext { List, Ticket, Mail, Typing }
+enum class ShortcutContext { List, Ticket, Mail, Typing, Page }
 
 enum class ShortcutAction {
     NextTicket, PreviousTicket, OpenTicket, ToggleSelect, SelectAll, Solve, Reply, Note, Assign, AssignMe, Status, Priority, Team, Snooze, Spam,
     Search, Escape, NewTicket, Palette, Send, SendAndClose, ToggleDetails, Ollie,
     GoInbox, GoMine, GoTeam, GoContacts, GoKnowledgeBase, GoWiki, GoReports, GoSettings, GoMail,
+    PageNew, PageNewSubpage, PageParent, PageFavorite, PageDuplicate, PageMove, PageCopyLink, PageSearch, PageHistory,
     MailNext, MailPrevious, MailOpen, MailArchive, MailTrash, MailSpam, MailStar, MailUnread, MailRead, MailMove, MailLabel, MailReply, MailReplyAll, MailForward, MailComment, MailSearch, MailEscape,
 }
 
@@ -54,21 +55,23 @@ class Shortcuts(private val now: () -> Long = System::currentTimeMillis) {
         private val ticket = setOf(ShortcutContext.Ticket)
         private val both = setOf(ShortcutContext.List, ShortcutContext.Ticket)
         private val mail = setOf(ShortcutContext.Mail)
+        /** A wiki page, the knowledge base and reports: the web's `page.*` keys, and the `g` chords. */
+        private val page = setOf(ShortcutContext.Page)
         private val everywhere = setOf(ShortcutContext.List, ShortcutContext.Ticket, ShortcutContext.Typing)
 
         val bindings: List<Binding> = listOf(
             Binding("global.palette", "mod+k", ShortcutAction.Palette, everywhere),
             Binding("global.ollie", "mod+j", ShortcutAction.Ollie, everywhere),
             Binding("global.new", "c", ShortcutAction.NewTicket, both),
-            Binding("go.mail", "g a", ShortcutAction.GoMail, both + ShortcutContext.Mail),
-            Binding("go.inbox", "g i", ShortcutAction.GoInbox, both),
-            Binding("go.mine", "g m", ShortcutAction.GoMine, both),
-            Binding("go.team", "g t", ShortcutAction.GoTeam, both),
-            Binding("go.contacts", "g c", ShortcutAction.GoContacts, both),
-            Binding("go.kb", "g k", ShortcutAction.GoKnowledgeBase, both),
-            Binding("go.wiki", "g w", ShortcutAction.GoWiki, both),
-            Binding("go.reports", "g r", ShortcutAction.GoReports, both),
-            Binding("go.settings", "g s", ShortcutAction.GoSettings, both),
+            Binding("go.mail", "g a", ShortcutAction.GoMail, both + ShortcutContext.Mail + ShortcutContext.Page),
+            Binding("go.inbox", "g i", ShortcutAction.GoInbox, both + ShortcutContext.Page),
+            Binding("go.mine", "g m", ShortcutAction.GoMine, both + ShortcutContext.Page),
+            Binding("go.team", "g t", ShortcutAction.GoTeam, both + ShortcutContext.Page),
+            Binding("go.contacts", "g c", ShortcutAction.GoContacts, both + ShortcutContext.Page),
+            Binding("go.kb", "g k", ShortcutAction.GoKnowledgeBase, both + ShortcutContext.Page),
+            Binding("go.wiki", "g w", ShortcutAction.GoWiki, both + ShortcutContext.Page),
+            Binding("go.reports", "g r", ShortcutAction.GoReports, both + ShortcutContext.Page),
+            Binding("go.settings", "g s", ShortcutAction.GoSettings, both + ShortcutContext.Page),
             Binding("tickets.next", "j", ShortcutAction.NextTicket, list),
             Binding("tickets.previous", "k", ShortcutAction.PreviousTicket, list),
             Binding("tickets.down", "arrowdown", ShortcutAction.NextTicket, list),
@@ -104,6 +107,9 @@ class Shortcuts(private val now: () -> Long = System::currentTimeMillis) {
             Binding("mail.reply", "r", ShortcutAction.MailReply, mail), Binding("mail.replyAll", "a", ShortcutAction.MailReplyAll, mail), Binding("mail.forward", "f", ShortcutAction.MailForward, mail),
             Binding("mail.comment", "shift+c", ShortcutAction.MailComment, mail), Binding("mail.search", "/", ShortcutAction.MailSearch, mail),
             Binding("mail.escape", "escape", ShortcutAction.MailEscape, mail),
+            Binding("page.new", "n", ShortcutAction.PageNew, page), Binding("page.newSubpage", "shift+n", ShortcutAction.PageNewSubpage, page), Binding("page.parent", "u", ShortcutAction.PageParent, page),
+            Binding("page.favorite", "s", ShortcutAction.PageFavorite, page), Binding("page.duplicate", "shift+d", ShortcutAction.PageDuplicate, page), Binding("page.move", "m", ShortcutAction.PageMove, page),
+            Binding("page.copyLink", "l", ShortcutAction.PageCopyLink, page), Binding("page.search", "/", ShortcutAction.PageSearch, page), Binding("page.history", "shift+h", ShortcutAction.PageHistory, page),
             Binding("ticket.send", "mod+enter", ShortcutAction.Send, everywhere),
             Binding("ticket.sendAndFinish", "mod+shift+enter", ShortcutAction.SendAndClose, everywhere),
         )

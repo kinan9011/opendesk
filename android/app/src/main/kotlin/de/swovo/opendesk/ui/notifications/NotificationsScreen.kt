@@ -48,7 +48,8 @@ import de.swovo.opendesk.ui.theme.OpendeskTheme
 /** Where a tap on a notification goes, as the web's `notificationPath`. */
 sealed interface NotificationTarget {
     data class Ticket(val id: String) : NotificationTarget
-    data object Wiki : NotificationTarget
+    /** A wiki page (and the comment thread of the notification), by ids that passed the id check; null when the notification named none. */
+    data class Wiki(val pageId: String?, val threadId: String?) : NotificationTarget
     data object Mail : NotificationTarget
     /** A page of the web app (settings), opened in a browser tab on the instance's own address. */
     data class Web(val path: String) : NotificationTarget
@@ -79,7 +80,8 @@ object NotificationStyle {
         NotificationKind.TeamJoined -> (n.data["team"]["id"].string ?: n.data["team_id"].string)?.takeIf { it.isNotEmpty() }?.let { NotificationTarget.Web("/settings/teams/${segment(it)}") } ?: NotificationTarget.Web("/settings/teams")
         NotificationKind.ImportFinished -> n.data["import_id"].string?.takeIf { it.isNotEmpty() }?.let { NotificationTarget.Web("/settings/import?id=${segment(it)}") } ?: NotificationTarget.Web("/settings/import")
         NotificationKind.SupportChannelUnhealthy -> NotificationTarget.Web("/settings/support-channels")
-        NotificationKind.WikiMention, NotificationKind.WikiComment, NotificationKind.WikiReminder -> NotificationTarget.Wiki
+        NotificationKind.WikiMention, NotificationKind.WikiComment, NotificationKind.WikiReminder ->
+            NotificationTarget.Wiki(n.data["page_id"].string?.takeIf(de.swovo.opendesk.core.support.Ids::ok), n.data["thread_id"].string?.takeIf(de.swovo.opendesk.core.support.Ids::ok))
         else -> n.ticket?.id?.let { NotificationTarget.Ticket(it) } ?: NotificationTarget.None
     }
 

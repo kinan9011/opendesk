@@ -423,6 +423,37 @@ The inbox, ticket view, live chat and notifications follow the iPhone app's beha
 - **Spaces** (`contracts/spaces.md`) are saved as the whole list, one save at a time; a failed save puts back only the Space it touched. Everywhere
   and the overview ask only workspaces the person is a member of and use `all_workspaces` realtime events only to ask the API again.
 
+### Knowledge base, wiki and reports on Android
+
+- **What is stored.** Articles, changelog entries, wiki and Pages pages, their comments and the figures of the reports are memory only: one
+  `KnowledgeHub` per account and workspace holds them, a switch of workspace or the end of the account forgets all of it, a workspace that is not
+  one of the person's memberships is never asked for, and events of another workspace are dropped. The one thing kept is what was typed and not
+  sent (an article or entry form, a page's title and text, a comment), sealed in the draft store under its own account and removed after a save, a
+  discard or when the account ends. A `404` or `403` on an article, entry, page, comment or database is "gone": it leaves every list, the tree,
+  the favorites and the open pane, and its sealed draft is dropped (what a person had typed in a page that turned out gone stays in memory for
+  one "Copy my text" and nowhere else). Search words and filters are never kept.
+- **Stored HTML** (article and entry bodies, wiki pages, comments) renders only in the sandboxed document view of "Daily work on Android":
+  JavaScript off, no file or content access, a CSP with no frame or script, every sub-resource answered by the app's own fetcher. Only the
+  instance's own attachment links (`/v1/attachments/`, `/v1/collab/attachments/`) load at once; other https images wait for a tap per document.
+  A link to a page of the instance (`/wiki/<id>`, `/pages/<id>`, `/kb/articles/<id>`, contacts, companies) stays in the app by its validated id;
+  everything else is judged by the link policy. The blocks the view cannot draw (files, media, bookmarks, embeds, equations, subpages,
+  databases, ticket lists, synced blocks) are rewritten to a link or a line of text by a bounded one-pass reader, and a canvas page is drawn on
+  a Compose Canvas with every card as text.
+- **Editing.** A body is edited as a small strict markdown only when the stored HTML converts to it and back **without losing text**. These
+  normalisations are the only ones, and none removes text: `<b>` and `<i>` become `<strong>` and `<em>`, `&nbsp;` and runs of spaces become one
+  space, empty paragraphs and blank lines are dropped, and a link's `rel` and `target` are dropped. A link is kept only for `https:`, `mailto:`,
+  `tel:` or an app path (`/…`); a stored body with any other link (`http:`, `javascript:`, …) is read-only, and an address typed in the editor
+  with another scheme keeps its text and loses the link. An update sends a body **only when the markdown text changed** (never the stored HTML
+  back, and never for a body the editor cannot carry): these routes carry no version, so a stale body would undo a teammate's edit. A body with anything else (a table, an image, wiki blocks) is read-only on the phone with "Edit on the web";
+  there is no HTML text field and no WebView for editing. A page autosaves (`PATCH` with the version it edited, a `409` reads the page first and
+  asks, no unkeyed request is ever sent again by the transport); a save, a draft and a delete are bound to the account and workspace they were
+  started under and run in the app's own scope, so leaving a screen cancels none.
+- **Trash and Undo.** Moving a page to the trash and restoring it are `POST`s with one `Idempotency-Key` per action. Nothing leaves the tree before
+  the answer; Undo restores exactly the page that was trashed (its token names the page, the account and the workspace) and nothing else.
+- **Reports.** The figures are what `GET /v1/reports/overview` and `/v1/reports/agents` answer; nothing is counted, averaged or read from the ticket
+  list. The only derived number is the change against the period before (two API reads). Charts are drawn on a Compose Canvas, each with a text
+  description and its values as a table one tap away.
+
 ## Web Push (browsers)
 
 Browsers receive notifications over Web Push (RFC 8030, 8291, 8292) while no opendesk window is

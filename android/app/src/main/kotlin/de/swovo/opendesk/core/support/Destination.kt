@@ -17,7 +17,14 @@ sealed interface Destination {
     data class Company(val id: String?) : Destination
     /** A Collab conversation. */
     data class Mail(val threadId: String?) : Destination
-    /** A section whose screens arrive in a later wave: it opens on its own page. */
+    /** The knowledge base home, an article, or the changelog (one entry, or its list). */
+    data object Kb : Destination
+    data class Article(val id: String) : Destination
+    data class Changelog(val id: String?) : Destination
+    /** A wiki or Pages page, or a place of the tree (`trash`, `templates`, `graph`, `tags`, `space:<team>`), with the comment thread to open. */
+    data class WikiPage(val area: de.swovo.opendesk.core.model.WikiArea?, val id: String?, val place: String?, val threadId: String? = null) : Destination
+    data object Reports : Destination
+    /** A section whose screens are not a record of their own: it opens on its own page. */
     data class SectionOnly(val section: Section) : Destination
     data object None : Destination
 }
@@ -29,9 +36,12 @@ object DeepLinkRouter {
         DeepLink.Notifications -> Destination.Notifications
         is DeepLink.Contact -> Destination.Contact(link.id)
         is DeepLink.Company -> Destination.Company(link.id)
-        is DeepLink.Article, DeepLink.Kb, is DeepLink.Changelog -> Destination.SectionOnly(Section.KnowledgeBase)
-        is DeepLink.Wiki, is DeepLink.Pages -> Destination.SectionOnly(Section.Wiki)
-        DeepLink.Reports -> Destination.SectionOnly(Section.Reports)
+        is DeepLink.Article -> Destination.Article(link.id)
+        DeepLink.Kb -> Destination.Kb
+        is DeepLink.Changelog -> Destination.Changelog(link.id)
+        is DeepLink.Wiki -> Destination.WikiPage(de.swovo.opendesk.core.model.WikiArea.Wiki, link.id, link.place)
+        is DeepLink.Pages -> Destination.WikiPage(de.swovo.opendesk.core.model.WikiArea.Pages, link.id, link.place)
+        DeepLink.Reports -> Destination.Reports
         is DeepLink.Mail -> Destination.Mail(link.threadId)
     }
 }
@@ -47,4 +57,21 @@ object PendingLink {
         if (account != null && account.id != state.activeAccountId) return Decision.Wait
         return Decision.Open
     }
+}
+
+/**
+ * What a link, a push or a notification asked the knowledge screens to show. It lives in the app container, not in a store, so the restart that
+ * follows a switch of workspace keeps it; it is stamped with the workspace it was made for and consumed once, by the screen that shows it,
+ * only while that workspace is the open one.
+ */
+data class KnowledgeRequest(val workspaceId: String, val destination: Destination) {
+    fun forWorkspace(open: String?): Boolean = open != null && open == workspaceId
+}
+
+/** The section that shows a knowledge destination (the knowledge base, the wiki and Pages, reports), or null for any other. */
+fun Destination.knowledgeSection(): Section? = when (this) {
+    Destination.Kb, is Destination.Article, is Destination.Changelog -> Section.KnowledgeBase
+    is Destination.WikiPage -> Section.Wiki
+    Destination.Reports -> Section.Reports
+    else -> null
 }

@@ -30,6 +30,7 @@ import de.swovo.opendesk.app.NotificationsSection
 import de.swovo.opendesk.app.SpacesSection
 import de.swovo.opendesk.core.support.Destination
 import de.swovo.opendesk.core.support.DeepLinkRouter
+import de.swovo.opendesk.core.support.knowledgeSection
 import de.swovo.opendesk.core.support.PendingLink
 import de.swovo.opendesk.core.session.CredentialManagerPasskeys
 import de.swovo.opendesk.ui.account.AccountScreen
@@ -81,6 +82,11 @@ class MainActivity : ComponentActivity() {
                                         is Destination.Inbox -> { container.inbox.setScope(d.scope); requested = Section.Inbox }
                                         Destination.Notifications -> requested = Section.Notifications
                                         is Destination.SectionOnly -> requested = d.section
+                                        Destination.Kb, is Destination.Article, is Destination.Changelog, is Destination.WikiPage, Destination.Reports -> {
+                                            // The request is stamped with the open workspace and consumed once by the screen that shows it.
+                                            state.workspace?.id?.let { container.knowledgeRequest.value = de.swovo.opendesk.core.support.KnowledgeRequest(it, d) }
+                                            requested = d.knowledgeSection()
+                                        }
                                         is Destination.Contact -> { d.id?.let { container.directoryRequest.value = "contact:$it" }; requested = Section.Contacts }
                                         is Destination.Company -> { d.id?.let { container.directoryRequest.value = "company:$it" }; requested = Section.Contacts }
                                         is Destination.Mail -> { d.threadId?.let { container.mailRequest.value = it }; requested = Section.Mail }
@@ -99,7 +105,8 @@ class MainActivity : ComponentActivity() {
                                 is de.swovo.opendesk.core.support.RefTarget.Ticket -> { container.ticketRequest.value = target.id; requested = Section.Inbox }
                                 is de.swovo.opendesk.core.support.RefTarget.Contact -> { container.directoryRequest.value = "contact:${target.id}"; requested = Section.Contacts }
                                 is de.swovo.opendesk.core.support.RefTarget.View -> { container.inbox.setScope(de.swovo.opendesk.core.model.InboxScope.View(target.id)); requested = Section.Inbox }
-                                de.swovo.opendesk.core.support.RefTarget.KnowledgeBase -> requested = Section.KnowledgeBase
+                                is de.swovo.opendesk.core.support.RefTarget.Article -> { state.workspace?.id?.let { container.knowledgeRequest.value = de.swovo.opendesk.core.support.KnowledgeRequest(it, Destination.Article(target.id)) }; requested = Section.KnowledgeBase }
+                                is de.swovo.opendesk.core.support.RefTarget.WikiPage -> { state.workspace?.id?.let { container.knowledgeRequest.value = de.swovo.opendesk.core.support.KnowledgeRequest(it, Destination.WikiPage(null, target.id, null)) }; requested = Section.Wiki }
                                 else -> Unit
                             }
                             if (!expanded) container.ollieOpen.value = false
@@ -119,6 +126,12 @@ class MainActivity : ComponentActivity() {
                                 MailSection(container)
                             } else if (section == Section.Contacts) {
                                 DirectorySection(container, onTicket = { container.ticketRequest.value = it; requested = Section.Inbox }, onLink = { de.swovo.opendesk.ui.ticket.LinkLauncher.open(this@MainActivity, it) })
+                            } else if (section == Section.KnowledgeBase) {
+                                de.swovo.opendesk.app.KnowledgeBaseSection(container, onSection = { requested = it })
+                            } else if (section == Section.Reports) {
+                                de.swovo.opendesk.app.ReportsScreen(container, onSection = { requested = it })
+                            } else if (section == Section.Wiki) {
+                                de.swovo.opendesk.app.WikiScreen(container, onSection = { requested = it })
                             } else if (section == Section.Settings) {
                                 AccountScreen(container.session, container.accounts, { container.signInFlow(adding = true) }, TurnstileHumanCheck, onOpenBrowser = ::openInBrowserTab, push = container.push, onEnablePush = ::askForNotifications, passkeys = passkeys, deviceName = container.appInfo.deviceName, onSpaces = { requested = Section.Spaces })
                             } else {

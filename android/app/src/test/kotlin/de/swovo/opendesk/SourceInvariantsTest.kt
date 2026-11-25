@@ -133,10 +133,12 @@ class SourceInvariantsTest {
 
     @Test fun noTicketTextInSavedState() {
         // A customer's words never ride a Bundle or a saved state; the two places that remember a screen keep an id or a switch only.
-        val bad = offenders(listOf("ui/ticket", "ui/inbox", "ui/notifications", "core/stores", "core/files", "app")) { Regex("""Bundle|SavedStateHandle|Parcelable|onSaveInstanceState""").containsMatchIn(it) }
+        val bad = offenders(listOf("ui/ticket", "ui/inbox", "ui/notifications", "core/stores", "core/files", "app", "ui/kb", "ui/wiki", "ui/reports", "ui/richhtml")) { Regex("""Bundle|SavedStateHandle|Parcelable|onSaveInstanceState""").containsMatchIn(it) }
         assertEquals(emptyList<String>(), bad)
-        val allowed = mapOf("ui/inbox/InboxHost.kt" to Regex("""rememberSaveable \{ mutableStateOf\((selectedTicket)\) \}"""), "ui/ticket/TicketPane.kt" to Regex("""rememberSaveable \{ mutableStateOf\(false\) \}"""))
-        val saved = sources.filter { rel(it).startsWith("ui/ticket") || rel(it).startsWith("ui/inbox") || rel(it).startsWith("ui/notifications") || rel(it).startsWith("app") }
+        val allowed = mapOf("ui/inbox/InboxHost.kt" to Regex("""rememberSaveable \{ mutableStateOf\((selectedTicket)\) \}"""), "ui/ticket/TicketPane.kt" to Regex("""rememberSaveable \{ mutableStateOf\(false\) \}"""),
+            // Knowledge screens remember which list they show (an enum name), never a title, a body, a query or typing.
+            "app/KnowledgeSection.kt" to Regex("""rememberSaveable \{ mutableStateOf\((KbMode\.Articles\.name|de\.swovo\.opendesk\.core\.model\.WikiArea\.Wiki\.name)\) \}"""))
+        val saved = sources.filter { rel(it).startsWith("ui/ticket") || rel(it).startsWith("ui/inbox") || rel(it).startsWith("ui/notifications") || rel(it).startsWith("app") || rel(it).startsWith("ui/kb") || rel(it).startsWith("ui/wiki") || rel(it).startsWith("ui/reports") || rel(it).startsWith("ui/richhtml") }
         for (file in saved) {
             val calls = text(file).lines().filter { it.contains("rememberSaveable") && !it.trim().startsWith("import") }.map { it.trim() }
             val ok = allowed[rel(file)]

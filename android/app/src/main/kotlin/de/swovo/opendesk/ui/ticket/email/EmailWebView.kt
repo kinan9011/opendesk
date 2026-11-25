@@ -33,9 +33,14 @@ class EmailWebViewClient(
     private val onLink: (LinkAction) -> Unit,
     private val onHeight: (Int) -> Unit,
     private val onGone: () -> Unit,
+    /** A tap the owner keeps inside the app (a link to a page of the instance): answered true, it never reaches [LinkPolicy]. */
+    private val intercept: (String) -> Boolean = { false },
 ) : WebViewClient() {
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-        if (request.hasGesture()) onLink(LinkPolicy.decide(request.url.toString()))
+        if (request.hasGesture()) {
+            val url = request.url.toString()
+            if (!intercept(url)) onLink(LinkPolicy.decide(url))
+        }
         return true
     }
 
@@ -77,20 +82,23 @@ fun EmailWebView(
     onLink: (LinkAction) -> Unit,
     modifier: Modifier = Modifier,
     onGone: () -> Unit = {},
+    extraCss: String = "",
+    intercept: (String) -> Boolean = { false },
 ) {
     var height by remember { mutableIntStateOf(80) }
     val link by rememberUpdatedState(onLink)
     val gone by rememberUpdatedState(onGone)
+    val keep by rememberUpdatedState(intercept)
     val policy = remember(apiOrigin, images) { EmailRequestPolicy(apiOrigin, images) }
-    val document = remember(html, theme, images, apiOrigin) { EmailDocument.build(html, theme, images, apiOrigin) }
+    val document = remember(html, theme, images, apiOrigin, extraCss) { EmailDocument.build(html, theme, images, apiOrigin, extraCss) }
     AndroidView(
         modifier = modifier.fillMaxWidth().height(height.dp).testTag("email-view"),
         onRelease = { it.destroy() },
         factory = { context ->
-            createEmailWebView(context, EmailWebViewClient(EmailImageFetcher(http, policy), { link(it) }, { if (it > 0) height = it }, { gone() }))
+            createEmailWebView(context, EmailWebViewClient(EmailImageFetcher(http, policy), { link(it) }, { if (it > 0) height = it }, { gone() }, { keep(it) }))
         },
         update = { web ->
-            web.webViewClient = EmailWebViewClient(EmailImageFetcher(http, policy), { link(it) }, { if (it > 0) height = it }, { gone() })
+            web.webViewClient = EmailWebViewClient(EmailImageFetcher(http, policy), { link(it) }, { if (it > 0) height = it }, { gone() }, { keep(it) })
             if (web.tag != document) {
                 web.tag = document
                 web.loadDataWithBaseURL(EmailDocument.origin(apiOrigin) + "/", document, "text/html", "utf-8", null)

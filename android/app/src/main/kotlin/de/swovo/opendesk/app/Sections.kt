@@ -39,7 +39,7 @@ fun InboxSection(container: AppContainer, onSection: (de.swovo.opendesk.ui.shell
             onMailboxFolder = container.inbox::setMailboxFolder,
         ),
         pickers = InboxPickers(container.inbox::setScope, container.inbox::setFilters, container.inbox::setSort),
-        navigation = de.swovo.opendesk.ui.inbox.InboxNavigation(onSection = onSection, onPaletteQuery = container.search::setQuery, paletteResults = search.hits?.tickets.orEmpty().take(6), onTicketAction = { action, id -> ticketKeyboardAction(container, action, id, lookups) }, onGo = { action ->
+        navigation = de.swovo.opendesk.ui.inbox.InboxNavigation(onSection = onSection, onPaletteQuery = container.search::setQuery, paletteResults = search.hits?.tickets.orEmpty().take(6), paletteOthers = knowledgeHits(search.hits), onPaletteOther = { id -> openKnowledgeHit(container, id) }, onTicketAction = { action, id -> ticketKeyboardAction(container, action, id, lookups) }, onGo = { action ->
             when (action) {
                 de.swovo.opendesk.ui.shortcuts.ShortcutAction.GoMail -> onSection(de.swovo.opendesk.ui.shell.Section.Mail)
                 de.swovo.opendesk.ui.shortcuts.ShortcutAction.GoContacts -> onSection(de.swovo.opendesk.ui.shell.Section.Contacts)
@@ -111,7 +111,11 @@ fun NotificationsSection(container: AppContainer, onTicket: (String) -> Unit, on
                 scope.launch { container.notifications.markRead(n) }
                 when (val target = de.swovo.opendesk.ui.notifications.NotificationStyle.target(n)) {
                     is de.swovo.opendesk.ui.notifications.NotificationTarget.Ticket -> onTicket(target.id)
-                    de.swovo.opendesk.ui.notifications.NotificationTarget.Wiki -> onSection(de.swovo.opendesk.ui.shell.Section.Wiki)
+                    is de.swovo.opendesk.ui.notifications.NotificationTarget.Wiki -> {
+                        // The page (and its comment thread) open once, for the open workspace; ids were checked when the target was read.
+                        container.session.state.value.workspace?.id?.let { ws -> if (target.pageId != null) container.knowledgeRequest.value = de.swovo.opendesk.core.support.KnowledgeRequest(ws, de.swovo.opendesk.core.support.Destination.WikiPage(null, target.pageId, null, target.threadId)) }
+                        onSection(de.swovo.opendesk.ui.shell.Section.Wiki)
+                    }
                     // A mention or an assignment in Collab mail: the conversation, by a validated id; the mail section says so when it is gone.
                     de.swovo.opendesk.ui.notifications.NotificationTarget.Mail -> {
                         (n.data as? kotlinx.serialization.json.JsonObject)?.get("thread_id")?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.takeIf { it.isString }?.content?.takeIf(de.swovo.opendesk.core.support.Ids::ok)?.let { container.mailRequest.value = it }
@@ -129,4 +133,24 @@ fun NotificationsSection(container: AppContainer, onTicket: (String) -> Unit, on
             onRetry = { scope.launch { container.notifications.load() } },
         ),
     )
+}
+
+/** Articles and wiki pages the palette's query found, as palette rows (text only: the title and which kind it is). */
+private fun knowledgeHits(hits: de.swovo.opendesk.core.model.SearchResults?): List<de.swovo.opendesk.ui.components.PaletteItem> {
+    hits ?: return emptyList()
+    return hits.articles.filter { de.swovo.opendesk.core.support.Ids.ok(it.id) }.take(4).map { de.swovo.opendesk.ui.components.PaletteItem("article:${it.id}", it.displayTitle, "Article") } +
+        hits.wikiPages.filter { de.swovo.opendesk.core.support.Ids.ok(it.id) }.take(4).map { de.swovo.opendesk.ui.components.PaletteItem("${it.area.wire}:${it.id}", it.displayTitle, it.area.title) }
+}
+
+/** A palette pick of an article or a page: a link into the app, by an id that passed the id check, consumed once like any other link. */
+internal fun openKnowledgeHit(container: AppContainer, paletteId: String) {
+    val kind = paletteId.substringBefore(':'); val id = paletteId.substringAfter(':', "")
+    if (!de.swovo.opendesk.core.support.Ids.ok(id)) return
+    val link = when (kind) {
+        "article" -> de.swovo.opendesk.core.support.DeepLink.Article(id)
+        "wiki" -> de.swovo.opendesk.core.support.DeepLink.Wiki(id, null)
+        "pages" -> de.swovo.opendesk.core.support.DeepLink.Pages(id, null)
+        else -> return
+    }
+    container.pendingLink.value = de.swovo.opendesk.core.support.DeepLink.Target(link, null, null)
 }

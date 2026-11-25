@@ -227,7 +227,7 @@
     <string name="details_links">Links</string>
     <string name="thread_open">Open</string>
     <string name="thread_closed">Closed</string>
-    <string name="palette_hint">Type a command or search tickets</string>
+    <string name="palette_hint">Type a command or search tickets, articles and pages</string>
     <string name="palette_go_inbox">Go to inbox</string>
     <string name="palette_go_mine">Go to my tickets</string>
     <string name="palette_new_ticket">New ticket</string>

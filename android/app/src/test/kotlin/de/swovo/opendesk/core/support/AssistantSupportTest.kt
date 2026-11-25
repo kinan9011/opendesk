@@ -90,7 +90,7 @@ class AssistantRefsTest {
 
     @Test fun onlyValidIdsNavigate() {
         assertEquals(RefTarget.Ticket("t1"), ref("ticket", "t1")); assertEquals(RefTarget.None, ref("ticket", "../x")); assertEquals(RefTarget.None, ref("contact", "a/b"))
-        assertEquals(RefTarget.Contact("c1"), ref("contact", "c1")); assertEquals(RefTarget.View("v1"), ref("view", "v1")); assertEquals(RefTarget.KnowledgeBase, ref("article", "a1"))
+        assertEquals(RefTarget.Contact("c1"), ref("contact", "c1")); assertEquals(RefTarget.View("v1"), ref("view", "v1")); assertEquals(RefTarget.Article("a1"), ref("article", "a1")); assertEquals(RefTarget.WikiPage("p1"), ref("wiki_page", "p1")); assertEquals(RefTarget.None, ref("wiki_page", "../x"))
     }
 
     @Test fun externalGoesThroughLinkPolicy() {

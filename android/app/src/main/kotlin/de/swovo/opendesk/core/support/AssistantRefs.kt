@@ -9,8 +9,10 @@ sealed interface RefTarget {
     data class Ticket(val id: String) : RefTarget
     data class Contact(val id: String) : RefTarget
     data class View(val id: String) : RefTarget
-    /** The knowledge base opens on its own page until its screens arrive. */
-    data object KnowledgeBase : RefTarget
+    /** A knowledge base article, by a plain id. */
+    data class Article(val id: String) : RefTarget
+    /** A wiki page, by a plain id (its area is found when it opens). */
+    data class WikiPage(val id: String) : RefTarget
     /** An external link: judged by the link policy like every link the model writes. */
     data class Web(val action: LinkAction) : RefTarget
     data object None : RefTarget
@@ -20,7 +22,8 @@ sealed interface RefTarget {
             "ticket" -> if (Ids.ok(ref.id)) Ticket(ref.id) else None
             "contact" -> if (Ids.ok(ref.id)) Contact(ref.id) else None
             "view" -> if (Ids.ok(ref.id)) View(ref.id) else None
-            "article" -> if (Ids.ok(ref.id)) KnowledgeBase else None
+            "article" -> if (Ids.ok(ref.id)) Article(ref.id) else None
+            "wiki_page", "page", "wiki" -> if (Ids.ok(ref.id)) WikiPage(ref.id) else None
             "external" -> LinkPolicy.decide(ref.id).let { if (it == LinkAction.Refuse) None else Web(it) }
             else -> None
         }

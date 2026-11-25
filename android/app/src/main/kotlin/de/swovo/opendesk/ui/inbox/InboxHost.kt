@@ -80,6 +80,9 @@ class InboxNavigation(
     val onNewTicket: () -> Unit = {},
     val onPaletteQuery: (String) -> Unit = {},
     val paletteResults: List<Ticket> = emptyList(),
+    /** Articles and wiki pages found by the same query (`article:<id>`, `wiki:<id>`, `pages:<id>`), and what picking one does. */
+    val paletteOthers: List<PaletteItem> = emptyList(),
+    val onPaletteOther: (String) -> Unit = {},
     /** A ticket action the keyboard asked for (reply, status, assign…); true when it was handled. */
     val onTicketAction: (ShortcutAction, ticketId: String?) -> Boolean = { _, _ -> false },
     /** A section the palette opens. */
@@ -275,12 +278,13 @@ fun InboxHost(
             "palette" -> Dialog(onDismissRequest = { dialog = null }) {
                 val commands = paletteCommands()
                 CommandPaletteContent(
-                    commands = commands, results = navigation.paletteResults.map { PaletteItem("ticket:${it.id}", it.displaySubject, "#${it.number}") },
+                    commands = commands, results = navigation.paletteResults.map { PaletteItem("ticket:${it.id}", it.displaySubject, "#${it.number}") } + navigation.paletteOthers,
                     onQuery = navigation.onPaletteQuery, onDismiss = { dialog = null },
                     onPick = { item ->
                         dialog = null
                         when {
                             item.id.startsWith("ticket:") -> open(item.id.removePrefix("ticket:"))
+                            item.id.startsWith("article:") || item.id.startsWith("wiki:") || item.id.startsWith("pages:") -> navigation.onPaletteOther(item.id)
                             item.id == "go-inbox" -> act(ShortcutAction.GoInbox)
                             item.id == "go-mine" -> act(ShortcutAction.GoMine)
                             item.id == "new" -> act(ShortcutAction.NewTicket)

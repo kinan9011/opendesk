@@ -23,7 +23,8 @@ object EmailDocument {
             "frame-src 'none'; connect-src 'none'; object-src 'none'; script-src 'none'; form-action 'none'; base-uri 'none'"
     }
 
-    fun build(bodyHtml: String, theme: EmailTheme, images: ImageMode, apiOrigin: HttpUrl): String =
+    /** [extraCss] is the reader's own rules for a document that is not an email (an article, a wiki page); it follows the base rules and cannot widen the policy above it. */
+    fun build(bodyHtml: String, theme: EmailTheme, images: ImageMode, apiOrigin: HttpUrl, extraCss: String = ""): String =
         """<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
@@ -32,7 +33,7 @@ object EmailDocument {
 html,body{margin:0;padding:0;background:transparent;color:${theme.fg};font:15px/1.5 sans-serif;overflow-wrap:anywhere;word-break:break-word}
 a{color:${theme.link}}img{max-width:100%;height:auto}table{max-width:100%}pre{white-space:pre-wrap}
 blockquote{margin:8px 0;padding-left:12px;border-left:3px solid ${theme.quote};color:${theme.quote}}
-</style></head><body>$bodyHtml</body></html>"""
+$extraCss</style></head><body>$bodyHtml</body></html>"""
 
     private val remote = Regex("""<img\b[^>]*\bsrc\s*=\s*["']?\s*(https?:|//)|url\s*\(|<link\b|@import""", RegexOption.IGNORE_CASE)
 

@@ -106,7 +106,13 @@ data class TemplatePreview(val subject: String = "", val html: String = "", val 
 data class TicketVariables(val values: Map<String, String> = emptyMap(), @SerialName("signature_html") val signatureHtml: String = "")
 
 @Serializable
-data class SearchResults(val tickets: List<Ticket> = emptyList(), val contacts: List<ContactSummary> = emptyList())
+data class SearchResults(
+    val tickets: List<Ticket> = emptyList(),
+    val contacts: List<ContactSummary> = emptyList(),
+    /** Each kind only with its read scope; an older answer has neither. */
+    val articles: List<KbArticle> = emptyList(),
+    @SerialName("wiki_pages") val wikiPages: List<WikiSearchHit> = emptyList(),
+)
 
 @Serializable
 data class ContactSummary(

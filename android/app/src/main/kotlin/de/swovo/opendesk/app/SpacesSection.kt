@@ -91,6 +91,8 @@ fun SpacesSection(container: AppContainer, onLink: (DeepLink) -> Unit, modifier:
                 DeepLink.Mail(null)
             }
             SpaceKinds.PAGE -> when (item.id) { "contacts" -> DeepLink.Contact(null); "knowledge" -> DeepLink.Kb; "wiki" -> DeepLink.Wiki(null, null); "reports" -> DeepLink.Reports; else -> null }
+            SpaceKinds.WIKI_PAGE -> if (Ids.ok(item.id)) DeepLink.Wiki(item.id, null) else null
+            SpaceKinds.WIKI_SPACE -> if (Ids.ok(item.id)) DeepLink.Wiki(null, "space:" + item.id) else null
             SpaceKinds.EVERYWHERE -> { list = if (item.id == "mail") EverywhereList.Mail else EverywhereList.Mine; null }
             else -> null
         }

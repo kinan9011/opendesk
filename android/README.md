@@ -82,6 +82,17 @@ use the same project (`FCM_SERVICE_ACCOUNT`), or a relay that does.
   is a side pane on an expanded window and a sheet below it (`Ctrl+J`). Mail has the web's mail keys.
 - Mail renders only through the inbox's sandboxed message view; nothing of a mailbox is kept after sign-out.
 
+## Knowledge base, wiki and reports
+
+- `core/stores`: `KnowledgeHub` (one per account and workspace), `KbStore`, `ChangelogStore`, `KnowledgeRecordStore` (an article or an entry and
+  its form), `WikiStore` and `WikiTree` (both trees, favorites, trash and Undo), `WikiPageStore`, `WikiSaver` (autosave), `WikiDatabaseStore`,
+  `ReportsStore`; `core/support`: `KbMarkdown` (strict markdown, exact round trip), `WikiReadable`, `InAppLinks`, `WikiEmoji`.
+- `ui/kb`, `ui/wiki`, `ui/reports`, `ui/richhtml`: lists beside the record on a tablet (`ListDetailHost`), the one sandboxed document view for every
+  stored body, charts on a Compose Canvas. The web's page keys and `g` chords work with a hardware keyboard.
+- A body is edited as markdown only when it converts and back without losing text (`b`/`i` become `strong`/`em`, `&nbsp;` and space runs one space, empty blocks and a link's `rel`/`target` are dropped); links are https, mailto, tel or app paths only; an update sends a body only when its text changed.
+- Not on the phone: wiki pages with blocks are edited on the web (read-only here), canvas editing, page settings, import and export, publishing,
+  analytics and the graph; reports have the preset periods only.
+
 ## What is here
 
 
