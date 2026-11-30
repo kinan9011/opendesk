@@ -35,12 +35,21 @@ class Desk : AutoCloseable {
     val requests = CopyOnWriteArrayList<RecordedRequest>()
     private val routes = ConcurrentHashMap<String, (RecordedRequest) -> MockResponse>()
     @Volatile var pageSize = 50
+    /** Whether the server model replays the stored answer for a repeated `Idempotency-Key` (on, as the real server). */
+    @Volatile var replay = true
+    private val stored = ConcurrentHashMap<String, MockResponse>()
+    val replayed = java.util.concurrent.atomic.AtomicInteger()
     val client: ApiClient
 
     init {
         server.dispatcher = dispatcher { request ->
             requests += request
-            routes[request.route]?.invoke(request) ?: defaultRoute(request)
+            // The server's idempotency rule (`internal/idempotency.keep`): an answer below 500 (not 429, not informational) is stored under the key and replayed for the same key.
+            val key = request.headers["Idempotency-Key"]?.takeIf { replay }?.let { request.method + " " + request.url.encodedPath + " " + it }
+            key?.let { stored[it] }?.let { replayed.incrementAndGet(); return@dispatcher it }
+            val answer = routes[request.route]?.invoke(request) ?: defaultRoute(request)
+            if (key != null && answer.code in 200..499 && answer.code != 429) stored[key] = answer
+            answer
         }
         client = ApiClient(testInstance(server), apiHttpClient(), RecordingSlot(), testApp(), scope, allowDevHosts = true)
         runBlocking { client.adopt(ApiJson.decodeFromString(AuthResult.serializer(), tokens())) }

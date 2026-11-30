@@ -59,6 +59,12 @@ class WorkspaceLookupStore(private val scope: CoroutineScope, private val deboun
         }
     }
 
+    /** The teams and the people were changed by a settings page: read them again now rather than wait for the event. */
+    fun reload() {
+        if (api == null) return
+        scope.launch { load(Kind.Teams); load(Kind.Members) }
+    }
+
     fun stop() {
         flush?.cancel()
         pending.clear()

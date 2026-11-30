@@ -23,6 +23,8 @@ sealed interface DeepLink {
     data class Wiki(val id: String?, val place: String?) : DeepLink
     data class Pages(val id: String?, val place: String?) : DeepLink
     data object Reports : DeepLink
+    /** A settings page by its catalog id (`me/profile`, `ws/members`), with the record it lists when the link names one. */
+    data class Settings(val pageId: String, val recordId: String?) : DeepLink
 
     /** From a push or a link that names its server and workspace. */
     data class Target(val link: DeepLink, val server: String?, val workspaceId: String?)
@@ -69,6 +71,7 @@ sealed interface DeepLink {
                     if (head == "wiki") Wiki(id, place) else Pages(id, place)
                 }
                 "reports" -> Reports
+                "settings" -> settings(segments)
                 else -> null
             }
         }
@@ -101,6 +104,15 @@ sealed interface DeepLink {
                 }
                 else -> null
             }
+        }
+
+        private val PERSONAL_SLUGS = setOf("profile", "security", "notifications", "saved-replies", "views", "shortcuts", "appearance")
+
+        private fun settings(segments: List<String>): DeepLink? {
+            val second = segments.getOrNull(1) ?: return Settings("me/account", null)
+            if (segments.size == 2 && second in PERSONAL_SLUGS) return Settings("me/$second", null)
+            val (page, id) = de.swovo.opendesk.core.settings.SettingsCatalog.parse(segments) ?: return null
+            return Settings(page.id, id)
         }
 
         private fun decode(part: String) = try { URLDecoder.decode(part.replace("+", "%2B"), "UTF-8") } catch (_: Exception) { part }

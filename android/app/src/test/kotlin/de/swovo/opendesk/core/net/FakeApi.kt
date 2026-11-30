@@ -36,9 +36,17 @@ class FakeApi {
     @Volatile var relayUrl: String? = null
     val devices = ConcurrentHashMap<String, JsonObject>()
     val passkeyTokens = ConcurrentHashMap<String, Boolean>()
+    /** The signed-in passkeys: id to name. */
+    val passkeys = ConcurrentHashMap<String, String>()
     /** One-time login codes: code -> the PKCE challenge its flow started with. */
     val oauthCodes = ConcurrentHashMap<String, String>()
     @Volatile var meDown = false
+    /** When set, the two-factor setup and enable calls wait for it before answering: a request that is still out while the person signs out. */
+    @Volatile var hold: java.util.concurrent.CountDownLatch? = null
+    /** Whose session the next passkey sign-in makes (a discoverable passkey can belong to anyone); the first user when unset. */
+    @Volatile var passkeyUserId: String? = null
+    /** A sign-in answer without the user (an older or odd server): it cannot be matched to the open account. */
+    @Volatile var omitUser = false
     /** Answered once by the next login: a captcha refusal, to test how the app reports it. */
     @Volatile var loginError: Pair<Int, String>? = null
 
@@ -52,12 +60,18 @@ class FakeApi {
     fun revoke(session: FakeSession) { session.revoked = true }
     fun live() = sessions.filter { !it.revoked }
 
-    fun resultJson(s: FakeSession) = tokens(s.access, s.refresh)
+    /** A session as the real server answers it: the tokens and the user the session is for. */
+    fun resultJson(s: FakeSession): String {
+        if (omitUser) return tokens(s.access, s.refresh)
+        val user = users.firstOrNull { it.id == s.userId } ?: return tokens(s.access, s.refresh)
+        return tokens(s.access, s.refresh).dropLast(1) + ""","user":{"id":"${user.id}","email":"${user.email}","name":"${user.name}"}}"""
+    }
 
     fun handle(request: RecordedRequest): MockResponse {
         requests += request
         val body = request.bodyText.takeIf { it.isNotBlank() }?.let { Json.parseToJsonElement(it).jsonObject }
         body?.let { bodies.getOrPut(request.route) { CopyOnWriteArrayList() } += it }
+        if (request.route == "POST /v1/auth/totp/setup" || request.route == "POST /v1/auth/totp/enable") hold?.await()
         if (turnstileRequired && request.route in setOf("POST /v1/auth/login", "POST /v1/auth/register", "POST /v1/auth/password/forgot")) {
             val token = body?.get("turnstile_token")?.jsonPrimitive?.content
             if (token.isNullOrEmpty() || !usedTurnstile.add(token)) return json(400, """{"code":"captcha_failed"}""")
@@ -77,7 +91,7 @@ class FakeApi {
             "POST /v1/auth/passkey/login/finish" -> {
                 val token = body?.get("passkey_token")?.jsonPrimitive?.content.orEmpty()
                 if (passkeyTokens.put(token, false) != true) json(401, """{"code":"invalid_credentials"}""")
-                else json(body = resultJson(newSession(users.first(), recent = true)))
+                else json(body = resultJson(newSession(users.first { it.id == (passkeyUserId ?: users.first().id) }, recent = true)))
             }
             "POST /v1/me/passkeys/register/begin" -> {
                 caller(request) ?: return json(401, """{"code":"unauthenticated"}""")
@@ -85,7 +99,8 @@ class FakeApi {
             }
             "POST /v1/me/passkeys/register/finish" -> {
                 caller(request) ?: return json(401, """{"code":"unauthenticated"}""")
-                json(201, """{"id":"pk","name":"Pixel","backed_up":true}""")
+                passkeys["pk"] = body?.get("name")?.jsonPrimitive?.content ?: "Passkey"
+                json(201, """{"id":"pk","name":"${passkeys["pk"]}","backed_up":true}""")
             }
             "POST /v1/auth/oauth/exchange" -> {
                 val code = body?.get("code")?.jsonPrimitive?.content.orEmpty()
@@ -130,7 +145,7 @@ class FakeApi {
                 when {
                     meDown -> json(503, """{"detail":"down"}""")
                     user == null -> json(401, """{"code":"unauthenticated"}""")
-                    else -> json(body = """{"user":{"id":"${user.id}","email":"${user.email}","name":"${user.name}"},"memberships":[${user.workspaces.joinToString(",") { """{"workspace":{"id":"$it","name":"WS $it"},"role":"agent"}""" }}]}""")
+                    else -> json(body = """{"user":{"id":"${user.id}","email":"${user.email}","name":"${user.name}","totp_enabled":${user.totp != null}},"memberships":[${user.workspaces.joinToString(",") { """{"workspace":{"id":"$it","name":"WS $it"},"role":"agent"}""" }}]}""")
                 }
             }
             "POST /v1/me/devices" -> {
@@ -152,7 +167,8 @@ class FakeApi {
                 sessions.filter { it.userId == s.userId }.forEach { it.revoked = true }
                 json(204, "")
             }
-            "POST /v1/auth/totp/disable" -> { caller(request) ?: return json(401, """{"code":"unauthenticated"}"""); json(204, "") }
+            "POST /v1/auth/totp/disable" -> { val s = caller(request) ?: return json(401, """{"code":"unauthenticated"}"""); if (requireRecentLogin && !s.recent) json(403, """{"code":"reauth_required"}""") else json(204, "") }
+            "GET /v1/me/passkeys" -> { caller(request) ?: return json(401, """{"code":"unauthenticated"}"""); json(body = """{"data":[${passkeys.entries.joinToString(",") { """{"id":"${it.key}","name":"${it.value}","backed_up":false}""" }}],"next_cursor":null}""") }
             "POST /v1/me/password" -> {
                 val s = caller(request) ?: return json(401, """{"code":"unauthenticated"}""")
                 val user = users.first { it.id == s.userId }
@@ -179,6 +195,13 @@ class FakeApi {
             else -> if (request.method == "DELETE" && request.url.encodedPath.startsWith("/v1/me/devices/")) {
                 devices.remove(request.url.encodedPath.substringAfterLast('/'))
                 json(204, "")
+            } else if (request.url.encodedPath.startsWith("/v1/me/passkeys/") && request.method == "PATCH") {
+                val id = request.url.encodedPath.substringAfterLast('/')
+                if (!passkeys.containsKey(id)) json(404, """{"code":"not_found"}""") else { passkeys[id] = body?.get("name")?.jsonPrimitive?.content.orEmpty(); json(body = """{"id":"$id","name":"${passkeys[id]}","backed_up":false}""") }
+            } else if (request.url.encodedPath.startsWith("/v1/me/passkeys/") && request.method == "DELETE") {
+                val id = request.url.encodedPath.substringAfterLast('/')
+                val s = caller(request) ?: return json(401, """{"code":"unauthenticated"}""")
+                if (requireRecentLogin && !s.recent) json(403, """{"code":"reauth_required"}""") else if (passkeys.remove(id) == null) json(404, """{"code":"not_found"}""") else json(204, "")
             } else if (request.method == "DELETE" && request.url.encodedPath.startsWith("/v1/me/sessions/")) {
                 val id = request.url.encodedPath.substringAfterLast('/')
                 sessions.firstOrNull { it.id == id }?.revoked = true

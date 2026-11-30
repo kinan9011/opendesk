@@ -1,0 +1,328 @@
+package de.swovo.opendesk.app
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import kotlinx.coroutines.launch
+import de.swovo.opendesk.core.session.Passkeys
+import de.swovo.opendesk.core.settings.PersonalPage
+import de.swovo.opendesk.core.settings.SettingsContext
+import de.swovo.opendesk.ui.account.ReauthHost
+import de.swovo.opendesk.ui.auth.HumanCheck
+import de.swovo.opendesk.ui.components.EmptyState
+import de.swovo.opendesk.ui.settings.SettingsHost
+import de.swovo.opendesk.ui.ticket.email.LinkAction
+import de.swovo.opendesk.core.model.NotificationTypeNames
+import de.swovo.opendesk.core.settings.WebTarget
+import de.swovo.opendesk.ui.settings.AboutPage
+import de.swovo.opendesk.ui.settings.SavedReplyActions
+import de.swovo.opendesk.ui.settings.SavedRepliesPage
+import de.swovo.opendesk.ui.settings.ShortcutRow
+import de.swovo.opendesk.ui.settings.ShortcutsPage
+import de.swovo.opendesk.ui.settings.ViewActions
+import de.swovo.opendesk.ui.settings.ViewsPage
+import de.swovo.opendesk.ui.settings.GeneralActions
+import de.swovo.opendesk.ui.settings.AiClientsPage
+import de.swovo.opendesk.ui.settings.ApiKeyActions
+import de.swovo.opendesk.ui.settings.ApiKeysPage
+import de.swovo.opendesk.ui.settings.AuditLogPage
+import de.swovo.opendesk.ui.settings.WebhookActions
+import de.swovo.opendesk.ui.settings.WebhooksPage
+import de.swovo.opendesk.ui.settings.BillingPage
+import de.swovo.opendesk.ui.settings.MemberActions
+import de.swovo.opendesk.ui.settings.MembersPage
+import de.swovo.opendesk.ui.settings.TeamActions
+import de.swovo.opendesk.ui.settings.TeamsPage
+import de.swovo.opendesk.ui.settings.GeneralPage
+import de.swovo.opendesk.core.settings.SettingsPage
+import de.swovo.opendesk.ui.settings.AppearancePage
+import de.swovo.opendesk.ui.settings.DevicePage
+import de.swovo.opendesk.ui.settings.NotificationActions
+import de.swovo.opendesk.ui.settings.NotificationsPage
+import de.swovo.opendesk.ui.settings.ProfileActions
+import de.swovo.opendesk.ui.settings.ProfilePage
+import de.swovo.opendesk.ui.settings.SecurityActions
+import de.swovo.opendesk.ui.settings.SecurityPage
+import kotlinx.coroutines.async
+import androidx.compose.runtime.remember
+
+/**
+ * The Settings section: the menu and the page beside each other (list-detail), the person's own pages first with Account (the panel where accounts
+ * are switched, added and ended) on top, then the workspace's pages as far as the role and the workspace allow. The one sign-in-again prompt lives
+ * here, so any page can raise it. The selected page is its id; everything typed lives in the container's settings hub.
+ */
+@Composable
+fun SettingsSection(
+    container: AppContainer,
+    humanCheck: HumanCheck,
+    passkeys: Passkeys?,
+    onWeb: (LinkAction) -> Unit,
+    accountPage: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by container.session.state.collectAsState()
+    val features by container.features.state.collectAsState()
+    val request by container.settingsRequest.collectAsState()
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    // The hub starts for the account, workspace and role that are open; another key starts it over, empty.
+    LaunchedEffect(state.activeAccountId, state.workspace?.id, state.role) { container.ensureSettings() }
+    LaunchedEffect(request, state.workspace?.id) {
+        val asked = request ?: return@LaunchedEffect
+        if (asked.forWorkspace(state.workspace?.id)) { selected = asked.pageId; container.settingsRequest.value = null }
+    }
+    val ctx = SettingsContext(state.role, state.workspace?.workspace?.ticketsOn ?: true, features.ai.enabled, features.collabOn)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val pickPhoto = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) container.scope.launch {
+            val bytes = de.swovo.opendesk.core.images.AvatarImage.prepare(context.contentResolver, uri)
+            container.profileStore()?.let { store -> if (bytes == null) store.reportPhotoRefused() else store.uploadAvatar(bytes) }
+        }
+    }
+    val pickLogo = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) container.scope.launch {
+            val bytes = de.swovo.opendesk.core.images.AvatarImage.prepare(context.contentResolver, uri)
+            container.workspaceStore()?.let { store -> if (bytes == null) store.reportLogoRefused() else store.uploadLogo(bytes) }
+        }
+    }
+    Box(modifier.fillMaxSize()) {
+        androidx.compose.runtime.CompositionLocalProvider(de.swovo.opendesk.ui.auth.LocalOpenSecurity provides { selected = PersonalPage.Security.path }) {
+        SettingsHost(ctx, selected, { selected = it }) { id, compact, close ->
+            val back = if (compact) close else null
+            if (id == PersonalPage.Account.path) accountPage()
+            else SettingsPageContent(container, id, back, passkeys, onWeb, { pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { pickLogo.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        }
+        }
+        ReauthHost(container.accounts, container.session, humanCheck, passkeys)
+    }
+}
+
+/** Draws one page by its catalog id. A page that is not built has no menu row; reaching one by a stale id shows an empty page, never a dead control. */
+@Composable
+internal fun SettingsPageContent(container: AppContainer, id: String, back: (() -> Unit)?, passkeys: Passkeys?, onWeb: (LinkAction) -> Unit, choosePhoto: () -> Unit, chooseLogo: () -> Unit) {
+    val state by container.session.state.collectAsState()
+    val epoch by container.settings.epoch.collectAsState()
+    // A write goes on in the container's scope: leaving the page does not cancel what was sent (the caller only waits for its answer).
+    val inScope = container.writeScope()
+    when (id) {
+        PersonalPage.Security.path -> {
+            val store = remember(epoch) { container.securityStore() } ?: return Starting()
+            LaunchedEffect(store) { store.loadSessions(); store.loadPasskeys() }
+            val s by store.state.collectAsState()
+            val canAdd = passkeys != null && state.authConfig?.passkeys == true && state.instance.passkeysSupported
+            SecurityPage(
+                s, state.user?.totpEnabled == true, canAdd, state.user?.email.orEmpty(), state.memberships.filter { it.role == de.swovo.opendesk.core.model.Role.Owner }.map { it.workspace.name },
+                SecurityActions(
+                    changePassword = { c, n -> inScope { store.changePassword(c, n) } }, beginTotp = { inScope { store.beginTotp() } }, disableTotp = { c -> inScope { store.disableTotp(c) } },
+                    addPasskey = { name -> inScope { store.addPasskey(name, state.instance.appOrigin.host) { o, h -> passkeys!!.register(o, h) } } },
+                    renamePasskey = { pid, n -> inScope { store.renamePasskey(pid, n) } }, deletePasskey = { pid -> inScope { store.deletePasskey(pid) } },
+                    revoke = { sid -> inScope { store.revoke(sid) } }, revokeOthers = { inScope { store.revokeOthers() } }, deleteAccount = { p, c -> inScope { store.deleteAccount(p, c) } },
+                ),
+                onBack = back,
+            )
+        }
+        PersonalPage.Profile.path -> {
+            val store = remember(epoch) { container.profileStore() } ?: return Starting()
+            LaunchedEffect(store) { store.load() }
+            val s by store.state.collectAsState()
+            val lookups by container.lookups.state.collectAsState()
+            val me = state.user ?: return Starting()
+            val availability = lookups.members.firstOrNull { it.user.id == me.id }?.availability
+            ProfilePage(
+                me, s.profile, availability, s.photoBusy, s.error,
+                ProfileActions(
+                    saveName = { c, n -> inScope { store.saveName(c, n) } }, saveProfile = { c, n -> inScope { store.saveProfile(c, n) } }, setAvailability = { a -> inScope { store.setAvailability(a) } },
+                    resendVerification = { inScope { store.resendVerification() } }, choosePhoto = choosePhoto, removePhoto = { inScope { store.removeAvatar() } },
+                    editSignature = { onWeb(WebTarget.path(state.instance, "settings/profile")) },
+                ),
+                onBack = back,
+            )
+        }
+        PersonalPage.Appearance.path -> {
+            val mode by container.themeMode.collectAsState()
+            val store = remember(epoch) { container.profileStore() } ?: return Starting()
+            AppearancePage(mode, state.user?.timeFormat, container::setThemeMode, { f -> inScope { store.setTimeFormat(f) } }, onBack = back)
+        }
+        PersonalPage.Device.path -> {
+            val devices = remember(epoch) { container.devicesStore() } ?: return Starting()
+            val prefs = remember(epoch) { container.notificationPrefsStore() } ?: return Starting()
+            LaunchedEffect(devices) { devices.load(); prefs.load() }
+            val d by devices.state.collectAsState()
+            val p by prefs.state.collectAsState()
+            val push by container.push.status.collectAsState()
+            val line = when (push) {
+                de.swovo.opendesk.core.push.PushManager.Status.Enabled -> "Notifications are on."
+                de.swovo.opendesk.core.push.PushManager.Status.NeedsPermission -> "Notifications are off for opendesk. Turn them on in the system settings."
+                de.swovo.opendesk.core.push.PushManager.Status.Off -> "This server doesn't send push notifications to this phone."
+                de.swovo.opendesk.core.push.PushManager.Status.Unconfigured -> "This build has no push notifications."
+            }
+            val types = p.prefs?.types.orEmpty().filter { it.push }.map { it.type to NotificationTypeNames.type(it.type) }
+            DevicePage(line, d.devices, types, canMute = p.prefs != null, { did, t, m -> inScope { devices.setMuted(did, t, m) } }, { did -> inScope { devices.remove(did) } }, onBack = back)
+        }
+        PersonalPage.Notifications.path -> {
+            val store = remember(epoch) { container.notificationPrefsStore() } ?: return Starting()
+            LaunchedEffect(store) { store.load() }
+            val s by store.state.collectAsState()
+            NotificationsPage(
+                s.prefs, s.error, s.notice,
+                NotificationActions(
+                    setChannel = { t, c, v -> inScope { store.setChannel(t, c, v) } }, setTeamNotify = { i, v -> inScope { store.setTeamNotify(i, v) } }, setCadence = { c -> inScope { store.setCadence(c) } },
+                    setDigestHour = { h -> inScope { store.setDigestHour(h) } }, useDeviceTimezone = { inScope { store.setTimezone(java.util.TimeZone.getDefault().id) } },
+                    pause = { d -> inScope { store.pause(d) } }, resubscribe = { inScope { store.resubscribe() } }, sendTest = { inScope { store.sendTest() } },
+                ),
+                onBack = back,
+            )
+        }
+        PersonalPage.SavedReplies.path -> {
+            val store = remember(epoch) { container.savedRepliesStore() } ?: return Starting()
+            LaunchedEffect(store) { store.load() }
+            val s by store.state.collectAsState()
+            val lookups by container.lookups.state.collectAsState()
+            val refused by container.settings.gate.refused.collectAsState()
+            SavedRepliesPage(
+                s.replies, lookups.teams.map { it.id to it.name }, remember(refused, state.role) { container.settings.gate.offers(store.capability) }, s.loaded, s.error,
+                SavedReplyActions(save = { d, e -> inScope { store.save(d, e) } }, delete = { rid -> inScope { store.delete(rid) } }, keepText = store::keepText, savedText = store::savedText),
+                onBack = back,
+            )
+        }
+        PersonalPage.Views.path -> {
+            val store = remember(epoch) { container.viewsStore() } ?: return Starting()
+            LaunchedEffect(store) { store.load() }
+            val s by store.state.collectAsState()
+            val lookups by container.lookups.state.collectAsState()
+            val refused by container.settings.gate.refused.collectAsState()
+            ViewsPage(
+                s.views, lookups.teams.map { it.id to it.name }, { v -> store.canEdit(v) }, remember(refused, state.role) { store.canShare() }, s.loaded, s.error,
+                ViewActions(save = { v, e -> inScope { store.save(v, e) } }, copy = { v -> inScope { store.copy(v) } }, delete = { v -> inScope { store.delete(v) } }, move = { i, up -> inScope { store.move(i, up) } }, editFilters = { onWeb(WebTarget.path(state.instance, "settings/views")) }),
+                onBack = back,
+            )
+        }
+        PersonalPage.Shortcuts.path -> {
+            val store = remember(epoch) { container.shortcutsStore() } ?: return Starting()
+            LaunchedEffect(store) { store.load() }
+            val s by store.state.collectAsState()
+            val rows = remember(s.overrides) { de.swovo.opendesk.ui.shortcuts.Shortcuts.bindings.map { b -> ShortcutRow(b.id, shortcutLabel(b.id), b.keys, if (b.id in s.overrides) s.overrides[b.id] else b.keys, b.id in s.overrides) } }
+            ShortcutsPage(rows, s.loaded, s.error, { i, k -> inScope { store.set(i, k) } }, { i -> inScope { store.reset(i) } }, { inScope { store.resetAll() } }, onBack = back)
+        }
+        PersonalPage.About.path -> AboutPage(container.appInfo.version, container.appInfo.deviceName, state.instance.displayHost, onBack = back)
+        else -> when (SettingsPage.byId(id)) {
+            SettingsPage.General -> {
+                val store = remember(epoch) { container.workspaceStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val s by store.state.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                val lookups by container.lookups.state.collectAsState()
+                val me = state.user?.id
+                GeneralPage(
+                    s.workspace, remember(refused, state.role) { container.settings.gate.offers(store.write) }, remember(refused, state.role) { container.settings.gate.offers(de.swovo.opendesk.core.settings.Capability.TransferOwnership) },
+                    lookups.members.filter { it.user.id != me }.map { it.user.id to it.user.name.ifEmpty { it.user.email.orEmpty() } }, s.error,
+                    GeneralActions(save = { f -> inScope { store.save(f) } }, chooseLogo = chooseLogo, transfer = { u -> inScope { store.transfer(u) } }, delete = { n -> inScope { store.deleteWorkspace(n) } }),
+                    onBack = back, uploadProblem = s.uploadProblem,
+                )
+            }
+            SettingsPage.Members -> {
+                val store = remember(epoch) { container.membersStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val s by store.state.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                val role = state.role
+                MembersPage(
+                    s.members, s.invitations, state.user?.id, role, s.loaded, s.error,
+                    assignable = { m -> refused.size.let { store.assignable(m) } }, canRemove = { m -> refused.size.let { store.canRemove(m) } },
+                    canSetRule = { m -> de.swovo.opendesk.core.settings.MemberRules.canSetDeleteRule(role, m) }, canInvite = remember(refused, role) { container.settings.gate.offers(store.invite) },
+                    inviteRoles = de.swovo.opendesk.core.settings.MemberRules.inviteRoles(role), canLeave = de.swovo.opendesk.core.settings.MemberRules.canLeave(role),
+                    actions = MemberActions(
+                        setRole = { m, r -> inScope { store.setRole(m, r) } }, remove = { m -> inScope { store.removeMember(m) } }, leave = { inScope { store.leave { container.session.membershipChanged() } } },
+                        setDeleteRule = { m, r -> inScope { store.setDeleteRule(m, r) } }, invite = { e, r -> inScope { store.invite(e, r) } }, resend = { i -> inScope { store.resend(i) } },
+                        revoke = { i -> inScope { store.revoke(i) } }, showLink = { i -> inScope { store.showLink(i) } },
+                    ),
+                    onBack = back,
+                )
+            }
+            SettingsPage.Teams -> {
+                val store = remember(epoch) { container.teamsStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val s by store.state.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                val lookups by container.lookups.state.collectAsState()
+                val me = state.user?.id
+                TeamsPage(
+                    s.teams, lookups.members.map { it.user.id to it.user.name.ifEmpty { it.user.email.orEmpty() } }, me, remember(refused, state.role) { store.canWrite() }, state.role.isAdmin,
+                    { t -> store.canJoin(t, me) }, { t -> store.canLeave(t, me) }, s.loaded, s.error,
+                    TeamActions(create = { n, d, m, p -> inScope { store.create(n, d, m, p) } }, update = { t, n, d, m -> inScope { store.update(t, n, d, m) } }, delete = { t -> inScope { store.delete(t) } }, join = { t -> inScope { store.join(t) } }, leave = { t -> inScope { store.leave(t) } }),
+                    onBack = back,
+                )
+            }
+            SettingsPage.Billing -> {
+                val store = remember(epoch) { container.billingStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val s by store.state.collectAsState()
+                BillingPage(s, { onWeb(WebTarget.settings(state.instance, SettingsPage.Billing)) }, onBack = back)
+            }
+            SettingsPage.ApiKeys -> {
+                val store = remember(epoch) { container.apiKeysStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val s by store.state.collectAsState()
+                val r by store.requests.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                ApiKeysPage(
+                    s.keys, s.loaded, s.error, r.rows, r.next != null, r.loading, remember(refused, state.role) { container.settings.gate.offers(store.write) },
+                    ApiKeyActions(
+                        create = { n, sc, d, rec -> inScope { store.create(n, sc, d, rec) } }, update = { k, n, sc, d, keep, rec -> inScope { store.update(k, n, sc, d, keep, rec) } }, revoke = { k -> inScope { store.revoke(k) } },
+                        openRequests = { k, e -> container.scope.launch { store.loadRequests(k.id, e) } }, moreRequests = { k, e -> container.scope.launch { store.loadRequests(k.id, e, more = true) } },
+                    ),
+                    onBack = back, requestsFor = r.keyId,
+                )
+            }
+            SettingsPage.Webhooks -> {
+                val store = remember(epoch) { container.webhooksStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val s by store.state.collectAsState()
+                val d by store.deliveries.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                WebhooksPage(
+                    s.hooks, s.loaded, s.error, d.rows, remember(refused, state.role) { container.settings.gate.offers(store.write) },
+                    WebhookActions(
+                        create = { i -> inScope { store.create(i) } }, update = { h, i -> inScope { store.update(h, i) } }, delete = { h -> inScope { store.delete(h) } }, verify = { h, c -> inScope { store.verify(h, c) } }, test = { h -> inScope { store.test(h) } },
+                        openDeliveries = { h -> container.scope.launch { store.loadDeliveries(h.id) } }, problem = store::problem,
+                    ),
+                    onBack = back, deliveriesFor = d.hookId,
+                )
+            }
+            SettingsPage.AuditLog -> {
+                val store = remember(epoch) { container.auditStore() } ?: return Starting()
+                var filter by remember(store) { androidx.compose.runtime.mutableStateOf("" to "") }
+                LaunchedEffect(store, filter) { store.load(filter.first, filter.second) }
+                val s by store.state.collectAsState()
+                AuditLogPage(s.rows, s.next != null, s.loading, s.loaded, s.error, { a, e -> filter = a to e }, { container.scope.launch { store.load(filter.first, filter.second, more = true) } }, onBack = back)
+            }
+            SettingsPage.AiClients -> {
+                val store = remember(epoch) { container.aiClientsStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val s by store.state.collectAsState()
+                AiClientsPage(s.connections, s.serverUrl, s.loaded, s.error, { i -> inScope { store.disconnect(i) } }, onBack = back)
+            }
+            else -> EmptyState("Not available", "This page isn't available.")
+        }
+    }
+}
+
+@Composable
+private fun Starting() = EmptyState("Loading", "Settings are starting.")
+
+/** Runs a write in the container's scope and waits for its answer: leaving the page cancels the wait, never the write. */
+@Composable
+internal fun AppContainer.writeScope(): suspend (suspend () -> String?) -> String? = remember(this) { { block: suspend () -> String? -> scope.async { block() }.await() } }
+
+/** The words for a shortcut id (`go.mail`, `ticket.solve`): the group, then the name split at its capitals. */
+internal fun shortcutLabel(id: String): String {
+    val group = when (id.substringBefore('.')) { "go" -> "Go to"; "tickets" -> "List"; "ticket" -> "Ticket"; "mail" -> "Mail"; "page" -> "Page"; "global" -> "Anywhere"; else -> id.substringBefore('.') }
+    val name = id.substringAfter('.').replace(Regex("([a-z])([A-Z])"), "$1 $2").lowercase()
+    return "$group: $name"
+}

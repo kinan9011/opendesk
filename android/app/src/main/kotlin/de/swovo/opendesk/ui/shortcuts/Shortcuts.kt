@@ -11,6 +11,13 @@ enum class ShortcutAction {
     MailNext, MailPrevious, MailOpen, MailArchive, MailTrash, MailSpam, MailStar, MailUnread, MailRead, MailMove, MailLabel, MailReply, MailReplyAll, MailForward, MailComment, MailSearch, MailEscape,
 }
 
+/** The keys the person chose in Settings: an id maps to its keys, or to null when it is turned off. Empty until loaded: then every shortcut has the web's default. */
+object ShortcutPrefs {
+    @Volatile var overrides: Map<String, String?> = emptyMap()
+    /** The keys of [binding] now, or null when the person turned it off. */
+    fun keys(binding: Binding): String? = if (binding.id in overrides) overrides[binding.id] else binding.keys
+}
+
 /** A key press as the hardware keyboard reports it: the key's name (as the web names it) and its modifiers. */
 data class KeyInput(val key: String, val ctrl: Boolean = false, val shift: Boolean = false, val alt: Boolean = false, val meta: Boolean = false)
 
@@ -25,17 +32,22 @@ data class Binding(val id: String, val keys: String, val action: ShortcutAction,
 class Shortcuts(private val now: () -> Long = System::currentTimeMillis) {
     private var chordStartedAt = 0L
 
+    private var chordFirst = ""
+
     fun resolve(input: KeyInput, context: ShortcutContext): ShortcutAction? {
         val name = input.name()
         val at = now()
+        // What the person chose (a key moved, a shortcut turned off) replaces the web's default for that id; nothing else changes.
+        val keys = bindings.mapNotNull { b -> ShortcutPrefs.keys(b)?.let { b to it } }
         // The second key of a chord.
         if (chordStartedAt != 0L) {
             val within = at - chordStartedAt <= CHORD_MS
+            val first = chordFirst
             chordStartedAt = 0L
-            if (within) bindings.firstOrNull { it.keys.startsWith("g ") && it.keys.substringAfter("g ") == name && context != ShortcutContext.Typing }?.let { return it.action }
+            if (within && context != ShortcutContext.Typing) keys.firstOrNull { (_, k) -> k == "$first $name" }?.let { return it.first.action }
         }
-        if (name == "g" && context != ShortcutContext.Typing) { chordStartedAt = at; return null }
-        return bindings.firstOrNull { it.keys == name && context in it.contexts }?.action
+        if (context != ShortcutContext.Typing && keys.any { (_, k) -> k.startsWith("$name ") }) { chordStartedAt = at; chordFirst = name; return null }
+        return keys.firstOrNull { (b, k) -> k == name && context in b.contexts }?.first?.action
     }
 
     private fun KeyInput.name(): String {

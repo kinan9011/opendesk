@@ -151,9 +151,15 @@ fun TextLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, t
     )
 }
 
+/** Where the settings screens take a person to turn two-factor on; null outside them. */
+val LocalOpenSecurity = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 fun ErrorText(message: String, modifier: Modifier = Modifier) {
     Text(message, style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.danger, modifier = modifier.testTag("error"))
+    // An action that needs a second factor the account does not have: the way to get one is one tap away.
+    val open = LocalOpenSecurity.current
+    if (open != null && message == de.swovo.opendesk.core.stores.TwoFactorNeeded.MESSAGE) TextLink("Open security", open, tag = "open-security")
 }
 
 /** A sign-in page: a centered column no wider than a phone form, scrolling above the keyboard. */

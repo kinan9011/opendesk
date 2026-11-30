@@ -43,9 +43,10 @@ fun AccountScreen(
     passkeys: Passkeys? = null,
     deviceName: String = "",
     onSpaces: (() -> Unit)? = null,
+    /** False where the settings host owns the one sign-in-again prompt. */
+    showReauth: Boolean = true,
 ) {
     val state by session.state.collectAsState()
-    val reauth by accounts.reauthPrompt.collectAsState()
     val scope = rememberCoroutineScope()
     var adding by remember { mutableStateOf(false) }
     var changingPassword by remember { mutableStateOf(false) }
@@ -114,13 +115,5 @@ fun AccountScreen(
             onConfirm = { signOutAll = false; scope.launch { session.signOutAll() } }, onDismiss = { signOutAll = false },
         )
     }
-    reauth?.let { prompt ->
-        ReauthDialog(
-            needsMfa = prompt.needsMfa, siteKey = state.authConfig?.turnstileSiteKey, appOrigin = state.instance.appOrigin.toString().trimEnd('/'), humanCheck = humanCheck,
-            onPassword = { password, token -> accounts.reauthenticate(password, token) },
-            onCode = { token, code -> accounts.reauthenticateWithCode(token, code) },
-            onDone = { scope.launch { accounts.retryAfterReauth() } },
-            onDismiss = { accounts.dismissReauth() },
-        )
-    }
+    if (showReauth) ReauthHost(accounts, session, humanCheck, passkeys)
 }

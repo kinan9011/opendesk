@@ -40,6 +40,12 @@ class Prefs(private val store: DataStore<Preferences>, private val allowDevHosts
     suspend fun activeSpace(owner: String): String? = store.data.first()[stringPreferencesKey("spaces.active.$owner")]
     suspend fun setActiveSpace(owner: String, id: String?) { store.edit { if (id == null) it.remove(stringPreferencesKey("spaces.active.$owner")) else it[stringPreferencesKey("spaces.active.$owner")] = id } }
 
+    /** How this phone looks: `system`, `light` or `dark` (a plain word, nothing about the person). */
+    suspend fun themeMode(): String = store.data.first()[stringPreferencesKey("appearance.theme")]?.takeIf { it in THEME_MODES } ?: "system"
+    suspend fun setThemeMode(mode: String) { if (mode in THEME_MODES) store.edit { it[stringPreferencesKey("appearance.theme")] = mode } }
+
     suspend fun askedForPush(): Boolean = store.data.first()[askedPushKey] ?: false
     suspend fun setAskedForPush(value: Boolean) { store.edit { it[askedPushKey] = value } }
+
+    companion object { val THEME_MODES = setOf("system", "light", "dark") }
 }

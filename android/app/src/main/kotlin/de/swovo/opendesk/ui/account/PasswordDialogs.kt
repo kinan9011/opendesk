@@ -96,8 +96,9 @@ fun ReauthDialog(
     onCode: suspend (token: Secret, code: String) -> Unit,
     onDone: () -> Unit,
     onDismiss: () -> Unit,
+    onPasskey: (suspend () -> ReauthStep)? = null,
 ) {
-    Dialog(onDismissRequest = onDismiss) { ReauthForm(needsMfa, siteKey, appOrigin, humanCheck, onPassword, onCode, onDone, onDismiss) }
+    Dialog(onDismissRequest = onDismiss) { ReauthForm(needsMfa, siteKey, appOrigin, humanCheck, onPassword, onCode, onDone, onDismiss, onPasskey) }
 }
 
 /** Signing in again for a change that needs a recent sign-in: the password, then a code when the account has two-factor. */
@@ -111,6 +112,7 @@ fun ReauthForm(
     onCode: suspend (token: Secret, code: String) -> Unit,
     onDone: () -> Unit,
     onDismiss: () -> Unit,
+    onPasskey: (suspend () -> ReauthStep)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var password by remember { mutableStateOf("") }
@@ -130,6 +132,7 @@ fun ReauthForm(
                 if (pending == null) {
                     when (val step = onPassword(password, human)) {
                         ReauthStep.Done -> onDone()
+                        ReauthStep.Cancelled -> Unit
                         is ReauthStep.Code -> token = step.token
                     }
                 } else {
@@ -138,6 +141,20 @@ fun ReauthForm(
                 }
             }
             check.consume()
+        }
+    }
+
+    fun passkey() {
+        val run = onPasskey ?: return
+        if (submit.busy) return
+        scope.launch {
+            submit.run {
+                when (val step = run()) {
+                    ReauthStep.Done -> onDone()
+                    ReauthStep.Cancelled -> Unit
+                    is ReauthStep.Code -> token = step.token
+                }
+            }
         }
     }
 
@@ -152,6 +169,7 @@ fun ReauthForm(
         }
         submit.error?.let { ErrorText(it) }
         PrimaryButton(stringResource(R.string.reauth_continue), ::go, enabled = ready, busy = submit.busy, tag = "reauth-continue")
+        if (onPasskey != null && !askCode) TextLink("Use a passkey", ::passkey, tag = "reauth-passkey")
         TextLink(stringResource(R.string.action_cancel), onDismiss, tag = "reauth-cancel")
     }
 }

@@ -93,6 +93,16 @@ use the same project (`FCM_SERVICE_ACCOUNT`), or a relay that does.
 - Not on the phone: wiki pages with blocks are edited on the web (read-only here), canvas editing, page settings, import and export, publishing,
   analytics and the graph; reports have the preset periods only.
 
+## Settings
+
+Personal settings (Account, security, profile, appearance, this device, notifications, saved replies, views, keyboard shortcuts, about) and the workspace
+pages General, Members, Teams, Plan and billing (read only), API keys, Webhooks, Audit log and AI clients, in a list beside the page
+(`ui/settings`, `core/settings`, `core/stores/settings`; the menu lists only pages that are built and allowed). Secrets the server shows once go to a
+full-screen overlay with the window flagged secure and are dropped when it closes, the account or workspace ends, or five minutes have passed since the app left (or since the secret arrived while it was away);
+every sensitive change goes through `StepUp` (the API's own sign-in answers); controls follow the member rules and a `403 forbidden` removes them;
+payments and what the app does not edit open the web on the instance's own origin (`contracts/native.md` "Settings on Android"). The Inbox, Channels
+and Agent pages, workspace AI and integrations, the sidebar editor and the starter Space are not in this release.
+
 ## What is here
 
 

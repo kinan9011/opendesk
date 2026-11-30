@@ -10,7 +10,9 @@ import java.security.MessageDigest
 
 enum class DraftKind(val raw: String) { Reply("reply"), Note("note"), Thread("thread"), MailComment("mailcomment"), MailCompose("mailcompose"),
     /** Knowledge: a wiki page being edited (title in `subject`, markdown in `text`), a comment on a page, and the forms of an article and a changelog entry (`text` holds the form as JSON). */
-    WikiPage("wikipage"), WikiComment("wikicomment"), KbArticle("kbarticle"), Changelog("changelog") }
+    WikiPage("wikipage"), WikiComment("wikicomment"), KbArticle("kbarticle"), Changelog("changelog"),
+    /** Settings: a long text typed in a settings form (a saved reply body); the record id carries the page, the mode, the target and the workspace. */
+    Settings("settings") }
 
 /** What was typed and not sent: the text as typed (never HTML), who it is copied to, the files already uploaded for it. */
 @Serializable

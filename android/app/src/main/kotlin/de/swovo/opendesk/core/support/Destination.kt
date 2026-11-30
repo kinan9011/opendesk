@@ -24,6 +24,8 @@ sealed interface Destination {
     /** A wiki or Pages page, or a place of the tree (`trash`, `templates`, `graph`, `tags`, `space:<team>`), with the comment thread to open. */
     data class WikiPage(val area: de.swovo.opendesk.core.model.WikiArea?, val id: String?, val place: String?, val threadId: String? = null) : Destination
     data object Reports : Destination
+    /** A settings page (its catalog id) and the record on it, if the link named one. */
+    data class Settings(val pageId: String, val recordId: String?) : Destination
     /** A section whose screens are not a record of their own: it opens on its own page. */
     data class SectionOnly(val section: Section) : Destination
     data object None : Destination
@@ -42,6 +44,7 @@ object DeepLinkRouter {
         is DeepLink.Wiki -> Destination.WikiPage(de.swovo.opendesk.core.model.WikiArea.Wiki, link.id, link.place)
         is DeepLink.Pages -> Destination.WikiPage(de.swovo.opendesk.core.model.WikiArea.Pages, link.id, link.place)
         DeepLink.Reports -> Destination.Reports
+        is DeepLink.Settings -> Destination.Settings(link.pageId, link.recordId)
         is DeepLink.Mail -> Destination.Mail(link.threadId)
     }
 }

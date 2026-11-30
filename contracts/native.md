@@ -454,6 +454,52 @@ The inbox, ticket view, live chat and notifications follow the iPhone app's beha
   list. The only derived number is the change against the period before (two API reads). Charts are drawn on a Compose Canvas, each with a text
   description and its values as a table one tap away.
 
+### Settings on Android
+
+The Settings section is a list of pages beside the page (list-detail on a wide window, the list then the page on a phone). The person's own pages come
+first with Account on top (the panel where accounts are switched, added and ended), then the workspace's groups, as far as the role and the workspace
+answer: a page is listed only when it is built, its read need is met, Tickets is on for the ticket pages, and AI or Collab is on for the pages that need
+them. Nothing is gated on a plan name. The selected page is its catalog id (`me/profile`, `ws/members`) and nothing else is saved; what is typed lives in
+memory (a saved reply's body is the one long text kept, sealed under the account, the mode, the target and the workspace).
+
+- **Secrets shown once** (an API key, a webhook signing secret, the authenticator seed with its QR code, recovery codes, an invitation link) go from the
+  answer to a full-screen overlay at the root of the window, never to a store's state, a result, a log, an intent or saved state. The activity window is
+  flagged secure (and the recents thumbnail off on API 33 and up) only while the overlay is up. Dismissing, ending the account, signing out or switching
+  workspace drops every reference the app holds at once (a JVM string cannot be overwritten, so "no reference is kept" is the claim, and the tests assert
+  exactly that). A secret is tagged with the account (and, for a workspace's, the workspace) that asked for it, and the overlay refuses a tag that is not the
+  open one: a request answered after a sign-out or a switch shows nothing, and says so in a fixed line (for recovery codes: two-factor is on and the codes were
+  not shown). A trip to the background keeps the secret for five minutes at most (an authenticator app is another app, so turning on two-factor on one
+  phone needs the seed to outlive a visit to it): the time counts from the later of the app leaving and the secret arriving (a secret that arrives while the app
+  is away gets the same five minutes), on a monotonic clock, and a timer that did not run or a clock that went back never keeps it; the window stays flagged secure
+  the whole time it is up. Copy is the person's own tap (recovery codes also have Copy all); the clip is flagged sensitive and cleared after 60 seconds and on
+  dismissal. The app remembers only that it copied (a flag and a time, never the text) and clears a clip only when it can read it and it is the one the app made
+  (its label and the time it was made): on Android 10 and up the clipboard is readable only by the window with focus, so an unreadable clip is never cleared
+  blind (it may be the code the person copied from an authenticator app) and is tried again when the window has focus, a few times at most. The code that turns
+  two-factor on is sent from the container's scope and the recovery codes it returns are always shown to the account that asked. The `otpauth://` address is drawn
+  as a QR code in memory and is never put in an intent, a link, a file, the clipboard or a log.
+- **Sign in again** (`reauth_required`, `mfa_required`): every sensitive change goes through one wrapper that runs the action, asks for the password (or a
+  passkey, then the code) only when the API answers one of those two codes, and runs the same closure again. The server stores the answer to a request that
+  carries an idempotency key and replays it, so the refusal that asks for the sign-in is never retried under its key: the action's keys are reset when that
+  answer comes and the retry is a new request, while a failure that is not a step-up answer (a timeout, a 5xx) keeps its key. The prompt belongs to the
+  account and the workspace it was raised under and is dropped if either changes, after three minutes without an answer, and when the last screen that could show it
+  leaves (the store that waits for it is released); of a retry and a dismissal that race for it exactly one happens; the retry runs in the container's scope, so leaving a screen cannot cancel
+  it, and it asks again whether the account and workspace are still the open ones before it sends. A sign-in that is for another person (a passkey of another
+  account) is ended on the server and refused, and the open session is not touched. `mfa_required` on an account that still has no two-factor after its profile is read again is not a prompt: the
+  person is told to turn two-factor on first. A dismissed prompt leaves the old state; nothing a step-up action changes is shown before the server accepted it.
+- **Roles**: the role from `/v1/me` decides which controls are drawn (the member rules: owners change anyone but themselves, admins manage agents and
+  viewers, only the owner grants admin); every write still goes to the server, and a `403 forbidden` removes the control with a fixed line. A `403` that only
+  asks for a sign-in, or says a product is off, is never a refusal.
+- **Destructive and owner-level actions** (delete account, delete workspace, transfer ownership, remove a member, revoke a key, delete a webhook) confirm in
+  the app with what will be removed, the workspace name typed for the heaviest, a key per attempt where the API takes one, and no change until the server says
+  yes; a `404` on a delete is success and removes the row everywhere.
+- **Web pages** (email design, import, provider setup, rich signatures, payments): a Custom Tab on the instance's own app origin, the path built from the
+  catalog, never from text an answer carried. Billing is read only in the app: no card is collected and no invoice or checkout address is opened.
+- **Logs** (audit log, an API key's recorded requests, webhook deliveries) are read-only plain text: control and bidirectional characters removed, bounded,
+  no links, no HTML.
+- A link `settings/<path>/<id>` opens the page; the id is checked and not used, no settings page opens a record from a link.
+- Not built in this release: the Inbox, Channels and Agent settings pages, workspace AI settings and integrations, the sidebar editor, the starter Space
+  (they stay on the web).
+
 ## Web Push (browsers)
 
 Browsers receive notifications over Web Push (RFC 8030, 8291, 8292) while no opendesk window is

@@ -50,13 +50,20 @@ class MainActivity : ComponentActivity() {
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { container.onNotificationPermission() }
 
+    /** Android 10 and up let an app read the clipboard only while its window has focus: a copied secret that could not be cleared before is cleared now. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) container.secrets.windowFocused()
+    }
+
     @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
         setContent {
-            OpendeskTheme {
+            val themeMode by container.themeMode.collectAsState()
+            OpendeskTheme(dark = when (themeMode) { "dark" -> true; "light" -> false; else -> androidx.compose.foundation.isSystemInDarkTheme() }) {
                 val state by container.session.state.collectAsState()
                 val scope = rememberCoroutineScope()
                 AppRoot(
@@ -90,6 +97,7 @@ class MainActivity : ComponentActivity() {
                                         is Destination.Contact -> { d.id?.let { container.directoryRequest.value = "contact:$it" }; requested = Section.Contacts }
                                         is Destination.Company -> { d.id?.let { container.directoryRequest.value = "company:$it" }; requested = Section.Contacts }
                                         is Destination.Mail -> { d.threadId?.let { container.mailRequest.value = it }; requested = Section.Mail }
+                                        is Destination.Settings -> { state.workspace?.id?.let { container.settingsRequest.value = de.swovo.opendesk.core.settings.SettingsRequest(it, d.pageId, d.recordId) }; requested = Section.Settings }
                                         Destination.None -> Unit
                                     }
                                 }
@@ -133,7 +141,9 @@ class MainActivity : ComponentActivity() {
                             } else if (section == Section.Wiki) {
                                 de.swovo.opendesk.app.WikiScreen(container, onSection = { requested = it })
                             } else if (section == Section.Settings) {
-                                AccountScreen(container.session, container.accounts, { container.signInFlow(adding = true) }, TurnstileHumanCheck, onOpenBrowser = ::openInBrowserTab, push = container.push, onEnablePush = ::askForNotifications, passkeys = passkeys, deviceName = container.appInfo.deviceName, onSpaces = { requested = Section.Spaces })
+                                de.swovo.opendesk.app.SettingsSection(container, TurnstileHumanCheck, passkeys, onWeb = { de.swovo.opendesk.ui.ticket.LinkLauncher.open(this@MainActivity, it) }, accountPage = {
+                                    AccountScreen(container.session, container.accounts, { container.signInFlow(adding = true) }, TurnstileHumanCheck, onOpenBrowser = ::openInBrowserTab, push = container.push, onEnablePush = ::askForNotifications, passkeys = passkeys, deviceName = container.appInfo.deviceName, onSpaces = { requested = Section.Spaces }, showReauth = false)
+                                })
                             } else {
                                 SectionPlaceholder(section)
                             }
@@ -143,6 +153,8 @@ class MainActivity : ComponentActivity() {
                         if (features.assistantOn && ollieOpen && !expanded) androidx.compose.material3.ModalBottomSheet(onDismissRequest = { container.ollieOpen.value = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                             de.swovo.opendesk.app.AssistantHost(container, navigateRef, { container.ollieOpen.value = false }, Modifier.height(640.dp))
                         }
+                        // Last, so it is above everything in this window: a secret on screen takes the whole screen and the window is flagged secure.
+                        de.swovo.opendesk.ui.settings.SecretOverlay(container.secrets)
                         }
                     },
                 )

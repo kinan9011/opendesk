@@ -45,6 +45,9 @@ data class WorkspaceSettings(
     @SerialName("undo_send_chat_seconds") val undoSendChatSeconds: Int? = null,
     @SerialName("tickets_enabled") val ticketsEnabled: Boolean? = null,
     @SerialName("pages_enabled") val pagesEnabled: Boolean? = null,
+    @SerialName("mail_enabled") val mailEnabled: Boolean? = null,
+    @SerialName("agent_online_time") val agentOnlineTime: Boolean? = null,
+    @SerialName("message_delete") val messageDelete: String? = null,
 )
 
 @Serializable
@@ -87,6 +90,8 @@ data class Member(
     val presence: Availability? = null,
     @SerialName("open_tickets") val openTickets: Int? = null,
     @SerialName("last_seen_at") val lastSeenAt: String? = null,
+    /** An agent's own delete rule over the workspace's (`null` follows the workspace). */
+    @SerialName("message_delete") val messageDelete: String? = null,
 ) {
     val id: String get() = user.id
 }

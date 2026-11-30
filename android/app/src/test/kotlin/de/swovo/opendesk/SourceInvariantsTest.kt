@@ -137,7 +137,9 @@ class SourceInvariantsTest {
         assertEquals(emptyList<String>(), bad)
         val allowed = mapOf("ui/inbox/InboxHost.kt" to Regex("""rememberSaveable \{ mutableStateOf\((selectedTicket)\) \}"""), "ui/ticket/TicketPane.kt" to Regex("""rememberSaveable \{ mutableStateOf\(false\) \}"""),
             // Knowledge screens remember which list they show (an enum name), never a title, a body, a query or typing.
-            "app/KnowledgeSection.kt" to Regex("""rememberSaveable \{ mutableStateOf\((KbMode\.Articles\.name|de\.swovo\.opendesk\.core\.model\.WikiArea\.Wiki\.name)\) \}"""))
+            "app/KnowledgeSection.kt" to Regex("""rememberSaveable \{ mutableStateOf\((KbMode\.Articles\.name|de\.swovo\.opendesk\.core\.model\.WikiArea\.Wiki\.name)\) \}"""),
+            // Settings remember which page is open (its catalog id), never a form, a name or a secret.
+            "app/SettingsSection.kt" to Regex("""rememberSaveable \{ mutableStateOf<String\?>\(null\) \}"""))
         val saved = sources.filter { rel(it).startsWith("ui/ticket") || rel(it).startsWith("ui/inbox") || rel(it).startsWith("ui/notifications") || rel(it).startsWith("app") || rel(it).startsWith("ui/kb") || rel(it).startsWith("ui/wiki") || rel(it).startsWith("ui/reports") || rel(it).startsWith("ui/richhtml") }
         for (file in saved) {
             val calls = text(file).lines().filter { it.contains("rememberSaveable") && !it.trim().startsWith("import") }.map { it.trim() }
@@ -152,7 +154,7 @@ class SourceInvariantsTest {
     }
 
     @Test fun noNativeCheckboxOrSpinnerOrAlert() {
-        val bad = offenders(listOf("ui/inbox", "ui/ticket", "ui/notifications", "ui/components", "ui/shortcuts", "ui/mail", "ui/directory", "ui/assistant", "ui/spaces")) { Regex("""\bCheckbox\(|TriStateCheckbox|NumberPicker|android\.widget\.Spinner|AlertDialog|DatePickerDialog|\bSwitch\(""").containsMatchIn(it) }
+        val bad = offenders(listOf("ui/inbox", "ui/ticket", "ui/notifications", "ui/components", "ui/shortcuts", "ui/mail", "ui/directory", "ui/assistant", "ui/spaces", "ui/settings")) { Regex("""\bCheckbox\(|TriStateCheckbox|NumberPicker|android\.widget\.Spinner|AlertDialog|DatePickerDialog|\bSwitch\(""").containsMatchIn(it) }
         assertEquals(emptyList<String>(), bad)
     }
 

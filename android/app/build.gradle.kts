@@ -115,6 +115,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.browser)
+    // Draws the authenticator's setup code on the device (memory only): pure Java, no Android code.
+    implementation(libs.zxing.core)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play)
     implementation(libs.firebase.messaging)

@@ -53,7 +53,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /** The app's objects, wired by hand and owned by the [android.app.Application]. */
-class AppContainer(context: Context) {
+class AppContainer(private val context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val appInfo = AppInfo(BuildConfig.VERSION_NAME, Build.MODEL ?: "Android")
     val http = apiHttpClient()
@@ -76,7 +76,15 @@ class AppContainer(context: Context) {
         scope = scope,
     )
 
-    val accounts = AccountStore(session)
+    val accounts = AccountStore(session, scope)
+
+    /** The theme this phone uses (`system`, `light`, `dark`); read once at start, changed by the appearance page. */
+    val themeMode = MutableStateFlow("system")
+    fun setThemeMode(mode: String) {
+        if (mode !in Prefs.THEME_MODES) return
+        themeMode.value = mode
+        scope.launch { prefs.setThemeMode(mode) }
+    }
     val pushActions = PushActionHandler(session)
     val oauth = OAuthSignIn()
 
@@ -210,6 +218,26 @@ class AppContainer(context: Context) {
         val account = state.activeAccount ?: return false
         return knowledge.ensure(session.api, account, membership.id, state.memberships.map { it.id }.toSet(), membership.workspace.pagesOn) { lookups.state.value.teams.map { it.id }.toSet() }
     }
+
+    /** Secrets the server shows once (keys, signing secrets, recovery codes): memory only, shown by the overlay at the root, wiped when the app goes to the background or the account or workspace ends. */
+    val secrets = de.swovo.opendesk.core.settings.SecretPresenter(
+        scope, de.swovo.opendesk.core.settings.AndroidSecretClipboard(context.applicationContext),
+        open = { session.state.value.let { s -> s.activeAccountId?.let { de.swovo.opendesk.core.settings.SecretPresenter.Owner(it, s.workspace?.id) } } },
+    )
+
+    /** What the settings pages hold for the open account, workspace and role; started by the screen ([ensureSettings]), forgotten with the key. */
+    val settings = de.swovo.opendesk.core.settings.SettingsHub({ session.state.value.activeAccount }, { session.state.value.workspace?.id }, { session.state.value.role })
+    val stepUp = de.swovo.opendesk.core.settings.StepUp(accounts)
+
+    /** A link or notification asked for a settings page: stamped with the workspace, consumed once, kept across the restart a switch of workspace causes. */
+    val settingsRequest = MutableStateFlow<de.swovo.opendesk.core.settings.SettingsRequest?>(null)
+
+    fun ensureSettings(): Boolean {
+        val state = session.state.value
+        val membership = state.workspace ?: return false
+        val account = state.activeAccount ?: return false
+        return settings.ensure(session.api, account, membership.id, state.memberships.map { it.id }.toSet(), state.role)
+    }
     private val composers = java.util.concurrent.ConcurrentHashMap<String, TicketComposer>()
 
     /** The reply bar's state for a ticket: kept here, so rotating or folding the phone loses nothing. */
@@ -263,6 +291,7 @@ class AppContainer(context: Context) {
     val push = PushManager(session, FirebaseTokenSource(), http, appInfo, configured = firebaseStarted, permitted = { PushNotifications.permitted(context) })
 
     init {
+        scope.launch { themeMode.value = prefs.themeMode() }
         AccountWipes.install(session, drafts, attachments, scope)
         PushNotifications.ensureChannel(context)
         session.onBeforeRevoke = push::beforeRevoke
@@ -279,6 +308,13 @@ class AppContainer(context: Context) {
                 // A knowledge screen that is up when the workspace changes starts again for the new one, whichever of the screen and this callback runs first.
                 if (currentSection.value.let { it == de.swovo.opendesk.ui.shell.Section.KnowledgeBase || it == de.swovo.opendesk.ui.shell.Section.Wiki || it == de.swovo.opendesk.ui.shell.Section.Reports }) ensureKnowledge()
                 dropWorkspaceScopedMail()
+                // The settings of the workspace left are forgotten and a secret on screen is dropped; a settings screen that is up starts again for the new one.
+                settings.reset(); secrets.wipe()
+                // A sign-in prompt raised in the workspace left never retries its action in the new one.
+                accounts.dropStalePrompt()
+                // The keys the person chose apply from the start, not only once the shortcuts page was opened.
+                scope.launch { runCatching { de.swovo.opendesk.ui.shortcuts.ShortcutPrefs.overrides = de.swovo.opendesk.core.stores.settings.ShortcutsStore.parse(session.api.get("v1/me/shortcuts", emptyMap(), de.swovo.opendesk.core.net.WorkspaceScope.None)) } }
+                if (currentSection.value == de.swovo.opendesk.ui.shell.Section.Settings) ensureSettings()
                 assistant.clear()
                 features.start(session.api)
                 state.activeAccount?.let { spaces.start(session.api, it.id) }
@@ -294,7 +330,8 @@ class AppContainer(context: Context) {
         }
         session.onLeave = {
             // What is typed is saved under its own account before the stores are dropped: one flush for all of them, at most 2 s in all.
-            de.swovo.opendesk.core.support.LeaveFlush.run(2_000, composers.values.map { c -> suspend { c.flushForLeave() } } + mailThreads.values.map { t -> suspend { t.flushForLeave() } } + listOfNotNull(mutableMailCompose.value?.let { c -> suspend { c.flushForLeave() } }) + knowledge.flushJobs())
+            de.swovo.opendesk.core.support.LeaveFlush.run(2_000, composers.values.map { c -> suspend { c.flushForLeave() } } + mailThreads.values.map { t -> suspend { t.flushForLeave() } } + listOfNotNull(mutableMailCompose.value?.let { c -> suspend { c.flushForLeave() } }) + knowledge.flushJobs() + settings.flushJobs())
+            secrets.wipe(); settings.reset(); settingsRequest.value = null; de.swovo.opendesk.ui.shortcuts.ShortcutPrefs.overrides = emptyMap()
             assistant.clear(); ollieOpen.value = false
             spaces.stop(); overview.stop(); everywhere.stop()
             mutableMailCompose.value?.cancel(); mutableMailCompose.value = null
@@ -330,6 +367,7 @@ class AppContainer(context: Context) {
                 mail.handle(update); mailThreads.values.forEach { it.handle(update) }
                 directory.handle(update)
                 knowledge.handle(update)
+                settings.handle(update)
                 mutableTicket.value?.handle(update)
             }
         }
@@ -373,11 +411,12 @@ class AppContainer(context: Context) {
     val ticketRequest = MutableStateFlow<String?>(null)
 
     /** No screen is in front: chat alerts keep to the system's own notifications. */
-    fun onBackground() { chatAlerts.active = false }
+    fun onBackground() { chatAlerts.active = false; secrets.background() }
 
     /** The app came back to the foreground: sockets die while suspended, and pushes may have changed the badge. */
     fun onForeground() {
         chatAlerts.active = true
+        secrets.foreground()
         realtime.resume()
         notifications.foregrounded()
     }

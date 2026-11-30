@@ -246,6 +246,9 @@ class ApiClient(
     suspend inline fun <reified T> patch(path: String, body: JsonElement, workspace: WorkspaceScope = WorkspaceScope.Current): T =
         send(ApiRequest("PATCH", path, body = body.toString(), workspace = workspace), serializer<T>())
 
+    suspend inline fun <reified T> put(path: String, body: JsonElement, workspace: WorkspaceScope = WorkspaceScope.Current): T =
+        send(ApiRequest("PUT", path, body = body.toString(), workspace = workspace), serializer<T>())
+
     /** `POST` of one file as multipart `file` (the name already cleaned by the caller); the part's type is always opaque, the server decides what the file is. */
     suspend fun <T> upload(path: String, filename: String, bytes: ByteArray, serializer: KSerializer<T>, idempotencyKey: String? = null): T {
         val body = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
@@ -255,11 +258,11 @@ class ApiClient(
     }
 
     /** A `PUT`/`PATCH` of one file as multipart `file` (an avatar). */
-    suspend fun <T> uploadAs(method: String, path: String, filename: String, bytes: ByteArray, serializer: KSerializer<T>): T {
+    suspend fun <T> uploadAs(method: String, path: String, filename: String, bytes: ByteArray, serializer: KSerializer<T>, workspace: WorkspaceScope = WorkspaceScope.Current): T {
         val body = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
             .addFormDataPart("file", filename, bytes.toRequestBody("application/octet-stream".toMediaType()))
             .build()
-        return send(ApiRequest(method, path, rawBody = body, timeoutSeconds = 120), serializer)
+        return send(ApiRequest(method, path, rawBody = body, workspace = workspace, timeoutSeconds = 120), serializer)
     }
 
     /**

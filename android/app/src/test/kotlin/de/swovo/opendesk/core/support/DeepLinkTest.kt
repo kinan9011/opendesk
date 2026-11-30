@@ -67,7 +67,7 @@ class DeepLinkTest {
         assertEquals(DeepLink.Inbox("/inbox/unassigned", mapOf("mailbox" to "m")), DeepLink.parse("https://desk.acme.com/inbox/unassigned?mailbox=m", hosts)!!.link)
         for (bad in listOf(
             "https://evil.example/inbox/mine/t1", "http://app.opendesk.sh/inbox/mine/t1", "https://app.opendesk.sh.evil.example/inbox/mine/t1",
-            "https://user@app.opendesk.sh/inbox/mine/t1", "https://app.opendesk.sh/inbox/mine/t1#x", "https://app.opendesk.sh/settings", "javascript:alert(1)",
+            "https://user@app.opendesk.sh/inbox/mine/t1", "https://app.opendesk.sh/inbox/mine/t1#x", "https://app.opendesk.sh/unknown-page", "javascript:alert(1)",
             "intent://app.opendesk.sh/inbox#Intent;scheme=https;end", "file:///etc/passwd", "content://x/y", "",
         )) assertNull(bad, DeepLink.parse(bad, hosts))
         assertNull("no known instance, no links", DeepLink.parse("https://app.opendesk.sh/inbox/mine/t1", emptySet()))
