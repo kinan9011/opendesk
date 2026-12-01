@@ -53,6 +53,8 @@ class WikiTreeActions(
     val onTrash: (() -> Unit)? = null,
     val onToday: (() -> Unit)? = null,
     val onTemplates: (() -> Unit)? = null,
+    /** Import, export and sharing of the whole area live on the web: opens the instance's own page for it. */
+    val onWeb: (() -> Unit)? = null,
 )
 
 /** The icon of a page: only a real emoji is drawn (an icon is one emoji; anything else the server might hold is not shown). */
@@ -81,6 +83,7 @@ fun WikiTreePane(
                 actions.onNewPage?.let { Chip(stringResource(R.string.wiki_new_page), false, it, tag = "wiki-new") }
             }
         }
+        actions.onWeb?.let { web -> Text(stringResource(R.string.wiki_import_export_web), style = MaterialTheme.typography.labelMedium, color = OpendeskTheme.colors.info, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).clickable { web() }.testTag("wiki-web")) }
         OutlinedTextField(
             query, { actions.onSearch(it) }, singleLine = true, placeholder = { Text(stringResource(R.string.wiki_search)) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).let { m -> if (searchFocus != null) m.focusRequester(searchFocus) else m }.testTag("wiki-search").trackTyping(),

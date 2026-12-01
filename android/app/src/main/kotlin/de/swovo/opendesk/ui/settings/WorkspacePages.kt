@@ -53,6 +53,8 @@ fun GeneralPage(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     uploadProblem: String? = null,
+    /** Drawn at the end of the page: the starter Space (for people who may not change the page too, as a row). */
+    starter: (@Composable () -> Unit)? = null,
 ) {
     val colors = OpendeskTheme.colors
     SettingsPageScaffold("General", modifier, onBack) {
@@ -63,10 +65,12 @@ fun GeneralPage(
                 SettingsRow("Name", trailing = PlainText.clean(workspace.name, 80), tag = "general-name-ro")
                 workspace.settings?.timezone?.let { SettingsRow("Time zone", trailing = PlainText.clean(it, 64), tag = "general-tz-ro") }
             }
+            starter?.invoke()
             return@SettingsPageScaffold
         }
         uploadProblem?.let { ErrorText(it) }
         GeneralForm(workspace, actions)
+        starter?.invoke()
         if (isOwner) OwnerZone(workspace, otherMembers, actions)
     }
 }

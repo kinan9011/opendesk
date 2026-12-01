@@ -198,6 +198,7 @@
     <string name="wiki_menu_unfollow">Unfollow</string>
     <string name="wiki_menu_trash">Move to trash</string>
     <string name="wiki_menu_web">Open on the web</string>
+    <string name="wiki_import_export_web">Import or export on the web</string>
     <string name="wiki_new_title">New page</string>
     <string name="wiki_new_kind_page">Page</string>
     <string name="wiki_new_kind_database">Database</string>

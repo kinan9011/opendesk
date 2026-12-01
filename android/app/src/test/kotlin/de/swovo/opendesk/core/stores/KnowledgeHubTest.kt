@@ -94,7 +94,7 @@ class KnowledgeHubTest {
         val store = rig.hub.page("w1")!!; rig.desk.await { store.saver != null }
         store.saver!!.edit(title = "My unsent title"); store.loadComments(); rig.desk.await { store.state.value.gone }
         assertEquals("My unsent title", store.state.value.typedCopy!!.lines().first()); assertNull(store.state.value.page); assertTrue(store.state.value.threads.isEmpty())
-        assertNull(runIo { rig.drafts.load(rig.ada, "w1", DraftKind.WikiPage) }); assertNull(rig.hub.wiki.node("w1"))
+        rig.desk.await { runIo { rig.drafts.load(rig.ada, "w1", DraftKind.WikiPage) } == null && rig.hub.wiki.node("w1") == null }
         store.clearTypedCopy(); assertNull(store.state.value.typedCopy)
     }
 
@@ -128,7 +128,7 @@ class KnowledgeHubTest {
         val store = openForEdit(); rig.desk.on("PATCH /v1/wiki/pages/w1") { json(404, """{"code":"not_found"}""") }
         store.saver!!.edit(title = "New"); rig.desk.await { store.state.value.gone && rig.hub.wiki.node("w1") == null }
         assertNull(rig.hub.wiki.node("w1")); assertNull(store.state.value.page); assertEquals("New", store.state.value.typedCopy!!.lines().first())
-        assertNull(runIo { rig.drafts.load(rig.ada, "w1", DraftKind.WikiPage) })
+        rig.desk.await { runIo { rig.drafts.load(rig.ada, "w1", DraftKind.WikiPage) } == null }
     }
 
     @Test fun aRestoredEventBringsAnOpenGonePageBackAndOnlyThatPage() {

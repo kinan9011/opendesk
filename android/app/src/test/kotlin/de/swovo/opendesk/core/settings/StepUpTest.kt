@@ -312,4 +312,151 @@ class StepUpTest {
         assertFalse(Outcome.Failed("x").toString().contains("Secret"))
         assertEquals("Secret(***)", Secret("abc").toString())
     }
+
+    // ---- W5b-0 (b) a prompt with no screen to show it ----
+    @Test fun aPromptRaisedWithNoScreenIsDeniedAfterTheGrace() = runBlocking {
+        val bare = AccountStore(f.store, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default), promptTtlMs = 60_000, hostGraceMs = 100)
+        f.api.requireRecentLogin = true
+        val local = mutableListOf<Outcome<String>>()
+        StepUp(bare).run({ protectedAction() }) { local += it } // no host was ever attached
+        assertNotNull(bare.reauthPrompt.value)
+        kotlinx.coroutines.withTimeout(5000) { while (bare.reauthPrompt.value != null) kotlinx.coroutines.delay(20) }
+        assertEquals("denied by the grace check, not by the 60 s expiry", listOf(Outcome.Asked, Outcome.Denied), local)
+    }
+
+    @Test fun aScreenThatAttachesWithinTheGraceKeepsIt() = runBlocking {
+        val bare = AccountStore(f.store, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default), promptTtlMs = 60_000, hostGraceMs = 300)
+        f.api.requireRecentLogin = true
+        StepUp(bare).run({ protectedAction() }) { }
+        bare.hostAttached()
+        kotlinx.coroutines.delay(700)
+        assertNotNull(bare.reauthPrompt.value)
+        bare.dismissReauth()
+    }
+
+    // ---- (c) the key is reset inside StepUp on success ----
+    @Test fun aCancelledCallerStillGetsFreshKeysAfterASuccess() = runBlocking {
+        var n = 0
+        val key = de.swovo.opendesk.core.stores.AttemptKey { "k${n++}" }
+        var used: String? = null
+        lateinit var caller: kotlinx.coroutines.Job
+        caller = launch(kotlinx.coroutines.Dispatchers.Default) {
+            // A caller that resets its key after the wait would be too late: it is cancelled before it gets there.
+            stepUp.await({ true }, key) { used = key.forBody("body"); caller.cancel(); "ok" }
+        }
+        caller.join()
+        assertEquals("k0", used)
+        assertEquals("the next action of this form is a new request", "k1", key.forBody("body"))
+    }
+
+    // ---- (d) expiry counts activity ----
+    @Test fun typingKeepsAPromptAlive() = runBlocking {
+        val live = AccountStore(f.store, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default), promptTtlMs = 700, hostGraceMs = 60_000)
+        live.hostAttached()
+        f.api.requireRecentLogin = true
+        StepUp(live).run({ protectedAction() }) { }
+        kotlinx.coroutines.delay(450); live.promptActivity()
+        kotlinx.coroutines.delay(450) // 900 ms after it was raised: past the time, but only 450 ms since the last activity
+        assertNotNull("still up", live.reauthPrompt.value)
+        kotlinx.coroutines.withTimeout(5000) { while (live.reauthPrompt.value != null) kotlinx.coroutines.delay(20) }
+    }
+
+    @Test fun aStepInFlightDoesNotExpire() = runBlocking {
+        val live = AccountStore(f.store, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default), promptTtlMs = 300, hostGraceMs = 60_000)
+        live.hostAttached()
+        f.api.requireRecentLogin = true
+        var runs = 0
+        val local = mutableListOf<Outcome<String>>()
+        StepUp(live).run({ runs++; protectedAction() }) { local += it }
+        val latch = java.util.concurrent.CountDownLatch(1)
+        f.api.holdLogin = latch
+        val step = launch(kotlinx.coroutines.Dispatchers.Default) { live.reauthenticate("pw", null) }
+        kotlinx.coroutines.delay(800) // well past the 300 ms time, with the sign-in still out
+        assertNotNull("the prompt is not denied while a step is in flight", live.reauthPrompt.value)
+        latch.countDown(); step.join()
+        live.retryAfterReauth()
+        assertEquals(2, runs)
+        assertEquals(Outcome.Done("JBSWY3DPEHPK3PXP"), local.last())
+    }
+
+    @Test fun workTheStoreDoesNotKnowAboutKeepsThePromptAlive() = runBlocking {
+        val live = AccountStore(f.store, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default), promptTtlMs = 300, hostGraceMs = 60_000)
+        live.hostAttached()
+        f.api.requireRecentLogin = true
+        StepUp(live).run({ protectedAction() }) { }
+        live.working { kotlinx.coroutines.delay(800) } // the system's passkey sheet, say
+        assertNotNull("up while the sheet was open and for a while after it", live.reauthPrompt.value)
+        kotlinx.coroutines.withTimeout(5000) { while (live.reauthPrompt.value != null) kotlinx.coroutines.delay(20) }
+    }
+
+    // ---- (f) the prompt and its timer are set in one step ----
+    @Test fun aSecondPromptNeverLeavesTheFirstOnesTimerRunning() {
+        val short = AccountStore(f.store, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default), promptTtlMs = 400, hostGraceMs = 60_000)
+        short.hostAttached()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val first = java.util.concurrent.atomic.AtomicBoolean(true)
+        short.beforeArm = { if (first.compareAndSet(true, false)) { entered.countDown(); release.await() } }
+        fun raise(label: String) = Thread { runBlocking { short.withReauth { throw ApiError.Problem(403, "reauth_required", null, label) } } }
+        val a = raise("a").also { it.start() }
+        assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        val b = raise("b").also { it.start() }
+        Thread.sleep(150) // b either waits for a's block (the fix) or runs past it (the bug)
+        release.countDown()
+        a.join(); b.join()
+        assertNotNull(short.reauthPrompt.value)
+        runBlocking { kotlinx.coroutines.withTimeout(5000) { while (short.reauthPrompt.value != null) kotlinx.coroutines.delay(20) } }
+    }
+
+    // N1: a grace timer denies the prompt it was started for, never a newer one.
+    @Test fun anOldGraceTimerNeverDeniesANewerPrompt() = runBlocking {
+        val short = AccountStore(f.store, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default), promptTtlMs = 60_000, hostGraceMs = 600)
+        suspend fun raise() = short.withReauth { throw ApiError.Problem(403, "reauth_required", null, null) }
+        short.hostAttached()
+        raise()
+        short.hostDetached() // the timer of the first prompt starts here and fires at 600 ms
+        kotlinx.coroutines.delay(300)
+        raise() // a newer prompt, with no screen: its own grace runs to about 900 ms
+        kotlinx.coroutines.delay(450) // 750 ms: the first timer has fired
+        assertNotNull("the newer prompt is not denied by the older prompt's timer", short.reauthPrompt.value)
+        kotlinx.coroutines.withTimeout(5000) { while (short.reauthPrompt.value != null) kotlinx.coroutines.delay(20) }
+    }
+
+    // N2: a step in flight keeps a prompt only up to a limit from when it was raised. Virtual time and an injected clock: nothing here waits on the wall clock.
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun aStepInFlightKeepsAPromptOnlyUpToTheLimit() = runBlocking {
+        val testScope = kotlinx.coroutines.test.TestScope(); var now = 1_000L
+        val live = AccountStore(f.store, testScope, promptTtlMs = 200, hostGraceMs = 60_000, promptMaxMs = 900, clock = { now })
+        live.hostAttached()
+        f.api.requireRecentLogin = true
+        val local = mutableListOf<Outcome<String>>()
+        StepUp(live).run({ protectedAction() }) { local += it }
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>(); val hold = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val sheet = launch(kotlinx.coroutines.Dispatchers.Default) { live.working { started.complete(Unit); hold.await() } }
+        started.await()
+        now = 1_500; testScope.testScheduler.advanceTimeBy(500); testScope.testScheduler.runCurrent()
+        assertNotNull("up while the step is out and the limit is not reached", live.reauthPrompt.value)
+        now = 1_900 // 900 ms after it was raised
+        testScope.testScheduler.advanceTimeBy(200); testScope.testScheduler.runCurrent()
+        assertNull("denied by the limit, with the step still out", live.reauthPrompt.value)
+        assertEquals(listOf(Outcome.Asked, Outcome.Denied), local)
+        hold.complete(Unit); sheet.join()
+    }
+
+    // Round 2 C: the cap holds where the prompt is taken for the retry too, not only when a timer happens to fire.
+    @Test fun aStepThatEndsAfterTheLimitDoesNotRetryTheOldAction() = runBlocking {
+        val testScope = kotlinx.coroutines.test.TestScope(); var now = 1_000L
+        val live = AccountStore(f.store, testScope, promptTtlMs = 60_000, hostGraceMs = 60_000, promptMaxMs = 900, clock = { now })
+        live.hostAttached()
+        val calls = java.util.concurrent.atomic.AtomicInteger(); val denied = java.util.concurrent.atomic.AtomicInteger()
+        live.withReauth(onDenied = { denied.incrementAndGet() }) { if (calls.incrementAndGet() == 1) throw ApiError.Problem(403, "reauth_required", null, null) }
+        assertNotNull(live.reauthPrompt.value)
+        now = 1_000 + 899; live.retryAfterReauth() // one millisecond inside the limit: it runs
+        assertEquals("inside the limit the action is retried", 2, calls.get()); assertEquals(0, denied.get())
+        live.withReauth(onDenied = { denied.incrementAndGet() }) { if (calls.incrementAndGet() == 3) throw ApiError.Problem(403, "reauth_required", null, null) }
+        assertNotNull(live.reauthPrompt.value)
+        now += 900 // no timer fired (virtual time did not move): the age is read where the prompt is taken
+        live.retryAfterReauth()
+        assertEquals("past the limit the action is not retried", 3, calls.get()); assertEquals("and it is denied, once", 1, denied.get()); assertNull(live.reauthPrompt.value)
+    }
 }

@@ -351,6 +351,9 @@
     <string name="dir_filtered_title">Nothing matches</string>
     <string name="dir_filtered_body">Try another search or clear the filters.</string>
     <string name="dir_gone_title">This record is gone</string>
+    <string name="dir_photo_change">Change photo</string>
+    <string name="dir_photo_remove">Remove photo</string>
+    <string name="dir_photo_where">The photo shows on the web and in the iPhone app.</string>
     <string name="dir_gone_body">It was deleted, merged or is not visible to you.</string>
     <string name="dir_blocked">Blocked</string>
     <string name="dir_block">Block</string>

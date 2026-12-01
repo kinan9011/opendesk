@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.WindowAdaptiveInfo
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,6 +87,7 @@ fun SettingsHost(
     onSelected: (String?) -> Unit,
     modifier: Modifier = Modifier,
     adaptiveInfo: WindowAdaptiveInfo = currentWindowAdaptiveInfo(),
+    escape: SettingsEscape? = null,
     page: @Composable (id: String, compact: Boolean, close: () -> Unit) -> Unit,
 ) {
     val wide = adaptiveInfo.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
@@ -97,6 +99,13 @@ fun SettingsHost(
         selected = effective, onSelected = onSelected, listWidthDp = 280f, modifier = modifier, adaptiveInfo = adaptiveInfo,
         empty = { EmptyState("Settings", "Pick a page from the list.") },
         list = { open -> SettingsMenu(entries, effective, open) },
-        detail = { id, compact, close -> page(id, compact, close) },
+        detail = { id, compact, close ->
+            // On a phone the page is the whole screen: Escape (after any open record) goes back to the menu. Beside the menu it never empties the pane.
+            if (escape != null) DisposableEffect(compact, close, escape) {
+                escape.closePage = if (compact) close else null
+                onDispose { if (escape.closePage === close) escape.closePage = null }
+            }
+            page(id, compact, close)
+        },
     )
 }

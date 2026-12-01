@@ -141,7 +141,7 @@ class MainActivity : ComponentActivity() {
                             } else if (section == Section.Wiki) {
                                 de.swovo.opendesk.app.WikiScreen(container, onSection = { requested = it })
                             } else if (section == Section.Settings) {
-                                de.swovo.opendesk.app.SettingsSection(container, TurnstileHumanCheck, passkeys, onWeb = { de.swovo.opendesk.ui.ticket.LinkLauncher.open(this@MainActivity, it) }, accountPage = {
+                                de.swovo.opendesk.app.SettingsSection(container, TurnstileHumanCheck, passkeys, onWeb = { de.swovo.opendesk.ui.ticket.LinkLauncher.open(this@MainActivity, it) }, onSection = { requested = it }, accountPage = {
                                     AccountScreen(container.session, container.accounts, { container.signInFlow(adding = true) }, TurnstileHumanCheck, onOpenBrowser = ::openInBrowserTab, push = container.push, onEnablePush = ::askForNotifications, passkeys = passkeys, deviceName = container.appInfo.deviceName, onSpaces = { requested = Section.Spaces }, showReauth = false)
                                 })
                             } else {

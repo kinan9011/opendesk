@@ -51,7 +51,7 @@ data class ContactDetailState(
 )
 
 /** One contact: the record, the workspace's contact fields, its latest tickets, and every change to it (iOS `ContactDetailStore`). */
-class ContactDetailStore(id: String, private val api: ApiClient, private val scope: CoroutineScope, private val onGone: (String) -> Unit = {}, private val onChanged: (Contact) -> Unit = {}) {
+class ContactDetailStore(id: String, private val api: ApiClient, private val scope: CoroutineScope, private val onGone: (String) -> Unit = {}, private val onChanged: (Contact) -> Unit = {}, private val workspaceId: String? = null) {
     val id: String = Ids.require(id)
     private val mutable = MutableStateFlow(ContactDetailState())
     val state: StateFlow<ContactDetailState> = mutable.asStateFlow()
@@ -90,7 +90,7 @@ class ContactDetailStore(id: String, private val api: ApiClient, private val sco
         }
     }
 
-    private suspend fun change(block: suspend () -> Contact?): Boolean {
+    private suspend fun change(photo: Boolean = false, block: suspend () -> Contact?): Boolean {
         mutable.update { it.copy(busy = true, notice = null) }
         return try {
             val next = block()
@@ -100,13 +100,35 @@ class ContactDetailStore(id: String, private val api: ApiClient, private val sco
         } catch (c: CancellationException) {
             throw c
         } catch (e: Exception) {
-            if (e.isNotFound()) markGone() else mutable.update { it.copy(busy = false, notice = noticeFor(e)) }
+            if (e.isNotFound()) markGone() else mutable.update { it.copy(busy = false, notice = if (photo && e is ApiError.Problem && e.status in setOf(413, 422, 429)) de.swovo.opendesk.core.stores.settings.uploadLine(e) else noticeFor(e)) }
             false
         }
     }
 
     suspend fun update(patch: DirectoryPatch): Boolean = change { DirectoryRequests.update<Contact>(DirectoryEntity.Contact, id, patch, api) }
     suspend fun setBlocked(blocked: Boolean): Boolean = update(DirectoryPatch().flag("blocked", blocked))
+
+    /**
+     * The workspace this store was made for: a photo is sent to it even if another has been opened since. A store that was made for none (the hub was reset) sends
+     * nothing: it never falls back to whatever is open now.
+     */
+    private val photoScope get() = workspaceId?.let { de.swovo.opendesk.core.net.WorkspaceScope.Id(it) }
+
+    private fun photoEnded(): Boolean { mutable.update { it.copy(notice = PHOTO_ENDED) }; return false }
+
+    /** `PUT /v1/contacts/{id}/avatar`: the prepared JPEG. The server answers the record, which is what is held from then on. */
+    suspend fun uploadAvatar(jpeg: ByteArray): Boolean {
+        val where = photoScope ?: return photoEnded()
+        return change(photo = true) { api.uploadAs("PUT", "v1/contacts/$id/avatar", "photo.jpg", jpeg, Contact.serializer(), where) }
+    }
+
+    suspend fun removeAvatar(): Boolean {
+        val where = photoScope ?: return photoEnded()
+        return change(photo = true) { api.send(de.swovo.opendesk.core.net.ApiRequest("DELETE", "v1/contacts/$id/avatar", workspace = where), Contact.serializer()) }
+    }
+
+    /** The picked file was not an image the app could use: said in fixed words, nothing was sent. */
+    fun photoRefused() { mutable.update { it.copy(notice = PHOTO_REFUSED) } }
     suspend fun addEmail(email: String): Boolean = change { api.post<Contact>("v1/contacts/$id/emails", jsonBody("email" to email.trim())) }
     /** An address that reaches a path is a plain address: nothing that could add a segment or a query (the client encodes the one segment itself). */
     private fun pathAddress(email: String): String { require(ADDRESS.matches(email.trim())) { "not a plain address" }; return email.trim() }
@@ -131,7 +153,7 @@ class ContactDetailStore(id: String, private val api: ApiClient, private val sco
         }
     }
 
-    private companion object { val ADDRESS = Regex("""^[A-Za-z0-9._+\-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.\-]{0,251}[A-Za-z0-9])?\.[A-Za-z]{2,63}$""") }
+    private companion object { const val PHOTO_REFUSED = "That image can't be used. Pick a PNG, JPEG, GIF or WebP image."; const val PHOTO_ENDED = "That workspace isn't open any more. Nothing was changed."; val ADDRESS = Regex("""^[A-Za-z0-9._+\-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.\-]{0,251}[A-Za-z0-9])?\.[A-Za-z]{2,63}$""") }
 
     private fun noticeFor(e: Exception): String = when ((e as? ApiError.Problem)?.status) {
         403 -> "You can't change this."
@@ -153,7 +175,7 @@ data class CompanyDetailState(
 )
 
 /** One company: the record, its fields and its people (iOS `CompanyDetailStore`). */
-class CompanyDetailStore(id: String, private val api: ApiClient, private val scope: CoroutineScope, private val onGone: (String) -> Unit = {}, private val onChanged: (Company) -> Unit = {}) {
+class CompanyDetailStore(id: String, private val api: ApiClient, private val scope: CoroutineScope, private val onGone: (String) -> Unit = {}, private val onChanged: (Company) -> Unit = {}, private val workspaceId: String? = null) {
     val id: String = Ids.require(id)
     private val mutable = MutableStateFlow(CompanyDetailState())
     val state: StateFlow<CompanyDetailState> = mutable.asStateFlow()
@@ -195,6 +217,33 @@ class CompanyDetailStore(id: String, private val api: ApiClient, private val sco
         }
     }
 
+    private val photoScope get() = workspaceId?.let { de.swovo.opendesk.core.net.WorkspaceScope.Id(it) }
+
+    private fun photoEnded(): Boolean { mutable.update { it.copy(notice = "That workspace isn't open any more. Nothing was changed.") }; return false }
+
+    private suspend fun changePhoto(block: suspend () -> Company): Boolean {
+        mutable.update { it.copy(busy = true, notice = null) }
+        return try {
+            val next = block()
+            mutable.update { it.copy(company = next, busy = false) }; onChanged(next); true
+        } catch (c: CancellationException) { throw c } catch (e: Exception) {
+            if (e.isNotFound()) markGone() else mutable.update { it.copy(busy = false, notice = if (e is ApiError.Problem && e.status in setOf(413, 422, 429)) de.swovo.opendesk.core.stores.settings.uploadLine(e) else "Couldn't save. Try again.") }
+            false
+        }
+    }
+
+    suspend fun uploadAvatar(jpeg: ByteArray): Boolean {
+        val where = photoScope ?: return photoEnded()
+        return changePhoto { api.uploadAs("PUT", "v1/companies/$id/avatar", "photo.jpg", jpeg, Company.serializer(), where) }
+    }
+
+    suspend fun removeAvatar(): Boolean {
+        val where = photoScope ?: return photoEnded()
+        return changePhoto { api.send(de.swovo.opendesk.core.net.ApiRequest("DELETE", "v1/companies/$id/avatar", workspace = where), Company.serializer()) }
+    }
+
+    fun photoRefused() { mutable.update { it.copy(notice = "That image can't be used. Pick a PNG, JPEG, GIF or WebP image.") } }
+
     suspend fun delete(): Boolean {
         mutable.update { it.copy(busy = true, notice = null) }
         return try { DirectoryRequests.delete(DirectoryEntity.Company, id, api); markGone(); true } catch (c: CancellationException) { throw c } catch (e: Exception) {
@@ -212,4 +261,31 @@ class ContactLabelsStore {
         runCatching { api.get<Page<Tag>>("v1/tags", mapOf("archived" to "false", "applies_to" to entity.tagScope)).data }.getOrNull()?.let { mutable.value = it }
     }
     fun clear() { mutable.value = emptyList() }
+}
+
+/** A photo being chosen for a record: the account and workspace it was asked in, and the record. A picture that comes back after either changed is dropped, never sent on. */
+data class PhotoTarget(val accountId: String?, val workspaceId: String?, val record: String) {
+    fun stillOpen(accountId: String?, workspaceId: String?): Boolean =
+        this.accountId != null && this.workspaceId != null && accountId == this.accountId && workspaceId == this.workspaceId
+
+    /** For what belongs to the account alone (the profile photo): the account must still be the open one. */
+    fun stillOpenAccount(accountId: String?): Boolean = this.accountId != null && accountId == this.accountId
+}
+
+/**
+ * A picked image on its way to the store it was chosen for. The target is checked where the picker's answer arrives and the store taken there (the launch is
+ * undispatched, so on the caller's thread with nothing between the two); the target is checked again once the image is prepared. Another account or workspace
+ * in between drops the image: it is never sent to whatever is open now.
+ */
+object PickedImage {
+    fun <S : Any> deliver(
+        scope: kotlinx.coroutines.CoroutineScope, target: PhotoTarget?, stillOpen: (PhotoTarget) -> Boolean, storeNow: () -> S?,
+        prepare: suspend () -> ByteArray?, refused: suspend (S) -> Unit, send: suspend (S, ByteArray) -> Unit,
+    ): kotlinx.coroutines.Job = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+        if (target == null || !stillOpen(target)) return@launch
+        val store = storeNow() ?: return@launch
+        val bytes = prepare()
+        if (!stillOpen(target)) return@launch
+        if (bytes == null) refused(store) else send(store, bytes)
+    }
 }

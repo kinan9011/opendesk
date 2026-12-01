@@ -43,17 +43,20 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import de.swovo.opendesk.R
+import de.swovo.opendesk.ui.shortcuts.trackTyping
 import de.swovo.opendesk.ui.theme.OpendeskTheme
 import de.swovo.opendesk.ui.theme.Radius
 
 /** What a field holds, which decides its keyboard, its autofill hint and whether it hides what is typed. */
-enum class FieldKind { Email, Password, NewPassword, Name, OneTimeCode, RecoveryCode, Address }
+enum class FieldKind { Email, Password, NewPassword, Name, OneTimeCode, RecoveryCode, Address, Number, Decimal }
 
 fun keyboardTypeFor(kind: FieldKind): KeyboardType = when (kind) {
     FieldKind.Email -> KeyboardType.Email
     FieldKind.Password, FieldKind.NewPassword -> KeyboardType.Password
     FieldKind.OneTimeCode -> KeyboardType.NumberPassword
     FieldKind.Address -> KeyboardType.Uri
+    FieldKind.Number -> KeyboardType.Number
+    FieldKind.Decimal -> KeyboardType.Decimal
     FieldKind.Name, FieldKind.RecoveryCode -> KeyboardType.Text
 }
 
@@ -64,7 +67,7 @@ fun contentTypeFor(kind: FieldKind): ContentType? = when (kind) {
     FieldKind.NewPassword -> ContentType.NewPassword
     FieldKind.Name -> ContentType.PersonFullName
     FieldKind.OneTimeCode -> ContentType.SmsOtpCode
-    FieldKind.RecoveryCode, FieldKind.Address -> null
+    FieldKind.RecoveryCode, FieldKind.Address, FieldKind.Number, FieldKind.Decimal -> null
 }
 
 fun isSecret(kind: FieldKind) = kind == FieldKind.Password || kind == FieldKind.NewPassword || kind == FieldKind.RecoveryCode
@@ -106,7 +109,9 @@ fun OdTextField(
         ),
         modifier = modifier.fillMaxWidth()
             .then(contentTypeFor(kind)?.let { type -> Modifier.semantics { contentType = type } } ?: Modifier)
-            .then(if (tag != null) Modifier.testTag(tag) else Modifier),
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
+            // Where a keyboard scope listens (the settings, the wiki), typing in a field is never taken for a key.
+            .trackTyping(),
     )
 }
 

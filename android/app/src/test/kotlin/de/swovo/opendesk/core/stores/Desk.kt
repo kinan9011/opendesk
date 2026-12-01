@@ -34,6 +34,7 @@ class Desk : AutoCloseable {
     val tickets = java.util.Collections.synchronizedList(mutableListOf<String>())
     val requests = CopyOnWriteArrayList<RecordedRequest>()
     private val routes = ConcurrentHashMap<String, (RecordedRequest) -> MockResponse>()
+    private val fallbacks = CopyOnWriteArrayList<(RecordedRequest) -> MockResponse?>()
     @Volatile var pageSize = 50
     /** Whether the server model replays the stored answer for a repeated `Idempotency-Key` (on, as the real server). */
     @Volatile var replay = true
@@ -47,7 +48,7 @@ class Desk : AutoCloseable {
             // The server's idempotency rule (`internal/idempotency.keep`): an answer below 500 (not 429, not informational) is stored under the key and replayed for the same key.
             val key = request.headers["Idempotency-Key"]?.takeIf { replay }?.let { request.method + " " + request.url.encodedPath + " " + it }
             key?.let { stored[it] }?.let { replayed.incrementAndGet(); return@dispatcher it }
-            val answer = routes[request.route]?.invoke(request) ?: defaultRoute(request)
+            val answer = routes[request.route]?.invoke(request) ?: fallbacks.firstNotNullOfOrNull { it(request) } ?: defaultRoute(request)
             if (key != null && answer.code in 200..499 && answer.code != 429) stored[key] = answer
             answer
         }
@@ -57,6 +58,8 @@ class Desk : AutoCloseable {
     }
 
     fun on(route: String, handler: (RecordedRequest) -> MockResponse) { routes[route] = handler }
+    /** A model server that answers whole families of routes (paths with ids): asked for a request no `on` route took; null means it is not its route. */
+    fun fallback(handler: (RecordedRequest) -> MockResponse?) { fallbacks += handler }
     fun requests(route: String) = requests.filter { it.route == route }
 
     private fun defaultRoute(request: RecordedRequest): MockResponse = when (request.route) {

@@ -62,6 +62,22 @@ fun DirectorySection(container: AppContainer, onTicket: (String) -> Unit, onLink
     val contactLabels by container.contactLabels.labels.collectAsState()
     val companyLabels by container.companyLabels.labels.collectAsState()
 
+    // The record a photo is being chosen for (its id as the list names it), taken when the picker opens, so an answer lands on that record and no other.
+    var photoFor by remember { mutableStateOf<de.swovo.opendesk.core.stores.PhotoTarget?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val pickPhoto = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        val target = photoFor; photoFor = null
+        val now = container.session.state.value
+        // The account and workspace the picture was asked in must still be the open ones: otherwise it is dropped.
+        if (uri != null && target != null && target.stillOpen(now.activeAccountId, now.workspace?.id)) scope.launch {
+            val bytes = de.swovo.opendesk.core.images.AvatarImage.prepare(context.contentResolver, uri)
+            if (!target.stillOpen(container.session.state.value.activeAccountId, container.session.state.value.workspace?.id)) return@launch
+            val (entity, rid) = parse(target.record) ?: return@launch
+            if (entity == DirectoryEntity.Contact) container.contactDetail(rid).let { if (bytes == null) it.photoRefused() else it.uploadAvatar(bytes) }
+            else container.companyDetail(rid).let { if (bytes == null) it.photoRefused() else it.uploadAvatar(bytes) }
+        }
+    }
+    val chooseFor = { id: String -> photoFor = container.session.state.value.let { de.swovo.opendesk.core.stores.PhotoTarget(it.activeAccountId, it.workspace?.id, id) }; pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     ListDetailHost(
         selected = selected, onSelected = { selected = it }, listWidthDp = 340f, modifier = modifier,
         empty = { EmptyState(stringResource(R.string.dir_pick_title), stringResource(R.string.dir_pick_body)) },
@@ -85,6 +101,7 @@ fun DirectorySection(container: AppContainer, onTicket: (String) -> Unit, onLink
                     onLink = onLink, onEdit = { editing = id; chosen = state.contact?.tags?.map { it.name }?.toSet() },
                     onBlock = { b -> scope.launch { store.setBlocked(b) } }, onDelete = { deleting = id },
                     onOpenTicket = onTicket, onOpenCompany = { selected = "company:$it"; tab = DirectoryTab.Companies }, onOpenContact = { selected = "contact:$it" }, onClose = close,
+                    onPhoto = { chooseFor(id) }, onRemovePhoto = { scope.launch { store.removeAvatar() } },
                 ))
                 if (editing == id) Dialog(onDismissRequest = { editing = null }) {
                     val form = "contact:$rid"; var values by remember { mutableStateOf(initialEditValues(seed(state.contact, state.fields), container.directoryEdits.get(form))) }
@@ -105,6 +122,7 @@ fun DirectorySection(container: AppContainer, onTicket: (String) -> Unit, onLink
                 CompanyDetailContent(state, role.canWrite, DetailActions(
                     onLink = onLink, onEdit = { editing = id; chosen = state.company?.tags?.map { it.name }?.toSet() }, onBlock = {}, onDelete = { deleting = id },
                     onOpenTicket = onTicket, onOpenCompany = {}, onOpenContact = { selected = "contact:$it"; tab = DirectoryTab.People }, onClose = close,
+                    onPhoto = { chooseFor(id) }, onRemovePhoto = { scope.launch { store.removeAvatar() } },
                 ))
                 if (editing == id) Dialog(onDismissRequest = { editing = null }) {
                     val form = "company:$rid"; var values by remember { mutableStateOf(initialEditValues(seed(state.company, state.fields), container.directoryEdits.get(form))) }

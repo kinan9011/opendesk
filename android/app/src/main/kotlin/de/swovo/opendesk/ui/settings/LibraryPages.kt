@@ -49,6 +49,7 @@ class SavedReplyActions(
 fun SavedRepliesPage(replies: List<SavedReplyItem>, teams: List<Pair<String, String>>, canWrite: Boolean, loaded: Boolean, error: String?, actions: SavedReplyActions, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<String?>(null) } // "new" or a reply id
+    EscapeCloses(editing != null) { editing = null }
     var deleting by remember { mutableStateOf<SavedReplyItem?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     SettingsPageScaffold("Saved replies", modifier, onBack) {
@@ -119,6 +120,7 @@ class ViewActions(
 fun ViewsPage(views: List<SavedView>, teams: List<Pair<String, String>>, canEdit: (SavedView) -> Boolean, canShare: Boolean, loaded: Boolean, error: String?, actions: ViewActions, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<String?>(null) }
+    EscapeCloses(editing != null) { editing = null }
     var deleting by remember { mutableStateOf<SavedView?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     fun run(block: suspend () -> String?) { scope.launch { notice = block() } }
@@ -179,6 +181,7 @@ class ShortcutRow(val id: String, val label: String, val defaultKeys: String, va
 fun ShortcutsPage(rows: List<ShortcutRow>, loaded: Boolean, error: String?, onSet: suspend (id: String, keys: String?) -> String?, onReset: suspend (id: String) -> String?, onResetAll: suspend () -> String?, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<String?>(null) }
+    EscapeCloses(editing != null) { editing = null }
     var notice by remember { mutableStateOf<String?>(null) }
     SettingsPageScaffold("Keyboard shortcuts", modifier, onBack) {
         (notice ?: error)?.let { ErrorText(it) }

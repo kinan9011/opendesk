@@ -87,6 +87,9 @@ class InboxNavigation(
     val onTicketAction: (ShortcutAction, ticketId: String?) -> Boolean = { _, _ -> false },
     /** A section the palette opens. */
     val onSection: (de.swovo.opendesk.ui.shell.Section) -> Unit = {},
+    /** The settings pages the person may open (`settings:<menu id>`), and what picking one does. */
+    val settingsCommands: List<PaletteItem> = emptyList(),
+    val onSettingsPage: (String) -> Unit = {},
 )
 
 /**
@@ -276,7 +279,7 @@ fun InboxHost(
                 )
             }
             "palette" -> Dialog(onDismissRequest = { dialog = null }) {
-                val commands = paletteCommands()
+                val commands = paletteCommands() + navigation.settingsCommands
                 CommandPaletteContent(
                     commands = commands, results = navigation.paletteResults.map { PaletteItem("ticket:${it.id}", it.displaySubject, "#${it.number}") } + navigation.paletteOthers,
                     onQuery = navigation.onPaletteQuery, onDismiss = { dialog = null },
@@ -285,6 +288,7 @@ fun InboxHost(
                         when {
                             item.id.startsWith("ticket:") -> open(item.id.removePrefix("ticket:"))
                             item.id.startsWith("article:") || item.id.startsWith("wiki:") || item.id.startsWith("pages:") -> navigation.onPaletteOther(item.id)
+                            item.id.startsWith("settings:") -> navigation.onSettingsPage(item.id)
                             item.id == "go-inbox" -> act(ShortcutAction.GoInbox)
                             item.id == "go-mine" -> act(ShortcutAction.GoMine)
                             item.id == "new" -> act(ShortcutAction.NewTicket)

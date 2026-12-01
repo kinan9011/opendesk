@@ -29,6 +29,9 @@ fun InboxSection(container: AppContainer, onSection: (de.swovo.opendesk.ui.shell
         val source = de.swovo.opendesk.core.files.ContentResolverSource(context.contentResolver)
         container.newTicket.attach(uris.map { it.toString() }) { uri -> source.name(uri) to source.size(uri) }
     }
+    val session by container.session.state.collectAsState()
+    val featuresNow by container.features.state.collectAsState()
+    val settingsCtx = session.workspace?.let { de.swovo.opendesk.core.settings.SettingsContext(session.role, it.workspace.ticketsOn, featuresNow.ai.enabled, featuresNow.collabOn) }
     InboxHost(
         state = state, counts = counts.counts, lookups = lookups, modifier = modifier,
         callbacks = InboxCallbacks(
@@ -39,7 +42,7 @@ fun InboxSection(container: AppContainer, onSection: (de.swovo.opendesk.ui.shell
             onMailboxFolder = container.inbox::setMailboxFolder,
         ),
         pickers = InboxPickers(container.inbox::setScope, container.inbox::setFilters, container.inbox::setSort),
-        navigation = de.swovo.opendesk.ui.inbox.InboxNavigation(onSection = onSection, onPaletteQuery = container.search::setQuery, paletteResults = search.hits?.tickets.orEmpty().take(6), paletteOthers = knowledgeHits(search.hits), onPaletteOther = { id -> openKnowledgeHit(container, id) }, onTicketAction = { action, id -> ticketKeyboardAction(container, action, id, lookups) }, onGo = { action ->
+        navigation = de.swovo.opendesk.ui.inbox.InboxNavigation(onSection = onSection, onPaletteQuery = container.search::setQuery, paletteResults = search.hits?.tickets.orEmpty().take(6), paletteOthers = knowledgeHits(search.hits), onPaletteOther = { id -> openKnowledgeHit(container, id) }, onTicketAction = { action, id -> ticketKeyboardAction(container, action, id, lookups) }, settingsCommands = settingsCtx?.let { c -> de.swovo.opendesk.core.settings.SettingsPalette.entries(c).map { de.swovo.opendesk.ui.components.PaletteItem(it.first, it.second) } }.orEmpty(), onSettingsPage = { paletteId -> settingsCtx?.let { c -> openSettingsFromPalette(container, paletteId, c); onSection(de.swovo.opendesk.ui.shell.Section.Settings) } }, onGo = { action ->
             when (action) {
                 de.swovo.opendesk.ui.shortcuts.ShortcutAction.GoMail -> onSection(de.swovo.opendesk.ui.shell.Section.Mail)
                 de.swovo.opendesk.ui.shortcuts.ShortcutAction.GoContacts -> onSection(de.swovo.opendesk.ui.shell.Section.Contacts)
@@ -153,4 +156,11 @@ internal fun openKnowledgeHit(container: AppContainer, paletteId: String) {
         else -> return
     }
     container.pendingLink.value = de.swovo.opendesk.core.support.DeepLink.Target(link, null, null)
+}
+
+/** A palette pick of a settings page: only a page the person may open now, asked of the settings through the container (stamped with the workspace, consumed once). */
+internal fun openSettingsFromPalette(container: AppContainer, paletteId: String, ctx: de.swovo.opendesk.core.settings.SettingsContext) {
+    val page = de.swovo.opendesk.core.settings.SettingsPalette.pageFor(paletteId, ctx) ?: return
+    val workspace = container.session.state.value.workspace?.id ?: return
+    container.settingsRequest.value = de.swovo.opendesk.core.settings.SettingsRequest(workspace, page, null)
 }

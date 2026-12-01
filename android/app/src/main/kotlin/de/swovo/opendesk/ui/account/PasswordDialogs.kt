@@ -97,8 +97,9 @@ fun ReauthDialog(
     onDone: () -> Unit,
     onDismiss: () -> Unit,
     onPasskey: (suspend () -> ReauthStep)? = null,
+    onActivity: () -> Unit = {},
 ) {
-    Dialog(onDismissRequest = onDismiss) { ReauthForm(needsMfa, siteKey, appOrigin, humanCheck, onPassword, onCode, onDone, onDismiss, onPasskey) }
+    Dialog(onDismissRequest = onDismiss) { ReauthForm(needsMfa, siteKey, appOrigin, humanCheck, onPassword, onCode, onDone, onDismiss, onPasskey, onActivity) }
 }
 
 /** Signing in again for a change that needs a recent sign-in: the password, then a code when the account has two-factor. */
@@ -113,6 +114,8 @@ fun ReauthForm(
     onDone: () -> Unit,
     onDismiss: () -> Unit,
     onPasskey: (suspend () -> ReauthStep)? = null,
+    /** The person is typing in the prompt: told to the store, which then lets the prompt stay up for its time from here. */
+    onActivity: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var password by remember { mutableStateOf("") }
@@ -162,9 +165,9 @@ fun ReauthForm(
         Text(stringResource(R.string.reauth_title), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(if (askCode) R.string.reauth_body_code else R.string.reauth_body), style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3)
         if (askCode) {
-            OdTextField(stringResource(R.string.mfa_code), code, { code = it }, FieldKind.OneTimeCode, imeAction = ImeAction.Go, onImeAction = ::go, tag = "reauth-code")
+            OdTextField(stringResource(R.string.mfa_code), code, { code = it; onActivity() }, FieldKind.OneTimeCode, imeAction = ImeAction.Go, onImeAction = ::go, tag = "reauth-code")
         } else {
-            OdTextField(stringResource(R.string.auth_password), password, { password = it }, FieldKind.Password, imeAction = ImeAction.Go, onImeAction = ::go, tag = "reauth-password")
+            OdTextField(stringResource(R.string.auth_password), password, { password = it; onActivity() }, FieldKind.Password, imeAction = ImeAction.Go, onImeAction = ::go, tag = "reauth-password")
             HumanCheckArea(siteKey, appOrigin, check, humanCheck)
         }
         submit.error?.let { ErrorText(it) }

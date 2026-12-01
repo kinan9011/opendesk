@@ -50,6 +50,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** The app's objects, wired by hand and owned by the [android.app.Application]. */
@@ -291,6 +292,8 @@ class AppContainer(private val context: Context) {
     val push = PushManager(session, FirebaseTokenSource(), http, appInfo, configured = firebaseStarted, permitted = { PushNotifications.permitted(context) })
 
     init {
+        // A secret on screen follows the session: a membership event that takes the workspace away and the workspace picker fire neither onLeave nor onReady.
+        secrets.followSession(scope, session.state)
         scope.launch { themeMode.value = prefs.themeMode() }
         AccountWipes.install(session, drafts, attachments, scope)
         PushNotifications.ensureChannel(context)

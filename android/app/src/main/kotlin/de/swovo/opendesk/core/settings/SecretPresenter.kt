@@ -9,6 +9,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -114,8 +117,19 @@ class SecretPresenter(
     /** Who asked for a secret: the account, and the workspace when it is a workspace's. */
     data class Owner(val accountId: String, val workspaceId: String? = null)
 
+    /** What a secret on screen belongs to, as the session shows it: the open account and workspace, and whether the workspace is the one in use (the picker is not). */
+    data class SessionKey(val accountId: String?, val workspaceId: String?, val ready: Boolean)
+
     /** A code the person types while the secret is still up (the authenticator's six digits that turn two-factor on): [submit] returns an error line, or null when it worked. */
-    class CodeEntry(val label: String, val submit: suspend (String) -> String?)
+    class CodeEntry(val label: String, val submitFor: suspend (Shown, String) -> String?) {
+        /** For a submit that needs nothing of the setup it belongs to. */
+        constructor(label: String, submit: suspend (String) -> String?) : this(label, { _, code -> submit(code) })
+
+        /** The setup this entry was offered with (set when it is shown). */
+        @Volatile internal var attachedTo: Shown? = null
+
+        suspend fun submit(code: String): String? = submitFor(attachedTo ?: error("not shown"), code)
+    }
 
     /** [qr] is the `otpauth://` address to draw as a code on the device (memory only, never a link or an intent). */
     class Shown(val title: String, val kind: Kind, val items: List<Item>, val qr: Secret? = null, val codeEntry: CodeEntry? = null, val owner: Owner? = null) {
@@ -154,20 +168,23 @@ class SecretPresenter(
 
     /**
      * Shows [items] for [owner]. [ShowResult.Stale] when [owner] is not the open account or workspace, [ShowResult.Busy] when another secret is up.
-     * [replacing] swaps a secret of that kind that belongs to the same [owner] (the seed of a setup by its recovery codes) in the same step.
+     * [replacing] swaps that very secret (the seed of a setup by its own recovery codes, compared by identity, not by kind) when it is the one on screen and
+     * belongs to the same [owner], in the same step.
      */
     @Synchronized fun offer(
         title: String, kind: Kind, items: List<Item>, qr: Secret? = null, codeEntry: CodeEntry? = null,
-        owner: Owner? = null, replacing: Kind? = null,
+        owner: Owner? = null, replacing: Shown? = null,
     ): ShowResult {
         if (stale(owner)) return ShowResult.Stale
         val current = mutable.value
         if (current != null) {
-            if (replacing == null || current.kind != replacing || current.owner != owner) return ShowResult.Busy
+            if (replacing == null || current !== replacing || current.owner != owner) return ShowResult.Busy
             drop()
         }
         codeMutable.value = CodeState()
-        mutable.value = Shown(title, kind, items, qr, codeEntry, owner)
+        val shown = Shown(title, kind, items, qr, codeEntry, owner)
+        codeEntry?.attachedTo = shown
+        mutable.value = shown
         if (inBackground) {
             // It arrived while the app is away: the same five minutes, from now.
             shownAt = clock()
@@ -217,7 +234,7 @@ class SecretPresenter(
         val entry = current.codeEntry!!
         scope.launch {
             val problem = try {
-                entry.submit(code)
+                entry.submitFor(current, code)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Throwable) {
@@ -264,6 +281,16 @@ class SecretPresenter(
         wipeJob?.cancel()
         wipeJob = scope.launch { delay(backgroundMs); wipeAfterBackground(token) }
     }
+
+    /**
+     * Wipes whatever is on screen when the session's [SessionKey] changes (the first value is only the baseline): a membership event that takes a
+     * workspace away and the workspace picker fire neither `onLeave` nor `onReady`, and a secret must not stay over a context it was not made for.
+     */
+    fun followSession(scope: CoroutineScope, session: kotlinx.coroutines.flow.Flow<de.swovo.opendesk.core.session.SessionState>): Job =
+        follow(scope, session.map { SessionKey(it.activeAccountId, it.workspace?.id, it.phase == de.swovo.opendesk.core.session.Phase.Ready) })
+
+    fun follow(scope: CoroutineScope, keys: kotlinx.coroutines.flow.Flow<SessionKey>): Job =
+        scope.launch { keys.distinctUntilChanged().drop(1).collect { wipe() } }
 
     /** The token of the timer that is armed now (for tests of a timer that was already waiting when the app came back). */
     internal val timerToken: Long get() = synchronized(this) { wipeToken }

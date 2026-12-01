@@ -30,10 +30,11 @@ fun goSection(action: ShortcutAction): Section? = when (action) {
 /**
  * The keyboard of the knowledge base, the wiki and reports: the web's `g` chords and its `page.*` keys, heard while no text field has the
  * focus. In a field only Escape acts, and only by leaving the field (never by closing what is open under it). [onAction] answers true when it
- * handled the action; the open page is the target of every page key, so nothing here keeps a cursor of its own.
+ * handled the action; the open page is the target of every page key, so nothing here keeps a cursor of its own. [onEscape] answers true when it closed
+ * something (Escape outside a field).
  */
 @Composable
-fun KnowledgeKeyScope(onSection: (Section) -> Unit, onAction: (ShortcutAction) -> Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun KnowledgeKeyScope(onSection: (Section) -> Unit, onAction: (ShortcutAction) -> Boolean, modifier: Modifier = Modifier, onEscape: (() -> Boolean)? = null, content: @Composable () -> Unit) {
     val typing = rememberTypingTracker()
     val shortcuts = remember { Shortcuts() }
     val rootFocus = remember { FocusRequester() }
@@ -45,6 +46,8 @@ fun KnowledgeKeyScope(onSection: (Section) -> Unit, onAction: (ShortcutAction) -
             modifier.fillMaxSize().onPreviewKeyEvent { event ->
                 val input = event.toInput() ?: return@onPreviewKeyEvent false
                 val context = if (typing.typing) ShortcutContext.Typing else ShortcutContext.Page
+                // Escape is bound in no page context of the registry; a screen that has something to close on it says so here (never while a field has the focus).
+                if (context == ShortcutContext.Page && input.key == "escape" && onEscape?.invoke() == true) return@onPreviewKeyEvent true
                 val action = shortcuts.resolve(input, context) ?: return@onPreviewKeyEvent false
                 if (context == ShortcutContext.Typing) {
                     if (action == ShortcutAction.Escape) { focusManager.clearFocus(); runCatching { rootFocus.requestFocus() }; true } else false

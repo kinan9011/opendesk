@@ -91,12 +91,14 @@ class AuthScreenTest {
     private fun click(tag: String) { rule.onNodeWithTag(tag).performClick(); rule.waitForIdle() }
 
     @Test fun fieldsDeclareInputTypesAndAutofillHints() {
-        for (kind in FieldKind.entries) assertEquals("$kind", kind in setOf(FieldKind.RecoveryCode, FieldKind.Address), contentTypeFor(kind) == null)
+        for (kind in FieldKind.entries) assertEquals("$kind", kind in setOf(FieldKind.RecoveryCode, FieldKind.Address, FieldKind.Number, FieldKind.Decimal), contentTypeFor(kind) == null)
         assertEquals(KeyboardType.Email, keyboardTypeFor(FieldKind.Email))
         assertEquals(KeyboardType.Password, keyboardTypeFor(FieldKind.Password))
         assertEquals(KeyboardType.Password, keyboardTypeFor(FieldKind.NewPassword))
         assertEquals(KeyboardType.NumberPassword, keyboardTypeFor(FieldKind.OneTimeCode))
         assertEquals(KeyboardType.Uri, keyboardTypeFor(FieldKind.Address))
+        assertEquals("a number box has a number keyboard, never a spinner", KeyboardType.Number, keyboardTypeFor(FieldKind.Number))
+        assertEquals(KeyboardType.Decimal, keyboardTypeFor(FieldKind.Decimal))
         assertTrue(isSecret(FieldKind.Password) && isSecret(FieldKind.NewPassword) && isSecret(FieldKind.RecoveryCode))
         assertTrue(!isSecret(FieldKind.Email))
         show(FakeActions())

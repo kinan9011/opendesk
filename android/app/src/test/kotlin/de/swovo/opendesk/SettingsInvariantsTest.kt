@@ -121,6 +121,8 @@ class SettingsInvariantsTest {
         val table = mapOf(
             "core/stores/settings/DeveloperStores.kt" to mapOf("ApiKeysStore" to listOf("create", "update", "revoke"), "WebhooksStore" to listOf("create", "update")),
             "core/stores/settings/MembersStore.kt" to mapOf("MembersStore" to listOf("setRole", "removeMember", "leave")),
+            "core/stores/settings/AiProviderStore.kt" to mapOf("AiProviderStore" to listOf("save", "remove")),
+            "core/stores/settings/IntegrationsStore.kt" to mapOf("IntegrationsStore" to listOf("delete")),
             "core/stores/settings/WorkspaceSettingsStore.kt" to mapOf("WorkspaceSettingsStore" to listOf("transfer", "deleteWorkspace")),
             "core/stores/settings/SecurityStore.kt" to mapOf("SecurityStore" to listOf("changePassword", "beginTotp", "enableTotp", "disableTotp", "addPasskey", "deletePasskey", "revokeOthers", "deleteAccount")),
         )
@@ -132,10 +134,10 @@ class SettingsInvariantsTest {
                 assertTrue("$cls.$fn does not go through stepUp.await", "stepUp.await(" in functionText(classText(code, cls), fn))
             }
         }
-        assertEquals(18, checked)
+        assertEquals(21, checked)
         // And every call names the binding it re-checks before a retry.
         val calls = storeFiles.flatMap { f -> Regex("""stepUp\.await\(([^)]*)\)""").findAll(text(f)).map { it.groupValues[1] } }
-        assertEquals("every step-up call was found", 18, calls.size)
+        assertEquals("every step-up call was found", 21, calls.size)
         assertEquals(emptyList<String>(), calls.filterNot { it.startsWith("bound.workspaceCheck") || it.startsWith("bound.accountCheck") })
         // A step-up write that carries an idempotency key hands its key to the wrapper, so a refusal that asked for a sign-in is never replayed.
         for ((path, key) in listOf("core/stores/settings/DeveloperStores.kt" to "createKey", "core/stores/settings/WorkspaceSettingsStore.kt" to "transferKey")) {
@@ -151,6 +153,98 @@ class SettingsInvariantsTest {
         assertTrue("taken with getAndUpdate", "mutablePrompt.getAndUpdate { null }" in account)
         assertTrue("denied with compareAndSet", "mutablePrompt.compareAndSet(prompt, null)" in account)
         assertTrue("never read and then cleared in two steps", !Regex("""mutablePrompt\.value = null""").containsMatchIn(account))
+    }
+
+    // W5b-0 (a): the session is watched for the secret's sake, so a change nobody calls onLeave or onReady for still drops it.
+    @Test fun theContainerWatchesTheSessionForTheSecret() {
+        val container = file("app/AppContainer.kt")
+        assertTrue(Regex("""secrets\.followSession\(scope, session\.state\)""").containsMatchIn(container))
+        val presenter = file("core/settings/SecretPresenter.kt")
+        assertTrue("every change of the key wipes", Regex("""distinctUntilChanged\(\)\.drop\(1\)\.collect \{ wipe\(\) \}""").containsMatchIn(presenter))
+        assertTrue("the key is the account, the workspace and whether it is the one in use", Regex("""SessionKey\(it\.activeAccountId, it\.workspace\?\.id, it\.phase == de\.swovo\.opendesk\.core\.session\.Phase\.Ready\)""").containsMatchIn(presenter))
+    }
+
+    // W5b-0 (f): the prompt and its timer are set in one block, and taken or denied under the same lock.
+    @Test fun thePromptAndItsTimerAreSetInOneBlock() {
+        val account = file("core/stores/AccountStore.kt")
+        assertTrue(Regex("""synchronized\(this\) \{ mutablePrompt\.getAndUpdate \{ prompt \}\.also \{ raisedAt = clock\(\); armExpiry\(prompt\) \} \}""").containsMatchIn(account))
+        assertTrue("taking a prompt (with its age) is under the lock", Regex("""takeAged\(\): Pair<ReauthPrompt, Long>\? = synchronized\(this\)""").containsMatchIn(account))
+        assertTrue("and every way of taking one goes through it", Regex("""takePrompt\(\): ReauthPrompt\? = takeAged\(\)\?\.first""").containsMatchIn(account) && Regex("""val \(prompt, age\) = takeAged\(\) \?: return""").containsMatchIn(account))
+        assertTrue("denying is under the lock", Regex("""val taken = synchronized\(this\) \{ mutablePrompt\.compareAndSet""").containsMatchIn(account))
+    }
+
+    // W5b-0 (c): a key StepUp was given is reset by StepUp, before the caller hears of the success; no caller resets it after the wait.
+    @Test fun noCallerResetsAKeyThatStepUpOwns() {
+        val stepUp = file("core/settings/StepUp.kt")
+        assertTrue(Regex("""keys\.forEach \{ it\.reset\(\) \}\s*\n\s*finish\(Outcome\.Done""").containsMatchIn(stepUp))
+        assertEquals(emptyList<String>(), offenders(listOf("core/stores/settings/DeveloperStores.kt", "core/stores/settings/WorkspaceSettingsStore.kt")) { Regex("""\b(createKey|transferKey)\.reset\(\)""").containsMatchIn(it) })
+    }
+
+    // W5b-0 keyboard: nothing typed is taken for a key, and a page with a record open lets Escape close it.
+    @Test fun everySettingsTextInputTracksTypingAndEveryRecordPageRegistersEscape() {
+        assertEquals("every input is the shared field, which tracks typing", emptyList<String>(), offenders(listOf("ui/settings")) { Regex("""\b(Outlined|Basic)?TextField\(""").containsMatchIn(it) })
+        assertTrue(".trackTyping()" in file("ui/auth/AuthComponents.kt"))
+        for (page in listOf("PeoplePages.kt", "LibraryPages.kt", "DeveloperPages.kt", "InboxPages.kt", "RoutingPages.kt", "AiPages.kt")) assertTrue("$page registers its open records", "EscapeCloses(" in file("ui/settings/$page"))
+        assertEquals("one handler per record state of the pages that have one", 16, sources.filter { rel(it).startsWith("ui/settings/") && rel(it) != "ui/settings/SettingsEscape.kt" }.sumOf { Regex("""EscapeCloses\(""").findAll(text(it)).count() })
+    }
+
+    @Test fun thePaletteAndALinkOpenOnlyWhatTheCatalogAllows() {
+        val sections = file("app/Sections.kt")
+        assertTrue("a palette pick is checked against the menu the person may open", "SettingsPalette.pageFor(paletteId, ctx)" in sections)
+        val section = file("app/SettingsSection.kt")
+        assertTrue("a record link is validated, stamped with the workspace and forgotten with it", Regex("""remember\(state\.workspace\?\.id\) \{ mutableStateOf<Pair<String, String>\?>\(null\) \}""").containsMatchIn(section) && "Ids.ok(it)" in section)
+    }
+
+    // A page is listed only when built, and built means it has a branch that draws it: flipping the flag alone would list a page that shows nothing.
+    @Test fun everyBuiltWorkspacePageHasASectionBranch() {
+        val section = file("app/SettingsSection.kt")
+        val built = de.swovo.opendesk.core.settings.SettingsPage.entries.filter { it.built }
+        val missing = built.filter { !Regex("""SettingsPage\.${it.name}\b[^\n{]*->""").containsMatchIn(section) }.map { it.name }
+        assertEquals(emptyList<String>(), missing)
+    }
+
+    // W5b: the form engine's creates and the label merge carry a key per attempt.
+    @Test fun everySpecCreateAndMergeCarriesAKey() {
+        val spec = file("core/stores/settings/spec/SpecListStore.kt")
+        assertTrue(Regex("""api\.post<JsonObject>\(config\.listPath, body, bound\.scope, idempotencyKey = createKey\.forBody\(body\.toString\(\)\)\)""").containsMatchIn(spec))
+        assertTrue("a successful create resets its key", "createKey.reset()" in spec)
+        val labels = file("core/stores/settings/LabelsStore.kt")
+        assertTrue(Regex("""idempotencyKey = mergeKey\.forBody\("[$]sourceId>[$]intoId"\)""").containsMatchIn(labels))
+    }
+
+    // W5b: the new stores keep typed text in memory only and hold no secret.
+    @Test fun theInboxStoresSealNoTextAndPersistNothing() {
+        val bad = offenders(listOf("core/stores/settings/spec", "core/stores/settings/LabelsStore.kt", "core/stores/settings/CustomFieldsStore.kt", "core/stores/settings/BusinessHoursStore.kt", "core/stores/settings/AiProviderStore.kt", "core/stores/settings/IntegrationsStore.kt", "core/stores/settings/StarterSpaceStore.kt")) {
+            Regex("""\bDraftStore\b|\bSealedStore\b|\bPrefs\b|SharedPreferences|\bFile\(""").containsMatchIn(it)
+        }
+        assertEquals(emptyList<String>(), bad)
+    }
+
+    // W5b-7: the provider key typed by an admin is write-only: dropped from the form before the call leaves, redacted when printed, and not a field of any state.
+    @Test fun theTypedProviderKeyIsClearedBeforeTheCallLeavesAndHeldNowhere() {
+        val page = file("ui/settings/AiPages.kt")
+        assertTrue(Regex("""val typed = input\(\)\s*\n\s*key = """"").containsMatchIn(page))
+        val store = file("core/stores/settings/AiProviderStore.kt")
+        assertTrue("override fun toString() = \"ProviderInput(\$kind)\"" in store)
+        assertTrue("no state holds the key", !Regex("""data class \w+State\([^)]*apiKey""").containsMatchIn(store))
+        assertEquals("the key is sent only in the body of the two calls that need it", 2, Regex("""put\("api_key"""").findAll(store).count() + Regex("""body\(input\)|body\(i\)""").findAll(store).count() - 1)
+    }
+
+    // W5b (lesson 26): a claim in the contract is as strong as the tests behind it.
+    @Test fun theTypedDiffClaimIsTheOneTheTestsProve() {
+        val contract = File(root, "../../../../../../../../contracts/native.md").takeIf { it.isFile } ?: File("../../contracts/native.md").takeIf { it.isFile } ?: File("contracts/native.md")
+        assertTrue("the contract file was found", contract.isFile)
+        val text = contract.readText().replace("\n  ", " ")
+        for (claim in listOf("A field has one type", "An update carries only the keys the person touched whose value differs from the record's", "a list the server replaces whole", "is sent whole and only after it was read again")) assertTrue(claim, claim in text)
+        val tests = File(root.parentFile.parentFile.parentFile.parentFile.parentFile, "test/kotlin/de/swovo/opendesk/core/settings/spec/SpecEngineTest.kt").takeIf { it.isFile } ?: File("src/test/kotlin/de/swovo/opendesk/core/settings/spec/SpecEngineTest.kt")
+        val source = tests.readText()
+        for (name in listOf("encodeKeepsTheJsonTypeOfItsSpec", "aValueOfAnotherKindIsRefused", "onlyTouchedAndChangedKeys", "nullOnlyForANullableFieldThatWasCleared", "aWholeCollectionIsNeverPartial", "aCombinationTheServerRefusesIsNeverSent")) assertTrue(name, "fun $name" in source)
+    }
+
+    // W5b: no encoded value is made by turning a number into text.
+    @Test fun theEngineNeverTurnsAValueIntoTextToSendIt() {
+        val bad = offenders(listOf("core/settings/spec", "core/stores/settings/spec")) { Regex("""JsonPrimitive\([^)]*toString\(\)""").containsMatchIn(it) }
+        assertEquals(emptyList<String>(), bad)
     }
 
     @Test fun noPlanNamesInSettings() {
@@ -227,5 +321,28 @@ class SettingsInvariantsTest {
         val glue = file("app/SettingsSection.kt")
         assertTrue(!Regex("""LinkPolicy|Uri\.parse|toUri""").containsMatchIn(glue))
         assertEquals(emptyList<String>(), offenders { Regex("""WebTarget\.path\([^,]+,\s*[a-z]""").containsMatchIn(it) })
+    }
+
+    @Test fun theProfilePhotoAndLogoPickersAreBoundWhereTheyOpen() {
+        // Round 2 B: the account (and, for the logo, the workspace) is taken when the picker opens and checked before and after the image is prepared (`PickedImage.deliver`).
+        val glue = file("app/SettingsSection.kt")
+        assertEquals("both pickers deliver through the one helper", 2, Regex("""PickedImage\.deliver\(""").findAll(glue).count())
+        assertTrue("the profile photo is bound to the account", Regex("""photoFor = container\.session\.state\.value\.let \{ de\.swovo\.opendesk\.core\.stores\.PhotoTarget\(it\.activeAccountId, null""").containsMatchIn(glue))
+        assertTrue("the logo is bound to the account and the workspace", Regex("""logoFor = container\.session\.state\.value\.let \{ de\.swovo\.opendesk\.core\.stores\.PhotoTarget\(it\.activeAccountId, it\.workspace\?\.id""").containsMatchIn(glue))
+        assertTrue(Regex("""t\.stillOpenAccount\(container\.session\.state\.value\.activeAccountId\)""").containsMatchIn(glue))
+        assertTrue(Regex("""t\.stillOpen\(it\.activeAccountId, it\.workspace\?\.id\)""").containsMatchIn(glue))
+        assertEquals("neither picker resolves its store after the image came back", 0, Regex("""container\.(profileStore|workspaceStore)\(\)\?\.let""").findAll(glue).count())
+        val helper = file("core/stores/DirectoryDetails.kt")
+        assertTrue("the launch is undispatched", Regex("""start = kotlinx\.coroutines\.CoroutineStart\.UNDISPATCHED""").containsMatchIn(helper))
+        assertEquals("the target is checked before and after the image is prepared", 2, Regex("""!stillOpen\(target\)""").findAll(helper).count())
+    }
+
+    @Test fun theAiPageIsGatedOnItsOwnReadAndNotOnAnotherStoresCopy() {
+        // Round 2 A: the page says "AI is off" from the `enabled` of its own `/v1/ai/config` read; the features store is not consulted in its branch.
+        assertTrue(!Regex("""\baiOn\b""").containsMatchIn(file("ui/settings/AiPages.kt")))
+        val glue = file("app/SettingsSection.kt")
+        val branch = Regex("""SettingsPage\.Ai -> \{[\s\S]*?SettingsPage\.Integrations -> \{""").find(glue)?.value ?: ""
+        assertTrue(branch.contains("aiSettingsStore()"))
+        assertEquals("the AI branch never reads the features store", 0, Regex("""container\.features""").findAll(branch).count())
     }
 }

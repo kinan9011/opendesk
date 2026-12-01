@@ -73,7 +73,11 @@ class AccountStore(
     private val promptTtlMs: Long = PROMPT_TTL_MS,
     /** How long a prompt may be without a screen that can show it before it is denied (another screen may take over within it). */
     private val hostGraceMs: Long = HOST_GRACE_MS,
+    /** A prompt is denied this long after it was raised even if a step is still in flight (a passkey sheet left open for hours never retries an old action). */
+    private val promptMaxMs: Long = PROMPT_MAX_MS,
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
+    @Volatile private var raisedAt = 0L
     private val hosts = java.util.concurrent.atomic.AtomicInteger(0)
     private var expiryJob: kotlinx.coroutines.Job? = null
 
@@ -93,8 +97,10 @@ class AccountStore(
             // for an account that has it on, so a local "off" is read again first (the flag may be old) and trusted only if it still says off.
             if (error.code == "mfa_required" && !hasTwoFactor()) throw TwoFactorNeeded()
             val prompt = ReauthPrompt(error.code == "mfa_required", session.state.value.activeAccountId, onDenied, onFailed, session.state.value.workspace?.id, action)
-            mutablePrompt.getAndUpdate { prompt }?.onDenied?.invoke()
-            armExpiry(prompt)
+            // The prompt and its timer are set in one step: a second prompt raised meanwhile can never leave its own timer cancelled by the first one's.
+            val replaced = synchronized(this) { mutablePrompt.getAndUpdate { prompt }.also { raisedAt = clock(); armExpiry(prompt) } }
+            replaced?.onDenied?.invoke()
+            if (hosts.get() == 0) denyIfNoHostLater(prompt)
         }
     }
 
@@ -105,16 +111,52 @@ class AccountStore(
     }
 
     /** Takes the prompt away in one step: of the callers that race for it (the retry, a dismissal, a drop, the timeout) exactly one gets it and so exactly one of run and onDenied happens. */
-    private fun takePrompt(): ReauthPrompt? {
-        val prompt = mutablePrompt.getAndUpdate { null } ?: return null
+    private fun takePrompt(): ReauthPrompt? = takeAged()?.first
+
+    /** The same, with the prompt's age at the moment it was taken (read in the same step, so it is the age of this prompt and no later one). */
+    private fun takeAged(): Pair<ReauthPrompt, Long>? = synchronized(this) {
+        val prompt = mutablePrompt.getAndUpdate { null } ?: return@synchronized null
         cancelExpiry()
-        return prompt
+        prompt to clock() - raisedAt
+    }
+
+    /** Test seam: runs just before a prompt's expiry is armed. */
+    @Volatile internal var beforeArm: ((ReauthPrompt) -> Unit)? = null
+
+    /** The sign-in steps that are out right now (a password, a code, a passkey): the prompt does not expire under one. */
+    private val stepsInFlight = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /**
+     * The person is working on the prompt (typing in it, a step finished): the time counts from now. A prompt expires after [promptTtlMs] without
+     * activity, not that long after it was raised.
+     */
+    fun promptActivity() {
+        synchronized(this) { mutablePrompt.value?.let { armExpiry(it) } }
+    }
+
+    /** Work the person is doing for the prompt that is not a request of the store's own (the system's passkey sheet): the prompt does not expire under it. */
+    suspend fun <T> working(block: suspend () -> T): T = step(block)
+
+    private suspend fun <T> step(block: suspend () -> T): T {
+        stepsInFlight.incrementAndGet()
+        try {
+            return block()
+        } finally {
+            stepsInFlight.decrementAndGet()
+            promptActivity()
+        }
     }
 
     private fun armExpiry(prompt: ReauthPrompt) {
+        beforeArm?.invoke(prompt)
         synchronized(this) {
             expiryJob?.cancel()
-            expiryJob = scope.launch { kotlinx.coroutines.delay(promptTtlMs); deny(prompt) }
+            expiryJob = scope.launch {
+                while (true) {
+                    kotlinx.coroutines.delay(promptTtlMs)
+                    if (stepsInFlight.get() == 0 || clock() - raisedAt >= promptMaxMs) { deny(prompt); return@launch }
+                }
+            }
         }
     }
 
@@ -122,7 +164,18 @@ class AccountStore(
 
     /** Denies this prompt if it is still the one up (a prompt that was already taken is not touched). */
     private fun deny(prompt: ReauthPrompt) {
-        if (mutablePrompt.compareAndSet(prompt, null)) { cancelExpiry(); prompt.onDenied() }
+        val taken = synchronized(this) { mutablePrompt.compareAndSet(prompt, null).also { if (it) cancelExpiry() } }
+        if (taken) prompt.onDenied()
+    }
+
+    /** The prompt is denied if no screen that can show it is there when [hostGraceMs] is over (another may attach within it). */
+    private fun denyIfNoHostLater(prompt: ReauthPrompt? = mutablePrompt.value) {
+        // The prompt this timer was started for: a timer of an earlier prompt never denies a newer one before its own grace is over.
+        prompt ?: return
+        scope.launch {
+            kotlinx.coroutines.delay(hostGraceMs)
+            if (hosts.get() == 0) deny(prompt)
+        }
     }
 
     /** A screen that can show the sign-in prompt is on screen (see ReauthHost); the prompt is denied when none is for [hostGraceMs] while it is up. */
@@ -130,10 +183,7 @@ class AccountStore(
 
     fun hostDetached() {
         if (hosts.decrementAndGet() > 0) return
-        scope.launch {
-            kotlinx.coroutines.delay(hostGraceMs)
-            if (hosts.get() == 0) mutablePrompt.value?.let { deny(it) }
-        }
+        denyIfNoHostLater()
     }
 
     /** The prompt is dismissed: the action does not run and the state stays as it was. */
@@ -185,7 +235,9 @@ class AccountStore(
      * Signs in again with the password on this device, then ends the old session. [Code] when the
      * account has two-factor on. The human check is the instance's Turnstile token when it has one.
      */
-    suspend fun reauthenticate(password: String, humanToken: String?): ReauthStep {
+    suspend fun reauthenticate(password: String, humanToken: String?): ReauthStep = step { reauthenticateNow(password, humanToken) }
+
+    private suspend fun reauthenticateNow(password: String, humanToken: String?): ReauthStep {
         val state = session.state.value
         val email = state.user?.email ?: throw ApiError.SignedOut()
         val needsCheck = state.authConfig?.humanCheckRequired == true
@@ -203,7 +255,9 @@ class AccountStore(
         return ReauthStep.Done
     }
 
-    suspend fun reauthenticateWithCode(token: Secret, code: String) {
+    suspend fun reauthenticateWithCode(token: Secret, code: String) = step { reauthenticateWithCodeNow(token, code) }
+
+    private suspend fun reauthenticateWithCodeNow(token: Secret, code: String) {
         val result: AuthResult = api.post("v1/auth/mfa", jsonBody("mfa_token" to token.reveal(), "code" to cleanCode(code)), WorkspaceScope.None, authorized = false)
         val previous = pendingPrevious
         pendingPrevious = null
@@ -225,7 +279,9 @@ class AccountStore(
 
     /** Runs the retry of the prompt that asked for the sign-in, once it is done. */
     suspend fun retryAfterReauth() {
-        val prompt = takePrompt() ?: return
+        val (prompt, age) = takeAged() ?: return
+        // The cap is absolute: a prompt raised more than [promptMaxMs] ago is never retried, whatever step was in flight when it ran out.
+        if (age >= promptMaxMs) { prompt.onDenied(); return }
         // A prompt raised under another account or workspace is never run: its action belongs to a session or a workspace that is not the open one.
         if (!isOpen(prompt)) { prompt.onDenied(); return }
         val failed = prompt.onFailed
@@ -260,7 +316,9 @@ class AccountStore(
      * belongs to is read from the answer: a session of anyone else is ended and refused ([ReauthMismatch]) and the open session is untouched.
      * [ReauthStep.Code] when the account's second factor is still asked.
      */
-    suspend fun reauthenticateWithPasskey(token: Secret, credential: JsonElement): ReauthStep {
+    suspend fun reauthenticateWithPasskey(token: Secret, credential: JsonElement): ReauthStep = step { reauthenticateWithPasskeyNow(token, credential) }
+
+    private suspend fun reauthenticateWithPasskeyNow(token: Secret, credential: JsonElement): ReauthStep {
         val previous = currentSessionId()
         val result: AuthResult = api.post("v1/auth/passkey/login/finish", jsonBody("passkey_token" to token.reveal(), "credential" to credential), WorkspaceScope.None, authorized = false)
         val mfa = result.mfaToken
@@ -307,6 +365,7 @@ class AccountStore(
 
     companion object {
         const val PROMPT_TTL_MS = 3 * 60_000L
+        const val PROMPT_MAX_MS = 10 * 60_000L
         const val HOST_GRACE_MS = 2_000L
     }
 }

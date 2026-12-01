@@ -23,6 +23,8 @@ class DirectoryHub(private val scope: CoroutineScope) {
     private val contactDetails = ConcurrentHashMap<String, ContactDetailStore>()
     private val companyDetails = ConcurrentHashMap<String, CompanyDetailStore>()
     @Volatile private var key: String? = null
+    /** The workspace the hub is started for: a detail store made now is bound to it. */
+    @Volatile private var workspaceId: String? = null
 
     /** Starts for [workspaceId] (once); a different workspace (or account) starts over, empty. */
     @Synchronized fun ensure(api: ApiClient, accountKey: String, workspaceId: String) {
@@ -30,23 +32,24 @@ class DirectoryHub(private val scope: CoroutineScope) {
         if (next == key) return
         reset()
         key = next
+        this.workspaceId = workspaceId
         contacts.start(api); companies.start(api)
         scope.launch { contactLabels.load(api, DirectoryEntity.Contact); companyLabels.load(api, DirectoryEntity.Company) }
     }
 
     /** Forgets everything (an account or a workspace ended). */
     @Synchronized fun reset() {
-        key = null
+        key = null; workspaceId = null
         contacts.stop(); companies.stop(); contactLabels.clear(); companyLabels.clear(); edits.clearAll()
         contactDetails.clear(); companyDetails.clear()
     }
 
     fun contactDetail(api: ApiClient, id: String): ContactDetailStore = contactDetails.getOrPut(id) {
-        ContactDetailStore(id, api, scope, onGone = { contacts.remove(it) }, onChanged = { contacts.replace(it) })
+        ContactDetailStore(id, api, scope, onGone = { contacts.remove(it) }, onChanged = { contacts.replace(it) }, workspaceId = workspaceId)
     }
 
     fun companyDetail(api: ApiClient, id: String): CompanyDetailStore = companyDetails.getOrPut(id) {
-        CompanyDetailStore(id, api, scope, onGone = { companies.remove(it) }, onChanged = { companies.replace(it) })
+        CompanyDetailStore(id, api, scope, onGone = { companies.remove(it) }, onChanged = { companies.replace(it) }, workspaceId = workspaceId)
     }
 
     fun close(id: String) { contactDetails.remove(id); companyDetails.remove(id) }

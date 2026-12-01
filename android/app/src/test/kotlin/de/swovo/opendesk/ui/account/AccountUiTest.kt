@@ -218,6 +218,19 @@ class AccountUiTest {
         assertEquals(listOf("pw:secret", "code:t:123456", "done"), events)
     }
 
+    @Test fun typingInTheReauthPromptIsToldToTheStoreAsActivity() {
+        var activity = 0
+        rule.setContent {
+            OpendeskTheme {
+                ReauthForm(false, null, "https://app.opendesk.sh", FakeCheck, onPassword = { _, _ -> ReauthStep.Done }, onCode = { _, _ -> }, onDone = { }, onDismiss = { }, onActivity = { activity++ })
+            }
+        }
+        assertEquals(0, activity)
+        rule.onNodeWithTag("reauth-password").performTextInput("abc")
+        rule.waitForIdle()
+        assertTrue("typing counts as activity", activity >= 1)
+    }
+
     @Test fun reauthWithAHumanCheckWaitsForItsToken() {
         val events = mutableListOf<String?>()
         rule.setContent {

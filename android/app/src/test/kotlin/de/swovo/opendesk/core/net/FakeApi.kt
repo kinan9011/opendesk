@@ -43,6 +43,8 @@ class FakeApi {
     @Volatile var meDown = false
     /** When set, the two-factor setup and enable calls wait for it before answering: a request that is still out while the person signs out. */
     @Volatile var hold: java.util.concurrent.CountDownLatch? = null
+    /** Keeps a password sign-in (the step of a sign-in prompt) in flight until the latch opens. */
+    @Volatile var holdLogin: java.util.concurrent.CountDownLatch? = null
     /** Whose session the next passkey sign-in makes (a discoverable passkey can belong to anyone); the first user when unset. */
     @Volatile var passkeyUserId: String? = null
     /** A sign-in answer without the user (an older or odd server): it cannot be matched to the open account. */
@@ -71,6 +73,7 @@ class FakeApi {
         requests += request
         val body = request.bodyText.takeIf { it.isNotBlank() }?.let { Json.parseToJsonElement(it).jsonObject }
         body?.let { bodies.getOrPut(request.route) { CopyOnWriteArrayList() } += it }
+        if (request.route == "POST /v1/auth/login") holdLogin?.await()
         if (request.route == "POST /v1/auth/totp/setup" || request.route == "POST /v1/auth/totp/enable") hold?.await()
         if (turnstileRequired && request.route in setOf("POST /v1/auth/login", "POST /v1/auth/register", "POST /v1/auth/password/forgot")) {
             val token = body?.get("turnstile_token")?.jsonPrimitive?.content

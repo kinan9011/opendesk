@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,9 +71,19 @@ fun MembersPage(
     actions: MemberActions,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    /** A link named this member: its row opens once the list is read, and the request is then used up (found or not). */
+    openRecord: String? = null,
+    onRecordOpened: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf<String?>(null) }
+    EscapeCloses(open != null) { open = null }
+    LaunchedEffect(openRecord, loaded, members) {
+        val id = openRecord ?: return@LaunchedEffect
+        if (!loaded) return@LaunchedEffect // the list is not read yet: the request waits
+        if (members.any { it.user.id == id }) open = id
+        onRecordOpened()
+    }
     var notice by remember { mutableStateOf<String?>(null) }
     var confirming by remember { mutableStateOf<ConfirmFor?>(null) }
     fun run(block: suspend () -> String?) { scope.launch { notice = block() } }
@@ -171,6 +182,7 @@ fun TeamsPage(
 ) {
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<String?>(null) } // "new" or a team id
+    EscapeCloses(editing != null) { editing = null }
     var deleting by remember { mutableStateOf<TeamFull?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     fun run(block: suspend () -> String?) { scope.launch { notice = block() } }

@@ -101,15 +101,19 @@ class WikiPageStore(
         }
     }
 
+    @Volatile private var goneInProgress = false
+
     /** Gone for this person: the tree forgets the page and its subpages, the saver stops, and only a memory copy of the typing remains. */
     fun markGone() {
-        if (mutable.value.gone) return
+        if (mutable.value.gone || goneInProgress) return
+        goneInProgress = true
         val typed = saver?.typedText()
         saver?.haltGone()
         saver = null; saverState.value = null
         pendingComment = null; commentJob?.cancel()
+        // The tree and favorites forget the page first: whoever sees this page gone sees the tree without it. (The tree calls back into this store; goneInProgress turns that into a no-op.)
+        try { wiki.gone(id) } finally { goneInProgress = false }
         mutable.value = WikiPageState(page = null, loading = false, gone = true, typedCopy = typed)
-        wiki.gone(id)
         scope.launch { runCatching { drafts.clear(bound.owner, id, DraftKind.WikiPage); drafts.clear(bound.owner, id, DraftKind.WikiComment) } }
     }
 

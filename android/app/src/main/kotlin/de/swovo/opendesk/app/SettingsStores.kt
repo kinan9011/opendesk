@@ -1,6 +1,16 @@
 package de.swovo.opendesk.app
 
 import de.swovo.opendesk.core.stores.settings.AiClientsStore
+import de.swovo.opendesk.core.stores.settings.AiProviderStore
+import de.swovo.opendesk.core.stores.settings.BusinessHoursStore
+import de.swovo.opendesk.core.stores.settings.IntegrationsStore
+import de.swovo.opendesk.core.stores.settings.StarterSpaceStore
+import de.swovo.opendesk.core.stores.settings.CustomFieldsStore
+import de.swovo.opendesk.core.stores.settings.spec.InboxSpecs
+import de.swovo.opendesk.core.stores.settings.spec.SpecSingletonStore
+import de.swovo.opendesk.core.stores.settings.LabelsStore
+import de.swovo.opendesk.core.stores.settings.spec.SpecListStore
+import de.swovo.opendesk.ui.settings.ListActions
 import de.swovo.opendesk.core.stores.settings.ApiKeysStore
 import de.swovo.opendesk.core.stores.settings.AuditStore
 import de.swovo.opendesk.core.stores.settings.BillingStore
@@ -32,3 +42,20 @@ internal fun AppContainer.apiKeysStore(): ApiKeysStore? = settings.store("api-ke
 internal fun AppContainer.webhooksStore(): WebhooksStore? = settings.store("webhooks") { api, b -> WebhooksStore(api, b, settings.gate, stepUp, secrets) }
 internal fun AppContainer.auditStore(): AuditStore? = settings.store("audit") { api, b -> AuditStore(api, b, settings.gate) }
 internal fun AppContainer.aiClientsStore(): AiClientsStore? = settings.store("ai-clients") { api, b -> AiClientsStore(api, b) }
+internal fun AppContainer.customFieldsStore(): CustomFieldsStore? = settings.store("custom-fields") { api, b -> CustomFieldsStore(api, b, settings.gate, scope) }
+internal fun AppContainer.slaStore(): SpecListStore? = settings.store("sla") { api, b -> SpecListStore(api, b, settings.gate, scope, de.swovo.opendesk.core.stores.settings.spec.InboxSpecs.sla) }
+internal fun AppContainer.labelsStore(): LabelsStore? = settings.store("labels") { api, b -> LabelsStore(api, b, settings.gate, scope) }
+
+/** A list store's calls for a page, each run in the container's scope (leaving the page cancels the wait, never the write). */
+internal fun SpecListStore.actions(inScope: suspend (suspend () -> String?) -> String?) = ListActions(
+    open = { open(it) }, close = ::close, save = { e -> inScope { save(e) } }, change = { id, e -> inScope { change(id, e) } },
+    delete = { id -> inScope { delete(id) } }, move = { id, by -> inScope { move(id, by) } }, moveIn = { id, by, within -> inScope { move(id, by, within) } },
+)
+internal fun AppContainer.assignmentStore(): SpecSingletonStore? = settings.store("assignment") { api, b -> SpecSingletonStore(api, b, settings.gate, InboxSpecs.assignment) }
+internal fun AppContainer.triageStore(): SpecSingletonStore? = settings.store("triage") { api, b -> SpecSingletonStore(api, b, settings.gate, InboxSpecs.triage) }
+internal fun AppContainer.businessHoursStore(): BusinessHoursStore? = settings.store("business-hours") { api, b -> BusinessHoursStore(api, b, settings.gate) }
+internal fun AppContainer.automationsStore(): SpecListStore? = settings.store("automations") { api, b -> SpecListStore(api, b, settings.gate, scope, InboxSpecs.automations) }
+internal fun AppContainer.aiSettingsStore(): SpecSingletonStore? = settings.store("ai") { api, b -> SpecSingletonStore(api, b, settings.gate, InboxSpecs.ai) }
+internal fun AppContainer.aiProviderStore(): AiProviderStore? = settings.store("ai-provider") { api, b -> AiProviderStore(api, b, settings.gate, stepUp) }
+internal fun AppContainer.integrationsStore(): IntegrationsStore? = settings.store("integrations") { api, b -> IntegrationsStore(api, b, settings.gate, stepUp, scope) }
+internal fun AppContainer.starterSpaceStore(): StarterSpaceStore? = settings.store("starter") { _, b -> StarterSpaceStore(spaces, b, settings.gate) }

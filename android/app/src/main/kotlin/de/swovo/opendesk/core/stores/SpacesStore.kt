@@ -162,6 +162,18 @@ class SpacesStore(private val scope: CoroutineScope, private val memory: ActiveS
         return try { client.get<StarterSpace>("v1/sidebar/starter", workspace = WorkspaceScope.Id(workspaceId)).space } catch (c: CancellationException) { throw c } catch (_: Exception) { null }
     }
 
+    /** [starter] that lets a failure through: a read that failed is not "there is none". */
+    suspend fun starterChecked(workspaceId: String): Space? {
+        val client = api ?: throw IllegalStateException("not started")
+        return client.get<StarterSpace>("v1/sidebar/starter", workspace = WorkspaceScope.Id(workspaceId)).space
+    }
+
+    /** [removeStarter] that lets a failure through (a `404` is "already gone" and is success). */
+    suspend fun removeStarterChecked(workspaceId: String) {
+        val client = api ?: throw IllegalStateException("not started")
+        try { client.delete("v1/sidebar/starter", workspace = WorkspaceScope.Id(workspaceId)) } catch (e: de.swovo.opendesk.core.net.ApiError.Problem) { if (e.status != 404) throw e }
+    }
+
     /** Admins: publishes a Space as the workspace's starter (the server sets every item's workspace). */
     suspend fun publishStarter(workspaceId: String, space: Space): Boolean {
         val client = api ?: return false

@@ -139,4 +139,25 @@ class PeoplePagesTest {
         rule.onNodeWithTag("billing-disabled").assertIsDisplayed()
         rule.onNodeWithTag("billing-manage").assertDoesNotExist()
     }
+
+    // D: the behaviour behind the EscapeCloses source count: Escape closes the member record that is open.
+    @Test fun escapeClosesTheOpenMemberRecord() {
+        val escape = SettingsEscape()
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalSettingsEscape provides escape) {
+                OpendeskTheme {
+                    MembersPage(
+                        listOf(me, bea), emptyList(), "me", Role.Owner, true, null, assignable = { m -> if (m.role == Role.Agent) listOf(Role.Viewer) else emptyList() }, canRemove = { true }, canSetRule = { false },
+                        canInvite = true, inviteRoles = listOf(Role.Agent), canLeave = false, actions = memberActions,
+                    )
+                }
+            }
+        }
+        rule.onNodeWithTag("member-u2").performClick()
+        rule.onNodeWithTag("member-role-u2-viewer").assertIsDisplayed()
+        assertEquals(1, escape.registered())
+        assertTrue(escape.handle()); rule.waitForIdle()
+        rule.onNodeWithTag("member-role-u2-viewer").assertDoesNotExist()
+        assertEquals(0, escape.registered())
+    }
 }

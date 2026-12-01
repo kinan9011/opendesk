@@ -7,6 +7,7 @@ import de.swovo.opendesk.core.model.ChangelogFilter
 import de.swovo.opendesk.core.net.bodyText
 import de.swovo.opendesk.core.net.json
 import de.swovo.opendesk.core.realtime.RealtimeUpdate
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,8 +70,8 @@ class KbStoreTest {
         rig.desk.on("GET /v1/kb/articles/a1") { json(404, """{"code":"not_found"}""") }
         ready()
         val store = rig.hub.article("a1")!!
-        rig.desk.await { store.state.value.gone }
-        assertTrue(kb.state.value.articles.isEmpty()); assertNull(store.state.value.record)
+        rig.desk.await { store.state.value.gone && kb.state.value.articles.isEmpty() }
+        assertNull(store.state.value.record)
     }
 
     @Test fun anArticleCreatedByAnotherPersonAppearsSortedWithoutAReload() {
@@ -109,9 +110,22 @@ class KbStoreTest {
         second.join(); assertFalse(kb.state.value.loadingMore)
     }
 
+    /** The list forgets an article before the article reads as gone: the moment a watcher sees it gone, the list is already without it. */
+    @Test fun anArticleReadsAsGoneOnlyAfterTheListForgotIt() {
+        rig.kbRoutes(articles = "[${KnowledgeRig.article("a1")}]")
+        rig.desk.on("GET /v1/kb/articles/a1") { json(404, """{"code":"not_found"}""") }
+        ready()
+        val store = rig.hub.article("a1")!!
+        val listWhenGone = java.util.concurrent.atomic.AtomicReference<List<String>?>(null)
+        val watcher = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch { store.state.collect { if (it.gone) { listWhenGone.compareAndSet(null, kb.state.value.articles.map { a -> a.id }); } } }
+        rig.desk.await { store.state.value.gone && listWhenGone.get() != null }
+        watcher.cancel()
+        assertEquals("the list had already forgotten it when the article read as gone", emptyList<String>(), listWhenGone.get())
+    }
+
     @Test fun a403OnAnArticleIsGoneToo() {
         rig.kbRoutes(articles = "[${KnowledgeRig.article("a1")}]"); rig.desk.on("GET /v1/kb/articles/a1") { json(403, """{"code":"forbidden"}""") }
-        ready(); val store = rig.hub.article("a1")!!; rig.desk.await { store.state.value.gone }; assertTrue(kb.state.value.articles.isEmpty())
+        ready(); val store = rig.hub.article("a1")!!; rig.desk.await { store.state.value.gone && kb.state.value.articles.isEmpty() }
     }
 
     @Test fun aSecondEventDoesNotDropAKind() {
@@ -168,7 +182,7 @@ class ChangelogStoreTest {
         rig.desk.on("GET /v1/changelog/entries") { json(body = """{"data":$list}""") }; rig.desk.on("GET /v1/changelog/categories") { json(body = """{"data":[]}""") }
         rig.desk.on("GET /v1/changelog/entries/e1") { json(404, """{"code":"not_found"}""") }
         rig.start(); KnowledgeRig.until(rig) { log.state.value.entries.size == 2 }
-        val store = rig.hub.entry("e1")!!; rig.desk.await { store.state.value.gone }
+        val store = rig.hub.entry("e1")!!; rig.desk.await { store.state.value.gone && log.state.value.entries.map { it.id } == listOf("e2") }
         assertEquals(listOf("e2"), log.state.value.entries.map { it.id })
         list = "[]"; rig.hub.handle(RealtimeUpdate.Resync); rig.desk.await { log.state.value.entries.isEmpty() }
     }

@@ -55,17 +55,17 @@ enum class SettingsPage(
     Members("members", SettingsGroup.Workspace, "Members", Need.Member, Need.Admin, true),
     Teams("teams", SettingsGroup.Workspace, "Teams", Need.Member, Need.Admin, true),
     Billing("billing", SettingsGroup.Workspace, "Plan and billing", Need.Admin, Need.Owner, true),
-    Ai("ai", SettingsGroup.Workspace, "AI", Need.Member, Need.Admin, false, needs = Needs.AiOrAdmin),
-    Integrations("integrations", SettingsGroup.Workspace, "Integrations", Need.Admin, Need.Admin, false),
-    Import("import", SettingsGroup.Workspace, "Import", Need.Admin, Need.Admin, false, webOnly = true),
+    Ai("ai", SettingsGroup.Workspace, "AI", Need.Member, Need.Admin, true, needs = Needs.AiOrAdmin),
+    Integrations("integrations", SettingsGroup.Workspace, "Integrations", Need.Admin, Need.Admin, true),
+    Import("import", SettingsGroup.Workspace, "Import", Need.Admin, Need.Admin, true, webOnly = true),
 
-    Labels("tags", SettingsGroup.Inbox, "Labels", Need.Member, Need.Admin, false, ticketsOnly = true),
-    CustomFields("custom-fields", SettingsGroup.Inbox, "Custom fields", Need.Member, Need.Admin, false, ticketsOnly = true),
-    Assignment("assignment", SettingsGroup.Inbox, "Assignment", Need.Admin, Need.Admin, false, ticketsOnly = true),
-    Triage("triage", SettingsGroup.Inbox, "Triage", Need.Admin, Need.Admin, false, ticketsOnly = true),
-    BusinessHours("business-hours", SettingsGroup.Inbox, "Business hours", Need.Member, Need.Admin, false, ticketsOnly = true),
-    Sla("sla", SettingsGroup.Inbox, "SLA policies", Need.Member, Need.Admin, false, ticketsOnly = true),
-    Automations("automations", SettingsGroup.Inbox, "Automations", Need.Admin, Need.Admin, false, ticketsOnly = true),
+    Labels("tags", SettingsGroup.Inbox, "Labels", Need.Member, Need.Admin, true, ticketsOnly = true),
+    CustomFields("custom-fields", SettingsGroup.Inbox, "Custom fields", Need.Member, Need.Admin, true, ticketsOnly = true),
+    Assignment("assignment", SettingsGroup.Inbox, "Assignment", Need.Admin, Need.Admin, true, ticketsOnly = true),
+    Triage("triage", SettingsGroup.Inbox, "Triage", Need.Admin, Need.Admin, true, ticketsOnly = true),
+    BusinessHours("business-hours", SettingsGroup.Inbox, "Business hours", Need.Member, Need.Admin, true, ticketsOnly = true),
+    Sla("sla", SettingsGroup.Inbox, "SLA policies", Need.Member, Need.Admin, true, ticketsOnly = true),
+    Automations("automations", SettingsGroup.Inbox, "Automations", Need.Admin, Need.Admin, true, ticketsOnly = true),
 
     Mailboxes("mailboxes", SettingsGroup.Channels, "Mailboxes", Need.Member, Need.Admin, false, ticketsOnly = true),
     Phone("phone", SettingsGroup.Channels, "Phone", Need.Admin, Need.Admin, false, ticketsOnly = true),
@@ -74,7 +74,7 @@ enum class SettingsPage(
     MailCategories("mail-categories", SettingsGroup.Channels, "Inbox categories", Need.Member, Need.Admin, false, needs = Needs.Collab),
     Routing("routing", SettingsGroup.Channels, "Routing", Need.Admin, Need.Admin, false, ticketsOnly = true),
     Brands("brands", SettingsGroup.Channels, "Brands and widgets", Need.Admin, Need.Admin, false, ticketsOnly = true),
-    EmailDesign("email-design", SettingsGroup.Channels, "Email design", Need.Admin, Need.Admin, false, ticketsOnly = true, webOnly = true),
+    EmailDesign("email-design", SettingsGroup.Channels, "Email design", Need.Admin, Need.Admin, true, ticketsOnly = true, webOnly = true),
 
     AgentOverview("ai/agent", SettingsGroup.Agent, "Overview", Need.Admin, Need.Admin, false, needs = Needs.AdminAndAi),
     Bots("ai/bots", SettingsGroup.Agent, "Bots", Need.Member, Need.Admin, false, needs = Needs.AdminAndAi),
@@ -132,7 +132,7 @@ object SettingsCatalog {
         personal().map { it.path } + SettingsGroup.entries.flatMap { g -> visible(g, ctx).map { it.id } } +
             SettingsPage.entries.filter { it.group == null && isVisible(it, ctx) }.map { it.id }
 
-    /** What a link names: `settings/<path>[/<id>]`; the longest path wins. A bad id or an unknown path is null. A valid id is carried but no page opens a record from it: the link opens the page. */
+    /** What a link names: `settings/<path>[/<id>]`; the longest path wins. A bad id or an unknown path is null. A valid id is carried: the webhooks and members pages open that record from it, the others open the page. */
     fun parse(segments: List<String>): Pair<SettingsPage, String?>? {
         if (segments.firstOrNull() != "settings") return null
         val rest = segments.drop(1)

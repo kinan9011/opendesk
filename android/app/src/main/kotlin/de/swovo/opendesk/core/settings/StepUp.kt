@@ -42,6 +42,8 @@ class StepUp(private val accounts: AccountStore) {
                 if (error.code == "reauth_required" || error.code == "mfa_required") keys.forEach { it.reset() }
                 throw error
             }
+            // The keys are reset here, before the caller hears of the success: a caller that was cancelled meanwhile never runs code after its wait.
+            keys.forEach { it.reset() }
             finish(Outcome.Done(value))
         }
         try {

@@ -496,9 +496,24 @@ memory (a saved reply's body is the one long text kept, sealed under the account
   catalog, never from text an answer carried. Billing is read only in the app: no card is collected and no invoice or checkout address is opened.
 - **Logs** (audit log, an API key's recorded requests, webhook deliveries) are read-only plain text: control and bidirectional characters removed, bounded,
   no links, no HTML.
-- A link `settings/<path>/<id>` opens the page; the id is checked and not used, no settings page opens a record from a link.
-- Not built in this release: the Inbox, Channels and Agent settings pages, workspace AI settings and integrations, the sidebar editor, the starter Space
-  (they stay on the web).
+- A link `settings/<path>/<id>` opens the page, and on the webhooks and members pages it opens that record once the list is read: the id is checked, stamped with the
+  workspace and forgotten with it, used up whether the record was found or not, and a person who may not edit gets no form from it.
+- **Forms of the Inbox settings** (labels and their groups, custom fields, SLA policies, assignment, triage, business hours, automations, the workspace's AI settings, integrations)
+  run on one typed form engine. A field has one type (text, switch, whole number, decimal, one of a list, several of a list, the id of another record, rows) and is sent as
+  JSON of that type, never as text. An update carries only the keys the person touched whose value differs from the record's; `null` goes only for a field that can be none and
+  was cleared; a key the server accepts only when a record is made (a custom field's type, entity and key) is not in an update at all; a list the server replaces whole (a
+  field's options, assignment rules, business hours) is sent whole and only after it was read again, and if somebody else changed it since the form was opened nothing is sent
+  and the form starts again from what is there. What the server would refuse (a range, a pattern, a combination such as call conditions on another trigger) is said before
+  anything is sent. Reordering waits for the server and then reads the list again. A record that is gone leaves every list. The rules of an automation (its conditions and
+  actions) are read-only text on the phone and are made and edited on the web; so are email design, import and connecting a product (the integrations' sign-in
+  address is a third party's and is never opened from here). The provider key of the AI settings is typed in a password field, goes through the sign-in check, and is
+  cleared from the form the moment it is sent. The starter Space is chosen from the person's own Spaces. A contact's or company's photo is sent to the workspace the record was
+  opened in; it shows on the web and in the iPhone app, and this app draws initials only.
+- **Keyboard**: Escape closes the record a page has open, then (on a phone) the page, and inside a text field it only leaves the field; every settings page is in the
+  command palette for the person who may open it.
+- Not built in this release: the Channels and Agent settings pages (Collab account settings, history import, addresses, bots and the bot look, behaviour, knowledge,
+  procedures, tools, playground, tests, agent-to-agent), the model pickers of the AI settings, and the sidebar editor (the sidebar order is arranged on the web and
+  in the iPhone app; this app's sections are fixed). They stay on the web.
 
 ## Web Push (browsers)
 

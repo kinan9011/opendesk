@@ -245,6 +245,7 @@ fun WikiScreen(container: AppContainer, modifier: Modifier = Modifier, onSection
                 de.swovo.opendesk.ui.wiki.WikiTreeActions(
                     onArea = { areaName = it.name }, onSearch = { query = it }, onOpen = { open(it) }, onToggle = hub.wiki::toggle, onRetry = hub.wiki::reload,
                     onNewPage = if (role.canWrite) ({ newPageParent = "" }) else null, onTrash = { trashOpen = true }, onTemplates = if (role.canWrite) ({ templatesOpen = true }) else null,
+                    onWeb = { openOnTheWeb(container, context, area.wire) },
                     onToday = if (role.canWrite) ({
                         container.scope.launch {
                             val now = java.time.LocalDate.now()

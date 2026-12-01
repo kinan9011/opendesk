@@ -89,8 +89,9 @@ class KnowledgeRecordStore<T>(
 
     /** A `404` or `403`: forget the record, leave every list, keep nothing (the sealed draft too). */
     private fun gone() {
-        mutable.value = RecordState(gone = true)
+        // The list forgets the record first: whoever sees this record gone sees a list without it.
         spec.onGone(id)
+        mutable.value = RecordState(gone = true)
         scope.launch { runCatching { drafts.clear(bound.owner, draftId, spec.kind) } }
         pendingDraft = null
     }

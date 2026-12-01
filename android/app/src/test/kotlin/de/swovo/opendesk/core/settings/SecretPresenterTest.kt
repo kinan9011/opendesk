@@ -370,18 +370,84 @@ class SecretPresenterTest {
         val me = SecretPresenter.Owner("a1", null)
         val p = SecretPresenter(scope, clip, open = { SecretPresenter.Owner("a1", "w1") })
         p.offer("Seed", SecretPresenter.Kind.TotpSeed, items("SEED"), owner = me)
-        assertEquals(ShowResult.Shown, p.offer("Codes", SecretPresenter.Kind.RecoveryCodes, items("aaaa"), owner = me, replacing = SecretPresenter.Kind.TotpSeed))
+        val seed = p.shown.value!!
+        assertEquals(ShowResult.Shown, p.offer("Codes", SecretPresenter.Kind.RecoveryCodes, items("aaaa"), owner = me, replacing = seed))
         assertEquals(SecretPresenter.Kind.RecoveryCodes, p.shown.value!!.kind)
         // Something else of this owner is up: a replacement of another kind is not allowed.
-        assertEquals(ShowResult.Busy, p.offer("Key", SecretPresenter.Kind.ApiKey, items("k"), owner = me, replacing = SecretPresenter.Kind.TotpSeed))
+        // The seed was replaced: naming it again replaces nothing.
+        assertEquals(ShowResult.Busy, p.offer("Key", SecretPresenter.Kind.ApiKey, items("k"), owner = me, replacing = seed))
         assertEquals("aaaa", p.shown.value!!.items.single().value.reveal())
     }
 
     @Test fun aReplacementOfAnotherOwnerIsBusyNotAReplacement() {
         val p = SecretPresenter(scope, clip, open = { SecretPresenter.Owner("a1", "w1") })
         p.offer("Seed", SecretPresenter.Kind.TotpSeed, items("SEED"), owner = SecretPresenter.Owner("a1", null))
-        assertEquals(ShowResult.Busy, p.offer("Codes", SecretPresenter.Kind.RecoveryCodes, items("aaaa"), owner = SecretPresenter.Owner("a1", "w1"), replacing = SecretPresenter.Kind.TotpSeed))
+        val seed = p.shown.value!!
+        assertEquals(ShowResult.Busy, p.offer("Codes", SecretPresenter.Kind.RecoveryCodes, items("aaaa"), owner = SecretPresenter.Owner("a1", "w1"), replacing = seed))
         assertEquals(SecretPresenter.Kind.TotpSeed, p.shown.value!!.kind)
+    }
+
+    // W5b-0 (e): the codes replace exactly the setup they belong to, not any seed of the same kind and owner.
+    @Test fun recoveryCodesNeverReplaceAnotherSetupsSeedOfTheSameOwner() {
+        val me = SecretPresenter.Owner("a1", null)
+        val p = SecretPresenter(scope, clip, open = { SecretPresenter.Owner("a1", "w1") })
+        p.offer("Setup 1", SecretPresenter.Kind.TotpSeed, items("SEED1"), owner = me)
+        val first = p.shown.value!!
+        p.dismiss()
+        p.offer("Setup 2", SecretPresenter.Kind.TotpSeed, items("SEED2"), owner = me)
+        // The answer of setup 1 arrives late: same kind, same owner, but not the seed on screen.
+        assertEquals(ShowResult.Busy, p.offer("Codes", SecretPresenter.Kind.RecoveryCodes, items("late-codes"), owner = me, replacing = first))
+        assertEquals("setup 2 stays", "SEED2", p.shown.value!!.items.single().value.reveal())
+        // The seed that is up is replaced by its own codes.
+        assertEquals(ShowResult.Shown, p.offer("Codes", SecretPresenter.Kind.RecoveryCodes, items("own-codes"), owner = me, replacing = p.shown.value))
+    }
+
+    // W5b-0 (a): the session moved on without onLeave or onReady (a membership event, the workspace picker).
+    private fun keyFlow(key: SecretPresenter.SessionKey) = kotlinx.coroutines.flow.MutableStateFlow(key)
+
+    @Test fun aSecretOfAWorkspaceLeftByAMembershipChangeIsDropped() {
+        val keys = keyFlow(SecretPresenter.SessionKey("a1", "w1", true))
+        presenter.follow(scope, keys)
+        scope.testScheduler.runCurrent()
+        presenter.show("Key", SecretPresenter.Kind.ApiKey, items("od_live_SECRET"))
+        keys.value = SecretPresenter.SessionKey("a1", "w2", true)
+        scope.testScheduler.runCurrent()
+        assertNull(presenter.shown.value)
+    }
+
+    @Test fun chooseWorkspaceDropsAShownSecret() {
+        val keys = keyFlow(SecretPresenter.SessionKey("a1", "w1", true))
+        presenter.follow(scope, keys)
+        scope.testScheduler.runCurrent()
+        presenter.show("Key", SecretPresenter.Kind.ApiKey, items("k"))
+        keys.value = SecretPresenter.SessionKey("a1", "w1", false) // the picker is up, the workspace id is the same
+        scope.testScheduler.runCurrent()
+        assertNull(presenter.shown.value)
+    }
+
+    @Test fun anAccountSwitchAndALeftWorkspaceDropIt() {
+        val keys = keyFlow(SecretPresenter.SessionKey("a1", "w1", true))
+        presenter.follow(scope, keys)
+        scope.testScheduler.runCurrent()
+        presenter.show("Seed", SecretPresenter.Kind.TotpSeed, items("s"))
+        keys.value = SecretPresenter.SessionKey("a2", "w1", true)
+        scope.testScheduler.runCurrent()
+        assertNull(presenter.shown.value)
+        presenter.show("Key", SecretPresenter.Kind.ApiKey, items("k"))
+        keys.value = SecretPresenter.SessionKey("a2", null, true) // access to the workspace is gone (membershipChanged)
+        scope.testScheduler.runCurrent()
+        assertNull(presenter.shown.value)
+    }
+
+    @Test fun anUnchangedSessionKeepsTheSecretAndTheFirstValueIsOnlyTheBaseline() {
+        val keys = keyFlow(SecretPresenter.SessionKey("a1", "w1", true))
+        presenter.show("Key", SecretPresenter.Kind.ApiKey, items("k"))
+        presenter.follow(scope, keys)
+        scope.testScheduler.runCurrent()
+        assertTrue("watching starts at the current state: that is not a change", presenter.shown.value != null)
+        keys.value = SecretPresenter.SessionKey("a1", "w1", true)
+        scope.testScheduler.runCurrent()
+        assertTrue(presenter.shown.value != null)
     }
 
     @Test fun nothingIsCopiedForABadIndexOrWhenNothingIsShown() {
@@ -395,6 +461,32 @@ class SecretPresenterTest {
         presenter.show("A", SecretPresenter.Kind.ApiKey, items("k1"))
         presenter.wipe()
         assertTrue("it never asked the clipboard to clear: it never copied", clip.cleared.isEmpty())
+    }
+
+    // D: the behaviour behind the container's watcher: the session as the container has it.
+    private fun session(phase: de.swovo.opendesk.core.session.Phase, account: String?) = de.swovo.opendesk.core.session.SessionState(phase = phase, activeAccountId = account)
+
+    @Test fun aSessionThatIsNotReadyAnyMoreDropsTheSecretWithTheSameWorkspace() {
+        val state = kotlinx.coroutines.flow.MutableStateFlow(session(de.swovo.opendesk.core.session.Phase.Ready, "a1"))
+        presenter.followSession(scope, state)
+        scope.testScheduler.runCurrent()
+        presenter.show("Key", SecretPresenter.Kind.ApiKey, items("k"))
+        state.value = session(de.swovo.opendesk.core.session.Phase.NeedsWorkspace, "a1") // the picker: no id changed
+        scope.testScheduler.runCurrent()
+        assertNull(presenter.shown.value)
+    }
+
+    @Test fun anotherAccountOfTheSessionDropsTheSecretAndAnUnchangedOneKeepsIt() {
+        val state = kotlinx.coroutines.flow.MutableStateFlow(session(de.swovo.opendesk.core.session.Phase.Ready, "a1"))
+        presenter.followSession(scope, state)
+        scope.testScheduler.runCurrent()
+        presenter.show("Key", SecretPresenter.Kind.ApiKey, items("k"))
+        state.value = session(de.swovo.opendesk.core.session.Phase.Ready, "a1").copy(passwordChangeRequested = true) // something else changed
+        scope.testScheduler.runCurrent()
+        assertTrue(presenter.shown.value != null)
+        state.value = session(de.swovo.opendesk.core.session.Phase.Ready, "a2")
+        scope.testScheduler.runCurrent()
+        assertNull(presenter.shown.value)
     }
 }
 

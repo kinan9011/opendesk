@@ -107,7 +107,6 @@ class WorkspaceSettingsStore(
         val result = sender.attempt { stepUp.await(bound.workspaceCheck, transferKey) { api.post<EmptyBody>("v1/workspace/transfer", jsonBody("user_id" to userId), bound.scope, idempotencyKey = transferKey.forBody(userId)) } }
         val failure = result.exceptionOrNull()
         if (failure != null) { gate.refuseFrom(Capability.TransferOwnership, failure); return failure.userMessage }
-        transferKey.reset()
         runCatching { refreshSession() }
         scope.launch { load() }
         return null

@@ -102,13 +102,13 @@ class SecurityStore(
         secrets.offer(
             "Turn on two-factor", SecretPresenter.Kind.TotpSeed, listOf(SecretPresenter.Item("Key for your authenticator app", setup.secret)),
             qr = setup.otpauthUrl,
-            codeEntry = SecretPresenter.CodeEntry("Code from your authenticator app") { code -> enableTotp(code) },
+            codeEntry = SecretPresenter.CodeEntry("Code from your authenticator app") { seed, code -> enableTotp(code, seed) },
             owner = bound.accountOwner(),
         ).orThrow(SettingsText.BUSY, SettingsText.ENDED)
     }
 
     /** Turns it on with the code; the recovery codes replace the seed in the overlay. Returns the error line, or null. */
-    suspend fun enableTotp(code: String): String? = Sender(bound, workspaceLevel = false).act {
+    suspend fun enableTotp(code: String, seed: SecretPresenter.Shown? = null): String? = Sender(bound, workspaceLevel = false).act {
         val clean = cleanCode(code)
         if (clean.isEmpty()) throw Invalid("Enter the code from your authenticator app.")
         val answer: RecoveryCodes = stepUp.await(bound.accountCheck) { api.post("v1/auth/totp/enable", jsonBody("code" to clean), WorkspaceScope.None) }
@@ -118,7 +118,7 @@ class SecurityStore(
         runCatching { session.loadMe() }
         secrets.offer(
             "Your recovery codes", SecretPresenter.Kind.RecoveryCodes, answer.recoveryCodes.mapIndexed { i, c -> SecretPresenter.Item("Code ${i + 1}", c) },
-            owner = bound.accountOwner(), replacing = SecretPresenter.Kind.TotpSeed,
+            owner = bound.accountOwner(), replacing = seed,
         ).orThrow(SettingsText.CODES_LOST, SettingsText.CODES_LOST)
     }
 

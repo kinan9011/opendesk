@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +60,8 @@ fun ApiKeysPage(keys: List<ApiKey>, loaded: Boolean, error: String?, requests: L
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<String?>(null) }
     var logFor by remember { mutableStateOf<String?>(null) }
+    EscapeCloses(logFor != null) { logFor = null }
+    EscapeCloses(editing != null) { editing = null }
     var errorsOnly by remember { mutableStateOf(false) }
     var revoking by remember { mutableStateOf<ApiKey?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -134,11 +137,20 @@ class WebhookActions(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun WebhooksPage(hooks: List<Webhook>, loaded: Boolean, error: String?, deliveries: List<WebhookDelivery>, canWrite: Boolean, actions: WebhookActions, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null, deliveriesFor: String? = null) {
+fun WebhooksPage(hooks: List<Webhook>, loaded: Boolean, error: String?, deliveries: List<WebhookDelivery>, canWrite: Boolean, actions: WebhookActions, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null, deliveriesFor: String? = null, openRecord: String? = null, onRecordOpened: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<String?>(null) }
     var logFor by remember { mutableStateOf<String?>(null) }
     var verifying by remember { mutableStateOf<String?>(null) }
+    EscapeCloses(logFor != null) { logFor = null }
+    EscapeCloses(verifying != null) { verifying = null }
+    EscapeCloses(editing != null) { editing = null }
+    LaunchedEffect(openRecord, loaded, hooks) {
+        val id = openRecord ?: return@LaunchedEffect
+        if (!loaded) return@LaunchedEffect
+        if (canWrite && hooks.any { it.id == id }) editing = id
+        onRecordOpened()
+    }
     var code by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<Webhook?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }

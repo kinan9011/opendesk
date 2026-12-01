@@ -131,6 +131,9 @@ class DetailActions(
     val onOpenCompany: (String) -> Unit,
     val onOpenContact: (String) -> Unit,
     val onClose: (() -> Unit)?,
+    /** Change or remove the photo (agents and above). The photo shows on the web and in the iPhone app; this app draws initials only. */
+    val onPhoto: (() -> Unit)? = null,
+    val onRemovePhoto: (() -> Unit)? = null,
 )
 
 @Composable
@@ -138,6 +141,19 @@ private fun Section(title: String, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
         Text(title, style = MaterialTheme.typography.labelMedium, color = OpendeskTheme.colors.fg3)
         content()
+    }
+}
+
+/** Change or remove the photo: it shows on the web and in the iPhone app (this app draws initials only), so the row says so. */
+@Composable
+private fun PhotoRow(actions: DetailActions, hasPhoto: Boolean, kind: String) {
+    val photo = actions.onPhoto ?: return
+    Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(stringResource(R.string.dir_photo_change), style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.info, modifier = Modifier.clickable { photo() }.testTag("$kind-photo"))
+            if (hasPhoto && actions.onRemovePhoto != null) Text(stringResource(R.string.dir_photo_remove), style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.info, modifier = Modifier.clickable { actions.onRemovePhoto.invoke() }.testTag("$kind-photo-remove"))
+        }
+        Text(stringResource(R.string.dir_photo_where), style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.fg3)
     }
 }
 
@@ -161,6 +177,7 @@ fun ContactDetailContent(state: ContactDetailState, canWrite: Boolean, actions: 
                     if (c.blocked) Pill(stringResource(R.string.dir_blocked), Tone.Danger)
                 }
             }
+            if (canWrite) PhotoRow(actions, c.avatarUrl != null, "contact")
             state.notice?.let { Text(it, color = OpendeskTheme.colors.dangerFg, modifier = Modifier.padding(horizontal = 16.dp).testTag("directory-notice")) }
             Section(stringResource(R.string.dir_email)) {
                 c.email?.let { LinkText(it, "mailto", actions.onLink, "contact-email") }
@@ -215,6 +232,7 @@ fun CompanyDetailContent(state: CompanyDetailState, canWrite: Boolean, actions: 
                     if (c.domain.isNotEmpty()) Text(c.domain, style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.fg3)
                 }
             }
+            if (canWrite) PhotoRow(actions, c.avatarUrl != null, "company")
             state.notice?.let { Text(it, color = OpendeskTheme.colors.dangerFg, modifier = Modifier.padding(horizontal = 16.dp).testTag("directory-notice")) }
             if (c.tags.isNotEmpty()) Section(stringResource(R.string.dir_labels)) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { c.tags.forEach { Pill(it.name) } } }
             if (c.notes.isNotEmpty()) Section(stringResource(R.string.dir_notes)) { Text(c.notes, style = MaterialTheme.typography.bodyMedium) }

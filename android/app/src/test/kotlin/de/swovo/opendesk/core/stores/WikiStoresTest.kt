@@ -105,8 +105,29 @@ class WikiStoreTest {
         rig.wikiRoutes(wiki = "[${n("a")},${n("a1", "a")},${n("b")}]", favorites = "[${n("a")}]")
         rig.desk.on("GET /v1/wiki/pages/a") { json(404, """{"code":"not_found"}""") }
         ready()
-        val store = rig.hub.page("a")!!; rig.desk.await { store.state.value.gone }
-        assertEquals(listOf("b"), wiki.state.value.nodes.map { it.id }); assertTrue(wiki.state.value.favorites.isEmpty()); assertNull(store.state.value.page)
+        val store = rig.hub.page("a")!!
+        rig.desk.await { wiki.state.value.nodes.map { it.id } == listOf("b") && wiki.state.value.favorites.isEmpty() && store.state.value.gone }
+        assertNull(store.state.value.page)
+    }
+
+    /** The tree forgets a page before the page reads as gone: whoever sees the page gone sees a tree without it (no window where the two disagree). */
+    @Test fun aPageReadsAsGoneOnlyAfterTheTreeForgotIt() {
+        rig.wikiRoutes(wiki = "[${n("a")},${n("a1", "a")},${n("b")}]", favorites = "[${n("a")}]"); ready()
+        val store = rig.hub.page("a")!!
+        var goneWhenTheTreeForgot: Boolean? = null; var nodesThen: List<String>? = null; var favsThen: List<String>? = null
+        val hook = wiki.onGone
+        wiki.onGone = { ids -> if (goneWhenTheTreeForgot == null) { goneWhenTheTreeForgot = store.state.value.gone; nodesThen = wiki.state.value.nodes.map { it.id }; favsThen = wiki.state.value.favorites }; hook(ids) }
+        store.markGone()
+        assertEquals("the tree already lacked the page", listOf("b"), nodesThen); assertEquals(emptyList<String>(), favsThen)
+        assertEquals("the page was not yet gone when the tree forgot it", false, goneWhenTheTreeForgot)
+        assertTrue(store.state.value.gone)
+    }
+
+    @Test fun goneCalledTwiceKeepsTheTypedCopyOnce() {
+        rig.wikiRoutes(wiki = "[${n("a")},${n("a1", "a")}]"); ready()
+        val store = rig.hub.page("a")!!
+        store.markGone(); store.markGone()
+        assertTrue(store.state.value.gone); assertEquals(listOf<String>(), wiki.state.value.nodes.map { it.id })
     }
 
     @Test fun aDeletedEventRemovesThePageAndItsSubpages() {

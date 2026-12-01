@@ -34,13 +34,18 @@ fun ReauthHost(accounts: AccountStore, session: SessionStore, humanCheck: HumanC
         // The retry runs in the container's scope: leaving this screen cannot cancel the change that waited for the sign-in.
         onDone = { accounts.finishReauth() },
         onDismiss = { accounts.dismissReauth() },
+        // Typing in the prompt is activity: the time it may stay up counts from the last of it.
+        onActivity = accounts::promptActivity,
         onPasskey = if (canPasskey) ({
             val system = passkeys!!
-            val begin = accounts.beginPasskeyReauth()
-            when (val result = system.assert(begin.options, state.instance.appOrigin.host)) {
-                is PasskeyResult.Ok -> accounts.reauthenticateWithPasskey(begin.passkeyToken, result.credential)
-                PasskeyResult.Cancelled -> ReauthStep.Cancelled
-                is PasskeyResult.Failed -> throw PasskeyFailure(result.reason.message)
+            // The system's sheet can stay open a while: the prompt does not expire under it.
+            accounts.working {
+                val begin = accounts.beginPasskeyReauth()
+                when (val result = system.assert(begin.options, state.instance.appOrigin.host)) {
+                    is PasskeyResult.Ok -> accounts.reauthenticateWithPasskey(begin.passkeyToken, result.credential)
+                    PasskeyResult.Cancelled -> ReauthStep.Cancelled
+                    is PasskeyResult.Failed -> throw PasskeyFailure(result.reason.message)
+                }
             }
         }) else null,
     )
