@@ -12,8 +12,32 @@ fun interface SpecRule {
 /** The fields of one kind of record: what a create may carry, what an update may change (a create-only key never appears in [edit]). */
 class SpecPage(val create: List<FieldSpec>, val edit: List<FieldSpec>, val rules: List<SpecRule> = emptyList())
 
-class Diff(val body: JsonObject, val problems: List<String>) {
+/** [keys] are the specs' own (dotted) keys that are in [body]; a key such as `settings.greeting` is in the body as `{"settings": {"greeting": ...}}`. */
+class Diff(val body: JsonObject, val problems: List<String>, val keys: List<String> = emptyList()) {
     val ok: Boolean get() = problems.isEmpty()
+}
+
+/** The value at a dotted path (`help_center.title`), or null when a step is missing or is not an object. */
+fun JsonObject.at(path: String): JsonElement? {
+    var current: JsonElement? = this
+    for (part in path.split('.')) current = (current as? JsonObject)?.get(part) ?: return null
+    return current
+}
+
+/** A body from keys that may be dotted: each dot is one level of object, keys of one object share it. */
+private fun nest(flat: Map<String, JsonElement>): JsonObject {
+    val root = LinkedHashMap<String, Any>()
+    for ((key, value) in flat) {
+        val parts = key.split('.')
+        var level = root
+        for (part in parts.dropLast(1)) {
+            @Suppress("UNCHECKED_CAST")
+            level = level.getOrPut(part) { LinkedHashMap<String, Any>() } as LinkedHashMap<String, Any>
+        }
+        level[parts.last()] = value
+    }
+    fun build(m: Map<String, Any>): JsonObject = JsonObject(m.mapValues { (_, v) -> if (v is JsonElement) v else build(@Suppress("UNCHECKED_CAST") (v as Map<String, Any>)) })
+    return build(root)
 }
 
 /**
@@ -34,12 +58,12 @@ object SpecDiff {
             spec.problem(value)?.let { problems += it; continue }
             val encoded = spec.encode(value)
             // The record's own value, brought to the same form; one that could not be sent itself (an empty required value) is never equal.
-            val current = runCatching { spec.decode(base[spec.key]).takeIf { spec.problem(it) == null }?.let { spec.encode(it) } }.getOrNull()
+            val current = runCatching { spec.decode(base.at(spec.key)).takeIf { spec.problem(it) == null }?.let { spec.encode(it) } }.getOrNull()
             if (encoded != current) body[spec.key] = encoded
         }
-        val out = JsonObject(body)
+        val out = nest(body)
         for (rule in page.rules) rule.problem(base, out)?.let { problems += it }
-        return Diff(out, problems)
+        return Diff(out, problems, body.keys.toList())
     }
 
     /**
@@ -61,8 +85,8 @@ object SpecDiff {
             spec.problem(value)?.let { problems += it; continue }
             body[spec.key] = spec.encode(value)
         }
-        val out = JsonObject(body)
+        val out = nest(body)
         for (rule in page.rules) rule.problem(JsonObject(emptyMap()), out)?.let { problems += it }
-        return Diff(out, problems)
+        return Diff(out, problems, body.keys.toList())
     }
 }

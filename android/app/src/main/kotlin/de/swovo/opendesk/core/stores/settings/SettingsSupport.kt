@@ -15,6 +15,7 @@ object SettingsText {
     const val HOOK_LOST = "The webhook was made, but you left before its signing secret could be shown. Delete it and make a new one."
     const val CHANGED = "This changed while you were editing. Your edit was not saved: look at it again and save once more."
     const val REORDER_STALE = "The order changed somewhere else. It was read again: try once more."
+    const val WIDGET_LOST = "The secret was replaced, but you left before it could be shown. Rotate it again to see a new one."
     const val CODES_LOST = "Two-factor is on, but you left before the recovery codes were shown. Turn it off and on again to get new ones."
 }
 

@@ -123,6 +123,10 @@ class SettingsInvariantsTest {
             "core/stores/settings/MembersStore.kt" to mapOf("MembersStore" to listOf("setRole", "removeMember", "leave")),
             "core/stores/settings/AiProviderStore.kt" to mapOf("AiProviderStore" to listOf("save", "remove")),
             "core/stores/settings/IntegrationsStore.kt" to mapOf("IntegrationsStore" to listOf("delete")),
+            "core/stores/settings/spec/SpecListStore.kt" to mapOf("SpecListStore" to listOf("change")), // a mailbox's server settings and passwords (W5c)
+            "core/stores/settings/channels/BrandsAndWidgetsStore.kt" to mapOf("BrandsAndWidgetsStore" to listOf("rotateSecret")), // the widget secret (W5c)
+            "core/stores/settings/channels/PhoneStore.kt" to mapOf("PhoneStore" to listOf("connect", "replaceCredentials")), // a phone provider's credentials (W5c)
+            "core/stores/settings/channels/SupportChannelsStore.kt" to mapOf("SupportChannelsStore" to listOf("rename")), // a support channel's credentials (W5c)
             "core/stores/settings/WorkspaceSettingsStore.kt" to mapOf("WorkspaceSettingsStore" to listOf("transfer", "deleteWorkspace")),
             "core/stores/settings/SecurityStore.kt" to mapOf("SecurityStore" to listOf("changePassword", "beginTotp", "enableTotp", "disableTotp", "addPasskey", "deletePasskey", "revokeOthers", "deleteAccount")),
         )
@@ -134,10 +138,10 @@ class SettingsInvariantsTest {
                 assertTrue("$cls.$fn does not go through stepUp.await", "stepUp.await(" in functionText(classText(code, cls), fn))
             }
         }
-        assertEquals(21, checked)
+        assertEquals(26, checked)
         // And every call names the binding it re-checks before a retry.
         val calls = storeFiles.flatMap { f -> Regex("""stepUp\.await\(([^)]*)\)""").findAll(text(f)).map { it.groupValues[1] } }
-        assertEquals("every step-up call was found", 21, calls.size)
+        assertEquals("every step-up call was found", 26, calls.size)
         assertEquals(emptyList<String>(), calls.filterNot { it.startsWith("bound.workspaceCheck") || it.startsWith("bound.accountCheck") })
         // A step-up write that carries an idempotency key hands its key to the wrapper, so a refusal that asked for a sign-in is never replayed.
         for ((path, key) in listOf("core/stores/settings/DeveloperStores.kt" to "createKey", "core/stores/settings/WorkspaceSettingsStore.kt" to "transferKey")) {
@@ -184,8 +188,8 @@ class SettingsInvariantsTest {
     @Test fun everySettingsTextInputTracksTypingAndEveryRecordPageRegistersEscape() {
         assertEquals("every input is the shared field, which tracks typing", emptyList<String>(), offenders(listOf("ui/settings")) { Regex("""\b(Outlined|Basic)?TextField\(""").containsMatchIn(it) })
         assertTrue(".trackTyping()" in file("ui/auth/AuthComponents.kt"))
-        for (page in listOf("PeoplePages.kt", "LibraryPages.kt", "DeveloperPages.kt", "InboxPages.kt", "RoutingPages.kt", "AiPages.kt")) assertTrue("$page registers its open records", "EscapeCloses(" in file("ui/settings/$page"))
-        assertEquals("one handler per record state of the pages that have one", 16, sources.filter { rel(it).startsWith("ui/settings/") && rel(it) != "ui/settings/SettingsEscape.kt" }.sumOf { Regex("""EscapeCloses\(""").findAll(text(it)).count() })
+        for (page in listOf("PeoplePages.kt", "LibraryPages.kt", "DeveloperPages.kt", "InboxPages.kt", "RoutingPages.kt", "AiPages.kt", "MailboxPages.kt", "BrandWidgetPages.kt", "RoutingRulePages.kt", "PhonePages.kt", "SupportChannelPages.kt")) assertTrue("$page registers its open records", "EscapeCloses(" in file("ui/settings/$page"))
+        assertEquals("one handler per record state of the pages that have one", 25, sources.filter { rel(it).startsWith("ui/settings/") && rel(it) != "ui/settings/SettingsEscape.kt" }.sumOf { Regex("""EscapeCloses\(""").findAll(text(it)).count() })
     }
 
     @Test fun thePaletteAndALinkOpenOnlyWhatTheCatalogAllows() {
@@ -284,11 +288,17 @@ class SettingsInvariantsTest {
         }
         // No store shows a kind that is not in the table (a new secret type needs its own line above).
         val all = storeFiles.sumOf { f -> Regex("""secrets\.offer\(""").findAll(text(f)).count() }
-        assertEquals("every hand-over is one of the five", expected.size, all)
+        // W5c: the chat widget's identity secret has two hand-overs in its own store, a create that carries one and a rotate: both as WidgetSecret, nowhere else.
+        val widgetStore = file("core/stores/settings/channels/BrandsAndWidgetsStore.kt")
+        assertEquals("a widget secret goes to the presenter twice (create, rotate), as WidgetSecret", 2, Regex("""secrets\.offer\(\s*"[^"]*",\s*SecretPresenter\.Kind\.WidgetSecret\b""").findAll(widgetStore).count())
+        // W5c: a phone connection's webhook address (a secret for every provider) has one hand-over, in its store's own `offer`, as PhoneWebhookUrl, for the owner it was asked for.
+        val phoneStore = file("core/stores/settings/channels/PhoneStore.kt")
+        assertEquals("a webhook address goes to the presenter once, as PhoneWebhookUrl", 1, Regex("""secrets\.offer\(\s*"[^"]*",\s*SecretPresenter\.Kind\.PhoneWebhookUrl\b[^\n]*owner = owner\)""").findAll(phoneStore).count())
+        assertEquals("every hand-over is one of the five, a widget secret's two or a webhook address", expected.size + 3, all)
         // A store hands a secret over only through offer, with the account (and workspace) it asked for: show and dismiss have no owner check.
         assertEquals(emptyList<String>(), offenders { Regex("""secrets\.(show|dismiss|wipe)\(""").containsMatchIn(it) }.filter { it.startsWith("core/stores/settings") })
         val owned = storeFiles.sumOf { f -> Regex("""owner = bound\.(account|workspace)Owner\(\)""").findAll(text(f)).count() }
-        assertEquals("each of the five names its owner", expected.size, owned)
+        assertEquals("each of the five, both widget secrets and the three webhook-address reads (show, rotate, replace) name their owner at the request", expected.size + 5, owned)
         val container = file("app/AppContainer.kt")
         assertTrue("the presenter knows which account and workspace are open", Regex("""SecretPresenter\(\s*scope,.{0,200}?open = \{""", RegexOption.DOT_MATCHES_ALL).containsMatchIn(container))
         assertTrue("and the window's focus reaches it", "container.secrets.windowFocused()" in file("MainActivity.kt"))

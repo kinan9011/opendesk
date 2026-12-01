@@ -51,21 +51,36 @@ sealed class FieldSpec(val key: String, val label: String) {
 
 private fun JsonElement?.string(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-class TextField(key: String, label: String, val max: Int, val min: Int = 0, val pattern: Regex? = null) : FieldSpec(key, label) {
+/** [bytes]: the bound counts UTF-8 bytes (Go's `len`), otherwise characters (Go's `utf8.RuneCountInString`: a code point is one, whatever its UTF-16 length). */
+class TextField(key: String, label: String, val max: Int, val min: Int = 0, val pattern: Regex? = null, val bytes: Boolean = false, val rule: ((String) -> String?)? = null) : FieldSpec(key, label) {
     override fun decode(json: JsonElement?) = FieldValue.Text(json.string() ?: "")
     override fun accepts(value: FieldValue) = value is FieldValue.Text
     override fun problem(value: FieldValue): String? {
         val text = (value as FieldValue.Text).value.trim()
+        val size = if (bytes) text.toByteArray(Charsets.UTF_8).size else text.codePointCount(0, text.length)
         return when {
-            text.length < min -> "$label is needed."
-            text.length > max -> "Keep $label to $max characters."
+            size < min -> "$label is needed."
+            size > max -> if (bytes) "$label is too long." else "Keep $label to $max characters."
             pattern != null && text.isNotEmpty() && !pattern.matches(text) -> "$label isn't in the right form."
-            else -> null
+            else -> rule?.invoke(text)
         }
     }
     override fun encode(value: FieldValue): JsonElement = JsonPrimitive((value as FieldValue.Text).value.trim())
     override fun isEmpty(value: FieldValue) = (value as FieldValue.Text).value.isBlank()
     override val requiredOnCreate get() = min > 0
+}
+
+/**
+ * A secret the person types and the server never returns (a mailbox password): write-only. It is never read from a record (it decodes to empty), so a record
+ * never seeds it; an untouched or emptied box equals what the record "holds" and so is never sent (a blank would clear the stored one); a typed value is sent as typed
+ * (a password is not trimmed). The bound is in bytes, as Go's `maxLength` counts them.
+ */
+class SecretField(key: String, label: String, val maxBytes: Int = 1024) : FieldSpec(key, label) {
+    override fun decode(json: JsonElement?) = FieldValue.Text("")
+    override fun accepts(value: FieldValue) = value is FieldValue.Text
+    override fun problem(value: FieldValue): String? = if ((value as FieldValue.Text).value.toByteArray(Charsets.UTF_8).size > maxBytes) "$label is too long." else null
+    override fun encode(value: FieldValue): JsonElement = JsonPrimitive((value as FieldValue.Text).value)
+    override fun isEmpty(value: FieldValue) = (value as FieldValue.Text).value.isEmpty()
 }
 
 class FlagField(key: String, label: String, val onByDefault: Boolean = false) : FieldSpec(key, label) {
@@ -135,17 +150,36 @@ class MultiField(key: String, label: String, val options: List<String>, val min:
     override val whole get() = true
 }
 
-/** The id of another record (a team, a group): checked as an id before it is sent. */
-class RefField(key: String, label: String, val nullable: Boolean = false) : FieldSpec(key, label) {
+/** The id of another record (a team, a group): checked as an id before it is sent. [clearsWithEmpty]: the server clears it with `""` (a `*string`), where JSON `null` would mean "no change". */
+class RefField(key: String, label: String, val nullable: Boolean = false, val clearsWithEmpty: Boolean = false) : FieldSpec(key, label) {
     override fun decode(json: JsonElement?) = FieldValue.Pick(json.string())
     override fun accepts(value: FieldValue) = value is FieldValue.Pick
     override fun problem(value: FieldValue): String? {
         val v = (value as FieldValue.Pick).value ?: return if (nullable) null else "Choose $label."
         return if (!Ids.ok(v)) "Choose $label from the list." else null
     }
-    override fun encode(value: FieldValue): JsonElement = (value as FieldValue.Pick).value?.let { JsonPrimitive(it) } ?: if (nullable) JsonNull else error("$key is not nullable")
+    override fun encode(value: FieldValue): JsonElement = (value as FieldValue.Pick).value?.let { JsonPrimitive(it) } ?: if (!nullable) error("$key is not nullable") else if (clearsWithEmpty) JsonPrimitive("") else JsonNull
     override fun isEmpty(value: FieldValue) = (value as FieldValue.Pick).value == null
     override val requiredOnCreate get() = !nullable
+}
+
+/** A list of free strings the server replaces whole (aliases, allowed sites, suggestions): at most [maxItems], each at most [itemMax] characters and passing [check] (a line, or null). */
+class StringListField(key: String, label: String, val maxItems: Int, val itemMax: Int, val check: (String) -> String? = { null }) : FieldSpec(key, label) {
+    override fun decode(json: JsonElement?) = FieldValue.Multi((json as? JsonArray)?.mapNotNull { it.string() } ?: emptyList())
+    override fun accepts(value: FieldValue) = value is FieldValue.Multi
+    override fun problem(value: FieldValue): String? {
+        val items = (value as FieldValue.Multi).values.map { it.trim() }
+        if (items.size > maxItems) return "$label can have at most $maxItems."
+        for (item in items) {
+            if (item.isEmpty()) return "$label has an empty line."
+            if (item.codePointCount(0, item.length) > itemMax) return "Keep each line of $label to $itemMax characters."
+            check(item)?.let { return it }
+        }
+        return null
+    }
+    override fun encode(value: FieldValue): JsonElement = JsonArray((value as FieldValue.Multi).values.map { JsonPrimitive(it.trim()) })
+    override fun isEmpty(value: FieldValue) = (value as FieldValue.Multi).values.isEmpty()
+    override val whole get() = true
 }
 
 /** Rows the server keeps whole. Each row is checked by [check] (a line, or null). */

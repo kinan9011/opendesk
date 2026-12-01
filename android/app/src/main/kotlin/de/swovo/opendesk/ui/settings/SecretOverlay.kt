@@ -92,7 +92,8 @@ fun SecretContent(
         Column(Modifier.safeDrawingPadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(shown.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag("secret-title"))
-                Text("This is shown once. Copy it somewhere safe now: it can't be shown again.", style = MaterialTheme.typography.bodyMedium, color = colors.fg3)
+                val note = if (shown.kind == SecretPresenter.Kind.PhoneWebhookUrl) "Copy it into the provider's settings. You can show it again from the phone page." else "This is shown once. Copy it somewhere safe now: it can't be shown again."
+                Text(note, style = MaterialTheme.typography.bodyMedium, color = colors.fg3, modifier = Modifier.testTag("secret-note"))
                 shown.qr?.let { QrCode(it.reveal(), "QR code for your authenticator app", Modifier.size(220.dp).testTag("secret-qr")) }
                 shown.items.forEachIndexed { index, item ->
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {

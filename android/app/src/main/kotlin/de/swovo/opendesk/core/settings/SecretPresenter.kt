@@ -112,7 +112,7 @@ class SecretPresenter(
         override fun toString() = "Item($label, ***)"
     }
 
-    enum class Kind { ApiKey, WebhookSecret, TotpSeed, RecoveryCodes, ClientSecret, InviteLink }
+    enum class Kind { ApiKey, WebhookSecret, TotpSeed, RecoveryCodes, ClientSecret, InviteLink, WidgetSecret, PhoneWebhookUrl }
 
     /** Who asked for a secret: the account, and the workspace when it is a workspace's. */
     data class Owner(val accountId: String, val workspaceId: String? = null)
@@ -134,7 +134,7 @@ class SecretPresenter(
     /** [qr] is the `otpauth://` address to draw as a code on the device (memory only, never a link or an intent). */
     class Shown(val title: String, val kind: Kind, val items: List<Item>, val qr: Secret? = null, val codeEntry: CodeEntry? = null, val owner: Owner? = null) {
         /** What cannot be read again: Done asks "have you saved it?" first (a seed that is not turned on yet is only abandoned). */
-        val needsSavedConfirm: Boolean get() = kind != Kind.TotpSeed
+        val needsSavedConfirm: Boolean get() = kind != Kind.TotpSeed && kind != Kind.PhoneWebhookUrl
         override fun toString() = "Shown($title, ${items.size} items)"
     }
 

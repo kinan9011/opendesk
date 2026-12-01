@@ -56,6 +56,9 @@ sealed interface WorkspaceScope {
     data class Id(val id: String) : WorkspaceScope
 }
 
+/** How many refused keys (and their substitutes) a client remembers; the least recently used one is forgotten first. */
+internal const val MAX_REFUSED_KEYS = 2048
+
 class ApiRequest(
     val method: String,
     val path: String,
@@ -323,7 +326,36 @@ class ApiClient(
 
     // MARK: Plumbing
 
-    private fun build(request: ApiRequest, token: Secret?): Request {
+    /**
+     * The key a caller's request is sent under. The server keeps every answer below 500 (not 429, not 499) of a POST under its Idempotency-Key for 24 hours and replays it to every request with the same
+     * key, route, query and body, so a retry of a request the server REFUSED under the refused key never runs: it gets the stale refusal (a `409` that was true then, a provider that was down, a plan that
+     * was full). So after a stored refusal the caller's key (the original) is answered for by a substitute, and the substitute is **stable**: every retry of that request goes out under the same one, which is
+     * what makes a retry of a lost answer a replay and not a second run (a widget made twice, a reply sent twice). The substitute is replaced only when the server stores a refusal of the one that was sent.
+     * A transport failure, a 5xx, a 429, a 499, a 401 and the two answers the middleware writes itself (`idempotency_in_progress`, `idempotency_key_reused`) keep it. A stored success keeps it too: a retry replays.
+     * original key -> substitute, least recently used out first (a read refreshes the order).
+     */
+    private val substitutes = object : LinkedHashMap<String, String>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > rememberedKeys
+    }
+
+    /** How many original keys are remembered (a test lowers it to look at the eviction). */
+    @Volatile internal var rememberedKeys = MAX_REFUSED_KEYS
+
+    /** The key to send for the caller's [original]: itself, or its substitute once the server has refused a request under it. */
+    private fun sendKey(original: String?): String? = original?.let { synchronized(substitutes) { substitutes[it] ?: it } }
+
+    /** The server's `skipPrefixes` (`internal/idempotency/idempotency.go`): POST routes it never keeps answers for. */
+    private val unkept = listOf("/v1/auth/", "/v1/me/password", "/v1/me/passkeys/register/", "/v1/realtime/token", "/v1/inbound/", "/v1/billing/stripe/", "/v1/widget/", "/v1/public/", "/v1/admin/")
+
+    private fun noteRefusal(request: ApiRequest, original: String?, error: ApiError.Problem) {
+        if (original == null || request.method != "POST" || error.isUnauthenticated) return
+        if (unkept.any { ("/" + request.path.trimStart('/')).startsWith(it) }) return
+        if (error.status !in 400..498 || error.status == 429) return
+        if (error.code == "idempotency_in_progress" || error.code == "idempotency_key_reused") return
+        synchronized(substitutes) { substitutes[original] = java.util.UUID.randomUUID().toString() }
+    }
+
+    private fun build(request: ApiRequest, token: Secret?, key: String? = request.idempotencyKey): Request {
         val segments = request.path.trim('/').split('/').filter { it.isNotEmpty() }
         // An id that reached a path can never climb out of its route: OkHttp would resolve `..` against the API address.
         require(segments.none { it == "." || it == ".." }) { "a path segment must not be a dot segment" }
@@ -341,7 +373,7 @@ class ApiClient(
             request.method == "GET" -> builder.get()
             else -> builder.method(request.method, ByteArray(0).toRequestBody(null))
         }
-        request.idempotencyKey?.let { builder.header("Idempotency-Key", it) }
+        key?.let { builder.header("Idempotency-Key", it) }
         when (val scopeOf = request.workspace) {
             WorkspaceScope.Current -> workspaceId?.let { builder.header("OD-Workspace", it) }
             is WorkspaceScope.Id -> builder.header("OD-Workspace", de.swovo.opendesk.core.support.Ids.require(scopeOf.id))
@@ -355,10 +387,12 @@ class ApiClient(
         var rateRetried = false
         var token = if (request.authorized) validAccessToken() else null
         var refreshed = false
+        val key = sendKey(request.idempotencyKey)
         while (true) {
-            val response = transport(build(request, token), request.timeoutSeconds)
+            val response = transport(build(request, token, key), request.timeoutSeconds)
             if (response.status in 200..299) return response
             val error = problem(response)
+            noteRefusal(request, request.idempotencyKey, error)
             if (allowRefresh && request.authorized && error.isUnauthenticated) {
                 // Another caller may have refreshed while this request was in flight.
                 if (refreshed) {

@@ -511,9 +511,21 @@ memory (a saved reply's body is the one long text kept, sealed under the account
   opened in; it shows on the web and in the iPhone app, and this app draws initials only.
 - **Keyboard**: Escape closes the record a page has open, then (on a phone) the page, and inside a text field it only leaves the field; every settings page is in the
   command palette for the person who may open it.
-- Not built in this release: the Channels and Agent settings pages (Collab account settings, history import, addresses, bots and the bot look, behaviour, knowledge,
-  procedures, tools, playground, tests, agent-to-agent), the model pickers of the AI settings, and the sidebar editor (the sidebar order is arranged on the web and
-  in the iPhone app; this app's sections are fixed). They stay on the web.
+- **Channels settings** (mailboxes, brands and widgets, routing, phone, support channels) use the same engine, with these rules. A mailbox's sender name and format, team, brand
+  and on/off, and the servers and passwords of an IMAP or SMTP mailbox are edited here; adding a mailbox, connecting Google or Microsoft, and the signature and auto-reply are
+  the instance's own web page (the provider's sign-in address is a third party's and is never requested or opened). A password, a phone provider's credentials and a support
+  channel's credentials are typed into write-only boxes: never read from a record, never in saved state or a log, blanked in the form as they are sent, sent through the sign-in
+  check, and dropped with the store when the workspace changes; a mailbox change that touches the connection carries `verify`, and an untouched or emptied password box is
+  never sent (a blank would clear the stored one). A new widget is made from its name, brand and team only (the server fills every setting), its install snippet is the server's
+  own text shown as plain text, and its identity secret is shown once on the secure overlay for the account and workspace the request was made under (rotating it asks the API's
+  owner-level sign-in and ends the old secret at once). A phone connection's webhook address can end with a secret, so for every provider it is cut out of every record the app
+  keeps and is shown only on the secure overlay. A support channel cannot be renamed alone (the server validates the whole credential set with the provider on every change), so
+  renaming asks for the credentials again. Routing rules are switched, renamed, moved (every rule id goes back, and the server's three stale-order refusals read the list again) and
+  deleted here; their conditions are plain text, and making a rule or its conditions is on the web. A brand with mailboxes and the default brand cannot be deleted.
+- Not built in this release: Collab account settings (mail accounts), mail categories, history import and addresses, brand images, custom help center domains and portal sign-in,
+  widget topics, position and attachment types, support channel destinations, the Agent settings (bots and the bot look, behaviour, knowledge, procedures, tools, playground,
+  tests, agent-to-agent), the model pickers of the AI settings, and the sidebar editor (the sidebar order is arranged on the web and in the iPhone app; this app's sections are
+  fixed). They stay on the web.
 
 ## Web Push (browsers)
 

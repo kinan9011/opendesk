@@ -7,6 +7,7 @@ import de.swovo.opendesk.core.net.ApiClient
 import de.swovo.opendesk.core.net.ApiJson
 import de.swovo.opendesk.core.net.RecordingSlot
 import de.swovo.opendesk.core.net.apiHttpClient
+import de.swovo.opendesk.core.net.bodyText
 import de.swovo.opendesk.core.net.dispatcher
 import de.swovo.opendesk.core.net.json
 import de.swovo.opendesk.core.net.route
@@ -38,24 +39,49 @@ class Desk : AutoCloseable {
     @Volatile var pageSize = 50
     /** Whether the server model replays the stored answer for a repeated `Idempotency-Key` (on, as the real server). */
     @Volatile var replay = true
-    private val stored = ConcurrentHashMap<String, MockResponse>()
+    /** A key the server holds: what it was asked (method, path, body) and, once done, the answer it stored; null while the request is still running (`internal/idempotency`). */
+    private class Held(val method: String, val path: String, val hash: Int, @Volatile var answer: MockResponse?)
+    private val held = ConcurrentHashMap<String, Held>()
     val replayed = java.util.concurrent.atomic.AtomicInteger()
+    /** How many of the next answers are lost after the server has committed them (the connection is closed instead of answering). */
+    val loseAnswers = java.util.concurrent.atomic.AtomicInteger()
+    private val skipPrefixes = listOf("/v1/auth/", "/v1/me/password", "/v1/me/passkeys/register/", "/v1/realtime/token", "/v1/inbound/", "/v1/billing/stripe/", "/v1/widget/", "/v1/public/", "/v1/admin/")
     val client: ApiClient
 
     init {
         server.dispatcher = dispatcher { request ->
             requests += request
-            // The server's idempotency rule (`internal/idempotency.keep`): an answer below 500 (not 429, not informational) is stored under the key and replayed for the same key.
-            val key = request.headers["Idempotency-Key"]?.takeIf { replay }?.let { request.method + " " + request.url.encodedPath + " " + it }
-            key?.let { stored[it] }?.let { replayed.incrementAndGet(); return@dispatcher it }
-            val answer = routes[request.route]?.invoke(request) ?: fallbacks.firstNotNullOfOrNull { it(request) } ?: defaultRoute(request)
-            if (key != null && answer.code in 200..499 && answer.code != 429) stored[key] = answer
-            answer
+            // The server's idempotency rule (`internal/idempotency/idempotency.go`): a request with a key claims it; the same key with another method, path or body is `422 idempotency_key_reused`;
+            // while the first is still running it is `409 idempotency_in_progress`; an answer below 500 (not 429, not 499, not informational) is stored for the key and replayed to every
+            // request with the same key, route and body, refusals too. 5xx and 429 release the key.
+            // Only a POST outside the skip prefixes and not a stream is kept (`idempotency.go` Middleware 139, `skipPrefixes` 50, `skipped` 187); the hash covers the query and the body (`hash` 117).
+            val key = request.headers["Idempotency-Key"]?.takeIf { replay && request.method == "POST" && skipPrefixes.none { p -> request.url.encodedPath.startsWith(p) } && request.headers["Accept"]?.contains("text/event-stream") != true }
+            val hash = (request.url.query.orEmpty() + "?" + request.bodyText).hashCode()
+            var mine: Held? = null
+            if (key != null) {
+                synchronized(held) {
+                    val existing = held[key]
+                    if (existing == null) { mine = Held(request.method, request.url.encodedPath, hash, null); held[key] = mine!! }
+                    else {
+                        if (existing.method != request.method || existing.path != request.url.encodedPath || existing.hash != hash) return@dispatcher json(422, """{"code":"idempotency_key_reused","detail":"This Idempotency-Key was used for a different request."}""")
+                        val done = existing.answer ?: return@dispatcher json(409, """{"code":"idempotency_in_progress","detail":"A request with this Idempotency-Key is still in progress."}""")
+                        replayed.incrementAndGet(); return@dispatcher lose(done)
+                    }
+                }
+            }
+            val answer = try { routes[request.route]?.invoke(request) ?: fallbacks.firstNotNullOfOrNull { it(request) } ?: defaultRoute(request) } catch (t: Throwable) { if (key != null) held.remove(key); throw t }
+            // 401 is the authentication that runs before the idempotency middleware: never stored.
+            if (key != null) { if (answer.code in 200..498 && answer.code != 429 && answer.code != 401) mine!!.answer = answer else held.remove(key) }
+            // The answer was committed (and stored for the key) and then lost on the way back: a read timeout, a reset after the commit.
+            lose(answer)
         }
         client = ApiClient(testInstance(server), apiHttpClient(), RecordingSlot(), testApp(), scope, allowDevHosts = true)
         runBlocking { client.adopt(ApiJson.decodeFromString(AuthResult.serializer(), tokens())) }
         client.setWorkspace("w1")
     }
+
+    private fun lose(answer: MockResponse): MockResponse =
+        if (loseAnswers.get() > 0 && loseAnswers.decrementAndGet() >= 0) MockResponse.Builder().code(answer.code).onResponseStart(mockwebserver3.SocketEffect.CloseSocket()).build() else answer
 
     fun on(route: String, handler: (RecordedRequest) -> MockResponse) { routes[route] = handler }
     /** A model server that answers whole families of routes (paths with ids): asked for a request no `on` route took; null means it is not its route. */

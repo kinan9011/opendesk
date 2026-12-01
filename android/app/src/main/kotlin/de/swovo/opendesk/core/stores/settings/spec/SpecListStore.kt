@@ -11,11 +11,14 @@ import de.swovo.opendesk.core.settings.SettingsStore
 import de.swovo.opendesk.core.settings.spec.FieldValue
 import de.swovo.opendesk.core.settings.spec.SpecDiff
 import de.swovo.opendesk.core.settings.spec.SpecPage
+import de.swovo.opendesk.core.settings.spec.at
 import de.swovo.opendesk.core.stores.AttemptKey
 import de.swovo.opendesk.core.stores.Bound
 import de.swovo.opendesk.core.stores.settings.Sender
 import de.swovo.opendesk.core.stores.settings.SettingsText
+import de.swovo.opendesk.core.stores.settings.allPages
 import de.swovo.opendesk.core.stores.settings.statusOrZero
+import de.swovo.opendesk.core.stores.settings.workspaceCheck
 import de.swovo.opendesk.core.support.Ids
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +46,16 @@ class SpecListConfig(
     /** `POST` path and the body of a reorder from the ids in their new order, when the list can be reordered. */
     val reorderPath: String? = null,
     val reorderBody: (List<String>) -> JsonObject = { ids -> buildJsonObject { put("ids", JsonArray(ids.map { JsonPrimitive(it) })) } },
+    /** The server pages this list (a cursor): it is read to its end, 100 at a time, at most 20 pages. A failed page is an error, never a short list. */
+    val paged: Boolean = false,
+    /** Words of the server's `422` for a reorder that went stale (an id is gone, or repeats): such a refusal reads the list again; any other `422` is shown as it is. */
+    val staleWords: List<String> = listOf("of this workspace", "must not repeat"),
+    /** Keys added to an update's body from what it changes (a mailbox's `verify: true` with a server setting or a password). Never added to a body that is empty. */
+    val patchExtras: (JsonObject) -> JsonObject = { JsonObject(emptyMap()) },
+    /** An update of this body goes through the sign-in check ([StepUp]): the API's own answers decide whether it asks. */
+    val signsIn: (JsonObject) -> Boolean = { false },
+    /** Applied to every record before the list keeps it (a phone connection's webhook address is cut out: it is shown on the secure overlay only). */
+    val sanitize: (JsonObject) -> JsonObject = { it },
 )
 
 /** The record that is open in a form: its id (null for a new one), a generation (a late answer for an earlier one never seeds this one), and the record as it was when it was opened. */
@@ -61,6 +74,9 @@ class SpecListStore(
     private val gate: Gate,
     private val scope: CoroutineScope,
     private val config: SpecListConfig,
+    private val stepUp: de.swovo.opendesk.core.settings.StepUp? = null,
+    /** Told the id of a record the server has just accepted a change of (a mailbox's connection test is about the settings from before). */
+    private val onSaved: (String) -> Unit = {},
 ) : SettingsStore {
     private val mutable = MutableStateFlow(SpecListState())
     val state: StateFlow<SpecListState> = mutable.asStateFlow()
@@ -77,8 +93,8 @@ class SpecListStore(
     suspend fun load() {
         val gen = ++generation
         try {
-            val answer: Page<JsonObject> = api.get(config.listPath, config.listQuery, bound.scope)
-            val items = answer.data.filter { (it["id"] as? JsonPrimitive)?.content?.let(Ids::ok) == true }
+            val rows: List<JsonObject> = if (config.paged) api.allPages(config.listPath, bound.scope) else api.get<Page<JsonObject>>(config.listPath, config.listQuery, bound.scope).data
+            val items = rows.map(config.sanitize).filter { (it["id"] as? JsonPrimitive)?.content?.let(Ids::ok) == true }
             if (gen == generation && bound.live()) mutable.value = mutable.value.copy(items = items, loaded = true, error = null, open = mutable.value.open?.takeIf { o -> o.id == null || items.any { it.idOrNull() == o.id } })
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -141,20 +157,23 @@ class SpecListStore(
         val diff = SpecDiff.patch(config.page, base, edited)
         diff.problems.firstOrNull()?.let { return it }
         if (diff.body.isEmpty()) { if (open != null) closeIf(open); return null }
-        val wholeKeys = diff.body.keys.filter { key -> config.page.edit.firstOrNull { it.key == key }?.whole == true }
+        val wholeKeys = diff.keys.filter { key -> config.page.edit.firstOrNull { it.key == key }?.whole == true }
         val path = config.itemPath(Ids.require(id))
-        val result = sender.attempt {
+        val sent = JsonObject(diff.body + config.patchExtras(diff.body))
+        val call: suspend () -> JsonObject = {
             if (wholeKeys.isNotEmpty()) {
                 // The server replaces the whole list: if somebody changed it since this form was seeded, it is not overwritten.
                 val fresh: JsonObject = api.get(path, emptyMap(), bound.scope)
-                if (wholeKeys.any { fresh[it] != seed[it] }) throw Changed(fresh)
+                if (wholeKeys.any { fresh.at(it) != seed.at(it) }) throw Changed(fresh)
             }
-            api.patch<JsonObject>(path, diff.body, bound.scope)
+            api.patch(path, sent, bound.scope)
         }
+        val result = sender.attempt { if (stepUp != null && config.signsIn(diff.body)) stepUp.await(bound.workspaceCheck) { call() } else call() }
         val failure = result.exceptionOrNull()
         if (failure is Changed) { adopt(failure.fresh); reseed(id, failure.fresh, open); return SettingsText.CHANGED }
         if (failure != null) return failed(id, failure, open)
         result.getOrNull()?.let { saved -> adopt(saved) }
+        onSaved(id)
         if (open != null) closeIf(open)
         return null
     }
@@ -164,7 +183,7 @@ class SpecListStore(
     private fun adopt(saved: JsonObject) {
         val id = saved.idOrNull()?.takeIf(Ids::ok) ?: return
         if (!bound.live()) return
-        mutable.value = mutable.value.copy(items = mutable.value.items.map { if (it.idOrNull() == id) saved else it })
+        mutable.value = mutable.value.copy(items = mutable.value.items.map { if (it.idOrNull() == id) config.sanitize(saved) else it })
     }
 
     private fun reseed(id: String, fresh: JsonObject, open: OpenRecord?) {
@@ -219,7 +238,7 @@ class SpecListStore(
     /** The server's `422` for ids that are not all this workspace's (a record is gone) or that repeat; any other `422` is something else and is shown as it is. */
     private fun isStaleOrder(failure: Throwable): Boolean {
         val problem = ((failure as? de.swovo.opendesk.core.settings.StepUp.FailedException)?.error ?: failure) as? de.swovo.opendesk.core.net.ApiError.Problem ?: return false
-        return problem.status == 422 && (problem.detail?.contains("of this workspace") == true || problem.detail?.contains("must not repeat") == true)
+        return problem.status == 422 && config.staleWords.any { problem.detail?.contains(it) == true }
     }
 
     private fun failed(id: String, failure: Throwable, open: OpenRecord?): String {
@@ -230,6 +249,13 @@ class SpecListStore(
 
     /** A record that is gone, or that a caller removed itself, leaves the list and closes its form (lesson 5). */
     fun forget(id: String) = remove(id)
+
+    /** A record the server just made joins the list (once: a record with this id is replaced). */
+    fun addRecord(saved: JsonObject) {
+        val id = saved.idOrNull()?.takeIf(Ids::ok) ?: return
+        if (!bound.live()) return
+        mutable.value = mutable.value.copy(items = mutable.value.items.filter { it.idOrNull() != id } + config.sanitize(saved))
+    }
 
     /** The server's answer for one record replaces what the list holds of it. */
     fun adoptRecord(saved: JsonObject) = adopt(saved)

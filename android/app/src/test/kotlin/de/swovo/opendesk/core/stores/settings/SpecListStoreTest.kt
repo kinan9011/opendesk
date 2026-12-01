@@ -92,6 +92,7 @@ class SpecListStoreTest : StoreTestBase() {
         s.open(null)
         val job = launch(Dispatchers.Default) { s.save(mapOf("name" to FieldValue.Text("New"))) }
         delay(100); job.cancelAndJoin()
+        delay(450) // the server finishes the cancelled request (it holds the key until it does: `409 idempotency_in_progress`); the retry then replays its answer
         desk.on("POST /v1/tags") { json(201, """{"id":"t10","name":"New","color":"gray","description":"","group_id":null,"position":0,"archived":false,"applies_to":["tickets"],"usage":{"tickets":0,"contacts":0,"companies":0}}""") }
         s.open(null)
         assertNull("the claim is free again: the next tap is not told to hold on", s.save(mapOf("name" to FieldValue.Text("New"))))

@@ -26,8 +26,11 @@ import de.swovo.opendesk.core.settings.spec.ReadOnlyField
 import de.swovo.opendesk.core.settings.spec.RealField
 import de.swovo.opendesk.core.settings.spec.RecordsField
 import de.swovo.opendesk.core.settings.spec.RefField
+import de.swovo.opendesk.core.settings.spec.SecretField
 import de.swovo.opendesk.core.settings.spec.SpecDiff
 import de.swovo.opendesk.core.settings.spec.SpecPage
+import de.swovo.opendesk.core.settings.spec.StringListField
+import de.swovo.opendesk.core.settings.spec.at
 import de.swovo.opendesk.core.settings.spec.TextField
 import de.swovo.opendesk.core.settings.spec.WholeField
 import de.swovo.opendesk.core.stores.settings.spec.OpenRecord
@@ -79,13 +82,13 @@ fun SpecForm(
     val problem = diff.problems.firstOrNull().takeIf { edited.toMap() != defaults }
     SettingsSection(title, modifier) {
         for (spec in fields) {
-            val current = edited[spec.key] ?: if (isNew) spec.decode(null) else spec.decode(record.seed[spec.key])
+            val current = edited[spec.key] ?: if (isNew) spec.decode(null) else spec.decode(record.seed.at(spec.key))
             FieldRow(spec, current, canWrite, "$tag-${spec.key}", extras, edited, record.seed, record.generation, isNew) { edited[spec.key] = it }
         }
         (problem ?: submit.error)?.let { ErrorText(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (canWrite) PrimaryButton(
-                "Save", { scope.launch { submit.run { onSave(edited.toMap())?.let { throw UiMessage(it) } } } },
+                "Save", { scope.launch { submit.run { onSave(takeForSend(fields, edited))?.let { throw UiMessage(it) } } } },
                 enabled = changed && diff.ok, busy = submit.busy, tag = "$tag-save",
             )
             if (onCancel != null) TextLink(if (canWrite) "Cancel" else "Close", onCancel, tag = "$tag-cancel")
@@ -93,23 +96,31 @@ fun SpecForm(
     }
 }
 
+/** What is sent, taken before anything waits; a typed secret is blanked in the form at once, so it is held nowhere once the call leaves (a refusal is a new typing). */
+private fun takeForSend(fields: List<FieldSpec>, edited: MutableMap<String, FieldValue>): Map<String, FieldValue> {
+    val snapshot = edited.toMap()
+    for (f in fields) if (f is SecretField && edited.containsKey(f.key)) edited[f.key] = FieldValue.Text("")
+    return snapshot
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FieldRow(spec: FieldSpec, value: FieldValue, canWrite: Boolean, tag: String, extras: SpecFormExtras, edited: Map<String, FieldValue>, seed: JsonObject, generation: Int, isNew: Boolean, onChange: (FieldValue) -> Unit) {
     val muted = OpendeskTheme.colors.fg3
+    if (spec is SecretField && !canWrite) return // a write-only box is for someone who can write it
     if (!canWrite || !spec.editable) {
         // Shown, not an input: a control that cannot be used is not drawn (lesson 38).
         SettingsRow(spec.label, trailing = shown(spec, value, extras), tag = tag)
         return
     }
     when (spec) {
-        is TextField -> OdTextField(spec.label, (value as FieldValue.Text).value, { onChange(FieldValue.Text(it.take(spec.max))) }, FieldKind.Name, tag = tag)
+        is TextField -> OdTextField(spec.label, (value as FieldValue.Text).value, { onChange(FieldValue.Text(if (spec.bytes) it else it.takeChars(spec.max))) }, FieldKind.Name, tag = tag)
         is FlagField -> ToggleRow(spec.label, (value as FieldValue.Flag).value, { onChange(FieldValue.Flag(it)) }, tag = tag)
         is WholeField -> OdTextField(
             spec.label, (value as FieldValue.Whole).value?.toString().orEmpty(),
             { text -> onChange(FieldValue.Whole(text.filter { it.isDigit() }.take(7).toIntOrNull())) }, FieldKind.Number, tag = tag,
         )
-        is RealField -> RealInput(spec, (value as FieldValue.Real).value, seed[spec.key], generation, tag, onChange)
+        is RealField -> RealInput(spec, (value as FieldValue.Real).value, seed.at(spec.key), generation, tag, onChange)
         is PickField -> Choices(spec.label, spec.options.map { it to (extras.choices[spec.key]?.firstOrNull { c -> c.first == it }?.second ?: label(it)) }, (value as FieldValue.Pick).value, spec.nullable, tag, autoLabel = spec.autoLabel.takeIf { isNew }) { onChange(FieldValue.Pick(it)) }
         is RefField -> Choices(spec.label, extras.choices[spec.key].orEmpty(), (value as FieldValue.Pick).value, spec.nullable, tag) { onChange(FieldValue.Pick(it)) }
         is MultiField -> {
@@ -122,6 +133,8 @@ private fun FieldRow(spec: FieldSpec, value: FieldValue, canWrite: Boolean, tag:
                 )
             }
         }
+        is SecretField -> OdTextField(spec.label, (value as FieldValue.Text).value, { onChange(FieldValue.Text(it)) }, FieldKind.Password, tag = tag)
+        is StringListField -> StringListInput(spec, (value as FieldValue.Multi).values, tag, onChange)
         is RecordsField -> extras.custom[spec.key]?.invoke(value, onChange, edited, seed)
         is ReadOnlyField -> SettingsRow(spec.label, trailing = shown(spec, value, extras), tag = tag)
     }
@@ -137,6 +150,30 @@ private fun Choices(label: String, options: List<Pair<String, String>>, selected
         for ((id, name) in options) Chip(PlainText.clean(name, 30), id == selected, { onPick(id) }, tag = "$tag-$id")
     }
 }
+
+/** The lines of a list of free strings, each removable, and one box to add another; what is typed in the box is kept here only until it is added. */
+@Composable
+private fun StringListInput(spec: StringListField, values: List<String>, tag: String, onChange: (FieldValue) -> Unit) {
+    var draft by remember(spec.key) { mutableStateOf("") }
+    var line by remember(spec.key) { mutableStateOf<String?>(null) }
+    Text(spec.label, style = MaterialTheme.typography.labelMedium, color = OpendeskTheme.colors.fg3)
+    values.forEachIndexed { i, v ->
+        SettingsRow(PlainText.clean(v, 80), trailing = "", tag = "$tag-row-$i")
+        TextLink("Remove", { onChange(FieldValue.Multi(values.filterIndexed { j, _ -> j != i })) }, tag = "$tag-remove-$i")
+    }
+    if (values.size < spec.maxItems) {
+        OdTextField("Add a line", draft, { draft = it.takeChars(spec.itemMax); line = null }, FieldKind.Name, tag = "$tag-add")
+        TextLink("Add", {
+            val next = draft.trim()
+            val problem = spec.problem(FieldValue.Multi(values + next))
+            if (next.isEmpty()) return@TextLink
+            if (problem != null) line = problem else { onChange(FieldValue.Multi(values + next)); draft = ""; line = null }
+        }, tag = "$tag-add-button")
+        line?.let { ErrorText(it) }
+    }
+}
+
+private fun String.takeChars(n: Int): String = substring(0, offsetByCodePoints(0, minOf(n, codePointCount(0, length))))
 
 /** A decimal typed as text: kept as text while it is typed (so "0." is allowed) and handed over as a number only when it is one. */
 @Composable

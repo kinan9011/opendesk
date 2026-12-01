@@ -101,8 +101,9 @@ pages General (with the starter Space), Members, Teams, Plan and billing (read o
 full-screen overlay with the window flagged secure and are dropped when it closes, the account or workspace ends, or five minutes have passed since the app left (or since the secret arrived while it was away);
 every sensitive change goes through `StepUp` (the API's own sign-in answers); controls follow the member rules and a `403 forbidden` removes them;
 payments and what the app does not edit open the web on the instance's own origin (`contracts/native.md` "Settings on Android"). The Inbox settings run on one typed form engine
-(`core/settings/spec`: a field has one type, an update carries only what changed). Escape closes a page's open record and the pages are in the command palette. The Channels and Agent pages
-and the sidebar editor are not in this release.
+(`core/settings/spec`: a field has one type, an update carries only what changed). Escape closes a page's open record and the pages are in the command palette. The Channels pages (mailboxes, brands and widgets, routing, phone, support channels) are built on it;
+server passwords and provider credentials are write-only boxes that are blanked as they are sent, and the widget secret and a phone webhook address show only on the secure overlay.
+Mail accounts, mail categories, the Agent pages and the sidebar editor are not in this release.
 
 ## What is here
 

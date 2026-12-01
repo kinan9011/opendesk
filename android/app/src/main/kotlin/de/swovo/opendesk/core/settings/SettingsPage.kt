@@ -67,13 +67,13 @@ enum class SettingsPage(
     Sla("sla", SettingsGroup.Inbox, "SLA policies", Need.Member, Need.Admin, true, ticketsOnly = true),
     Automations("automations", SettingsGroup.Inbox, "Automations", Need.Admin, Need.Admin, true, ticketsOnly = true),
 
-    Mailboxes("mailboxes", SettingsGroup.Channels, "Mailboxes", Need.Member, Need.Admin, false, ticketsOnly = true),
-    Phone("phone", SettingsGroup.Channels, "Phone", Need.Admin, Need.Admin, false, ticketsOnly = true),
-    SupportChannels("support-channels", SettingsGroup.Channels, "Support channels", Need.Admin, Need.Admin, false, ticketsOnly = true),
+    Mailboxes("mailboxes", SettingsGroup.Channels, "Mailboxes", Need.Agent, Need.Admin, true, ticketsOnly = true),
+    Phone("phone", SettingsGroup.Channels, "Phone", Need.Admin, Need.Admin, true, ticketsOnly = true),
+    SupportChannels("support-channels", SettingsGroup.Channels, "Support channels", Need.Admin, Need.Admin, true, ticketsOnly = true),
     MailAccounts("mail-accounts", SettingsGroup.Channels, "Mail accounts", Need.Member, Need.Member, false, needs = Needs.Collab),
     MailCategories("mail-categories", SettingsGroup.Channels, "Inbox categories", Need.Member, Need.Admin, false, needs = Needs.Collab),
-    Routing("routing", SettingsGroup.Channels, "Routing", Need.Admin, Need.Admin, false, ticketsOnly = true),
-    Brands("brands", SettingsGroup.Channels, "Brands and widgets", Need.Admin, Need.Admin, false, ticketsOnly = true),
+    Routing("routing", SettingsGroup.Channels, "Routing", Need.Admin, Need.Admin, true, ticketsOnly = true),
+    Brands("brands", SettingsGroup.Channels, "Brands and widgets", Need.Admin, Need.Admin, true, ticketsOnly = true),
     EmailDesign("email-design", SettingsGroup.Channels, "Email design", Need.Admin, Need.Admin, true, ticketsOnly = true, webOnly = true),
 
     AgentOverview("ai/agent", SettingsGroup.Agent, "Overview", Need.Admin, Need.Admin, false, needs = Needs.AdminAndAi),

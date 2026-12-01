@@ -22,6 +22,15 @@ import de.swovo.opendesk.ui.ticket.email.LinkAction
 import de.swovo.opendesk.core.model.NotificationTypeNames
 import de.swovo.opendesk.core.settings.WebTarget
 import de.swovo.opendesk.ui.settings.AboutPage
+import de.swovo.opendesk.ui.settings.BrandWidgetActions
+import de.swovo.opendesk.ui.settings.BrandsPage
+import de.swovo.opendesk.ui.settings.MailboxActions
+import de.swovo.opendesk.ui.settings.PhoneActions
+import de.swovo.opendesk.ui.settings.PhonePage
+import de.swovo.opendesk.ui.settings.RoutingRulesPage
+import de.swovo.opendesk.ui.settings.SupportChannelActions
+import de.swovo.opendesk.ui.settings.SupportChannelsPage
+import de.swovo.opendesk.ui.settings.MailboxesPage
 import de.swovo.opendesk.ui.settings.SavedReplyActions
 import de.swovo.opendesk.ui.settings.SavedRepliesPage
 import de.swovo.opendesk.ui.settings.ShortcutRow
@@ -420,6 +429,77 @@ internal fun SettingsPageContent(container: AppContainer, id: String, back: (() 
                 IntegrationsPage(
                     s, sync, remember(refused, state.role) { store.list.canWrite() },
                     IntegrationActions(store.list.actions(inScope), { i -> inScope { store.sync(i) } }, { i -> inScope { store.delete(i) } }, { onWeb(WebTarget.settings(state.instance, SettingsPage.Integrations)) }), onBack = back,
+                )
+            }
+            SettingsPage.Mailboxes -> {
+                val store = remember(epoch) { container.mailboxesStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val s by store.list.state.collectAsState()
+                val brands by store.brands.collectAsState()
+                val check by store.check.collectAsState()
+                val lookups by container.lookups.state.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                MailboxesPage(
+                    s, brands, lookups.teams.map { it.id to it.name }, check, remember(refused, state.role) { store.list.canWrite() },
+                    MailboxActions(store.list.actions(inScope), { i -> inScope { store.check(i) } }, { i -> store.usage(i) }, { onWeb(WebTarget.settings(state.instance, SettingsPage.Mailboxes)) }),
+                    formKey = store, onBack = back,
+                )
+            }
+            SettingsPage.Brands -> {
+                val store = remember(epoch) { container.brandsStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val brands by store.brands.state.collectAsState()
+                val widgets by store.widgets.state.collectAsState()
+                val lookups by container.lookups.state.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                val context = androidx.compose.ui.platform.LocalContext.current
+                BrandsPage(
+                    brands, widgets, lookups.teams.map { it.id to it.name }, remember(refused, state.role) { store.brands.canWrite() },
+                    BrandWidgetActions(
+                        store.brands.actions(inScope), store.widgets.actions(inScope), { i -> inScope { store.makeDefault(i) } }, { i -> inScope { store.deleteBrand(i) } },
+                        { n, b, t -> inScope { store.createWidget(n, b, t) } }, { i -> inScope { store.rotateSecret(i) } }, { text -> de.swovo.opendesk.ui.components.copyPlain(context, text) },
+                        { onWeb(WebTarget.settings(state.instance, SettingsPage.Brands)) },
+                    ),
+                    formKey = store, onBack = back,
+                )
+            }
+            SettingsPage.Routing -> {
+                val store = remember(epoch) { container.routingRulesStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val s by store.state.collectAsState()
+                val lookups by container.lookups.state.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                RoutingRulesPage(s, lookups.teams.map { it.id to it.name }, remember(refused, state.role) { store.canWrite() }, store.actions(inScope), { onWeb(WebTarget.settings(state.instance, SettingsPage.Routing)) }, formKey = store, onBack = back)
+            }
+            SettingsPage.Phone -> {
+                val store = remember(epoch) { container.phoneStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val s by store.list.state.collectAsState()
+                val providers by store.providers.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                PhonePage(
+                    s, providers, remember(refused, state.role) { store.list.canWrite() },
+                    PhoneActions(
+                        store.list.actions(inScope), { k, n, v -> inScope { store.connect(k, n, v) } }, { i, v -> inScope { store.replaceCredentials(i, v) } }, { i -> inScope { store.test(i) } },
+                        { i -> inScope { store.showWebhookUrl(i) } }, { i -> inScope { store.rotateWebhook(i) } },
+                    ),
+                    formKey = store, onBack = back,
+                )
+            }
+            SettingsPage.SupportChannels -> {
+                val store = remember(epoch) { container.supportChannelsStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val s by store.list.state.collectAsState()
+                val providers by store.providers.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                val context = androidx.compose.ui.platform.LocalContext.current
+                SupportChannelsPage(
+                    s, providers, remember(refused, state.role) { store.list.canWrite() },
+                    SupportChannelActions(
+                        { i, n, v -> inScope { store.rename(i, n, v) } }, { i -> inScope { store.test(i) } }, { i -> inScope { store.list.delete(i) } },
+                        { text -> de.swovo.opendesk.ui.components.copyPlain(context, text) }, { onWeb(WebTarget.settings(state.instance, SettingsPage.SupportChannels)) },
+                    ),
+                    formKey = store, onBack = back,
                 )
             }
             SettingsPage.EmailDesign, SettingsPage.Import -> {

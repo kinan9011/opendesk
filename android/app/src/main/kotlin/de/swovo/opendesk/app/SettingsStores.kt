@@ -25,6 +25,11 @@ import de.swovo.opendesk.core.stores.settings.SecurityStore
 import de.swovo.opendesk.core.stores.settings.ShortcutsStore
 import de.swovo.opendesk.core.stores.settings.ViewsStore
 import de.swovo.opendesk.core.stores.settings.WorkspaceSettingsStore
+import de.swovo.opendesk.core.stores.settings.channels.BrandsAndWidgetsStore
+import de.swovo.opendesk.core.stores.settings.channels.ChannelSpecs
+import de.swovo.opendesk.core.stores.settings.channels.MailboxesStore
+import de.swovo.opendesk.core.stores.settings.channels.PhoneStore
+import de.swovo.opendesk.core.stores.settings.channels.SupportChannelsStore
 
 /** The settings stores of the open account, workspace and role, made on first use and forgotten with the hub's key (null until the hub has started). */
 internal fun AppContainer.securityStore(): SecurityStore? = settings.store("security") { api, b -> SecurityStore(api, b, stepUp, secrets, session) }
@@ -59,3 +64,9 @@ internal fun AppContainer.aiSettingsStore(): SpecSingletonStore? = settings.stor
 internal fun AppContainer.aiProviderStore(): AiProviderStore? = settings.store("ai-provider") { api, b -> AiProviderStore(api, b, settings.gate, stepUp) }
 internal fun AppContainer.integrationsStore(): IntegrationsStore? = settings.store("integrations") { api, b -> IntegrationsStore(api, b, settings.gate, stepUp, scope) }
 internal fun AppContainer.starterSpaceStore(): StarterSpaceStore? = settings.store("starter") { _, b -> StarterSpaceStore(spaces, b, settings.gate) }
+
+internal fun AppContainer.mailboxesStore(): MailboxesStore? = settings.store("mailboxes") { api, b -> MailboxesStore(api, b, settings.gate, stepUp, scope) }
+internal fun AppContainer.brandsStore(): BrandsAndWidgetsStore? = settings.store("brands") { api, b -> BrandsAndWidgetsStore(api, b, settings.gate, stepUp, secrets, scope) }
+internal fun AppContainer.routingRulesStore(): SpecListStore? = settings.store("routing-rules") { api, b -> SpecListStore(api, b, settings.gate, scope, ChannelSpecs.routingRules) }
+internal fun AppContainer.phoneStore(): PhoneStore? = settings.store("phone") { api, b -> PhoneStore(api, b, settings.gate, stepUp, secrets, scope) }
+internal fun AppContainer.supportChannelsStore(): SupportChannelsStore? = settings.store("support-channels") { api, b -> SupportChannelsStore(api, b, settings.gate, stepUp, scope) }

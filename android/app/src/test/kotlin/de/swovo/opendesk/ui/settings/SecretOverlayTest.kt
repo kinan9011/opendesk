@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import de.swovo.opendesk.core.settings.FakeClipboard
@@ -150,5 +151,19 @@ class SecretOverlayTest {
         rule.waitForIdle()
         assertFalse(secure())
         rule.onNodeWithTag("secret-value-0").assertDoesNotExist()
+    }
+
+    // ---- the webhook address can be read again: the overlay must not say it cannot ----
+    @Test fun aWebhookAddressIsNotSaidToBeShownOnlyOnce() {
+        mount()
+        presenter.show("Webhook address", SecretPresenter.Kind.PhoneWebhookUrl, listOf(SecretPresenter.Item("Address", Secret("https://api.test/hook/whsec"))))
+        rule.waitForIdle()
+        rule.onNodeWithTag("secret-note").assertIsDisplayed()
+        rule.onNodeWithText("can't be shown again", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("shown once", substring = true).assertDoesNotExist()
+        presenter.dismiss(); rule.waitForIdle()
+        presenter.show("Your API key", SecretPresenter.Kind.ApiKey, listOf(SecretPresenter.Item("Key", Secret("od_live_abc"))))
+        rule.waitForIdle()
+        rule.onNodeWithText("can't be shown again", substring = true).assertIsDisplayed()
     }
 }
