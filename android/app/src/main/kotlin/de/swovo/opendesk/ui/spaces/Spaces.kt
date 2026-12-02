@@ -1,5 +1,29 @@
 package de.swovo.opendesk.ui.spaces
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material3.Icon
+import androidx.compose.ui.text.font.FontWeight
+import de.swovo.opendesk.ui.components.ChromeScreen
+import de.swovo.opendesk.ui.components.GlassCircleButton
+import de.swovo.opendesk.ui.components.GlassHeaderBar
+import de.swovo.opendesk.ui.components.Hairline
+import de.swovo.opendesk.ui.components.InkButton
+import de.swovo.opendesk.ui.components.LocalTabBarInset
+import de.swovo.opendesk.ui.components.Notice
+import de.swovo.opendesk.ui.components.OutlineButton
+import de.swovo.opendesk.ui.components.SectionLabel
+import de.swovo.opendesk.ui.components.SheetHeader
+import de.swovo.opendesk.ui.components.SkeletonRows
+import de.swovo.opendesk.ui.directory.ListRow
+import de.swovo.opendesk.ui.theme.Hue
+import de.swovo.opendesk.ui.theme.OdType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Business
@@ -46,8 +70,6 @@ import de.swovo.opendesk.core.model.SpaceKinds
 import de.swovo.opendesk.core.model.SpaceSection
 import de.swovo.opendesk.core.model.Ticket
 import de.swovo.opendesk.core.stores.EverywhereRow
-import de.swovo.opendesk.ui.auth.PrimaryButton
-import de.swovo.opendesk.ui.auth.SecondaryButton
 import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.EmptyState
@@ -64,25 +86,34 @@ class SpaceScreenCallbacks(val onSwitch: () -> Unit, val onEdit: () -> Unit, val
 @Composable
 fun SpaceScreenContent(space: Space?, rows: (SpaceItem) -> SpaceRowView?, cb: SpaceScreenCallbacks, modifier: Modifier = Modifier) {
     val c = OpendeskTheme.colors
-    Column(modifier.fillMaxSize().testTag("space-screen")) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Text(space?.name ?: stringResource(R.string.spaces_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            ActionChip(stringResource(R.string.spaces_switch), cb.onSwitch, tag = "space-switch")
-            if (space != null) ActionChip(stringResource(R.string.spaces_edit), cb.onEdit, tag = "space-edit")
-        }
-        if (space == null) EmptyState(stringResource(R.string.spaces_empty_title), stringResource(R.string.spaces_empty_body), action = { PrimaryButton(stringResource(R.string.spaces_new), cb.onNew, tag = "space-new") })
-        else LazyColumn(Modifier.fillMaxSize()) {
+    ChromeScreen(
+        modifier = modifier.testTag("space-screen"),
+        header = {
+            GlassHeaderBar(
+                title = space?.name ?: stringResource(R.string.spaces_title), subtitle = space?.let { s -> "${s.sections.sumOf { it.items.size }} rows" },
+                trailing = {
+                    GlassCircleButton(Icons.Outlined.Workspaces, stringResource(R.string.spaces_switch), cb.onSwitch, tag = "space-switch")
+                    if (space != null) GlassCircleButton(Icons.Outlined.Edit, stringResource(R.string.spaces_edit), cb.onEdit, tag = "space-edit")
+                },
+            )
+        },
+    ) {
+        if (space == null) EmptyState(stringResource(R.string.spaces_empty_title), stringResource(R.string.spaces_empty_body), icon = Icons.Outlined.Workspaces, action = { InkButton(stringResource(R.string.spaces_new), cb.onNew, fullWidth = false, tag = "space-new") })
+        else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalTabBarInset.current + 16.dp)) {
             space.sections.forEach { sec ->
                 item(key = "h-${sec.id}") {
-                    Text(sec.title.ifEmpty { " " }, style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.fillMaxWidth().tap { cb.onCollapse(sec.id, !sec.collapsed) }.padding(horizontal = 16.dp, vertical = 8.dp).testTag("space-section-${sec.id}"))
+                    Row(Modifier.fillMaxWidth().tap { cb.onCollapse(sec.id, !sec.collapsed) }.padding(horizontal = 16.dp, vertical = 8.dp).testTag("space-section-${sec.id}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(if (sec.collapsed) Icons.Outlined.ChevronRight else Icons.Outlined.ExpandMore, contentDescription = if (sec.collapsed) "Collapsed" else "Expanded", tint = c.fg3, modifier = Modifier.size(14.dp))
+                        Text(sec.title.ifEmpty { " " }, style = OdType.mono(12f, FontWeight.Medium), color = c.fg3)
+                    }
                 }
                 if (!sec.collapsed) items(sec.items.mapNotNull(rows), key = { "r-${sec.id}-${it.item.kind}-${it.item.workspaceId}-${it.item.id}" }) { r ->
-                    Row(Modifier.fillMaxWidth().tap { cb.onRow(r.item) }.padding(horizontal = 16.dp, vertical = 10.dp).testTag("space-row-${r.item.kind}-${r.item.id}"), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                        Text(r.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        r.workspaceName?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = c.fg3, maxLines = 1) }
-                        r.numbered?.takeIf { it > 0 }?.let { Text("$it", style = MaterialTheme.typography.labelSmall, color = c.fg3) }
+                    Row(Modifier.fillMaxWidth().tap { cb.onRow(r.item) }.padding(horizontal = 16.dp, vertical = 12.dp).testTag("space-row-${r.item.kind}-${r.item.id}"), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                        Text(r.label, style = OdType.text(15f, FontWeight.Medium), color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        r.workspaceName?.let { Text(it, style = OdType.mono(11.5f), color = c.fg3, maxLines = 1) }
+                        r.numbered?.takeIf { it > 0 }?.let { Text("$it", style = OdType.mono(12f), color = c.fg3) }
                     }
-                    HorizontalDivider(color = c.line)
+                    Hairline(inset = 16.dp)
                 }
             }
         }
@@ -93,17 +124,17 @@ fun SpaceScreenContent(space: Space?, rows: (SpaceItem) -> SpaceRowView?, cb: Sp
 @Composable
 fun SpaceSwitcherContent(spaces: List<Space>, activeId: String?, workspaces: List<Pair<String, String>>, currentWorkspaceId: String?, showEverywhere: Boolean, onSpace: (String) -> Unit, onWorkspace: (String) -> Unit, onEverywhere: (EverywhereList) -> Unit, onNew: () -> Unit) {
     val c = OpendeskTheme.colors
-    Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(Radius.Panel), color = c.raised, modifier = Modifier.testTag("space-switcher")) {
+    Box(Modifier.fillMaxWidth().testTag("space-switcher")) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
-            Text(stringResource(R.string.spaces_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            SheetHeader(stringResource(R.string.spaces_title))
             spaces.forEach { s -> MenuRow(s.name, icon = Icons.Outlined.Workspaces, checked = s.id == activeId, selected = s.id == activeId, tag = "switch-space-${s.id}", onClick = { onSpace(s.id) }) }
             MenuRow(stringResource(R.string.spaces_new), icon = Icons.Outlined.Add, tag = "switch-new", onClick = onNew)
             if (workspaces.size > 1) {
-                Text(stringResource(R.string.spaces_workspaces), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp).semantics { heading() })
+                SectionLabel(stringResource(R.string.spaces_workspaces), Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
                 workspaces.forEach { (id, name) -> MenuRow(name, icon = Icons.Outlined.Business, checked = id == currentWorkspaceId, selected = id == currentWorkspaceId, tag = "switch-workspace-$id", onClick = { onWorkspace(id) }) }
             }
             if (showEverywhere) {
-                Text(stringResource(R.string.spaces_everywhere), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp).semantics { heading() })
+                SectionLabel(stringResource(R.string.spaces_everywhere), Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
                 MenuRow(stringResource(R.string.spaces_everywhere_mine), icon = Icons.Outlined.Inbox, tag = "switch-everywhere-mine", onClick = { onEverywhere(EverywhereList.Mine) })
                 MenuRow(stringResource(R.string.spaces_everywhere_mail), icon = Icons.Outlined.Mail, tag = "switch-everywhere-mail", onClick = { onEverywhere(EverywhereList.Mail) })
             }
@@ -115,27 +146,32 @@ fun SpaceSwitcherContent(spaces: List<Space>, activeId: String?, workspaces: Lis
 @Composable
 fun EverywhereContent(list: EverywhereList, tickets: List<EverywhereRow<Ticket>>, threads: List<EverywhereRow<MailThread>>, workspaceName: (String) -> String, failed: Int, loaded: Boolean, onTicket: (EverywhereRow<Ticket>) -> Unit, onThread: (EverywhereRow<MailThread>) -> Unit, onClose: () -> Unit) {
     val c = OpendeskTheme.colors
-    Column(Modifier.fillMaxSize().testTag("everywhere")) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Text(stringResource(if (list == EverywhereList.Mine) R.string.spaces_everywhere_mine else R.string.spaces_everywhere_mail), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            ActionChip(stringResource(R.string.action_close), onClose, tag = "everywhere-close")
-        }
-        if (failed > 0) Text(stringResource(R.string.spaces_everywhere_failed, failed), style = MaterialTheme.typography.labelMedium, color = c.dangerFg, modifier = Modifier.padding(horizontal = 16.dp).testTag("everywhere-failed"))
-        if (loaded && tickets.isEmpty() && threads.isEmpty()) EmptyState(stringResource(R.string.spaces_everywhere_empty), "")
-        LazyColumn(Modifier.fillMaxSize()) {
+    ChromeScreen(
+        modifier = Modifier.testTag("everywhere"),
+        header = {
+            GlassHeaderBar(
+                title = stringResource(if (list == EverywhereList.Mine) R.string.spaces_everywhere_mine else R.string.spaces_everywhere_mail), onMenu = null,
+                trailing = { GlassCircleButton(Icons.Outlined.Close, stringResource(R.string.action_close), onClose, tag = "everywhere-close") },
+            )
+        },
+    ) {
+        if (failed > 0) Notice(stringResource(R.string.spaces_everywhere_failed, failed), Modifier.padding(16.dp).testTag("everywhere-failed"), hue = Hue.Red, icon = Icons.Outlined.ErrorOutline)
+        if (loaded && tickets.isEmpty() && threads.isEmpty()) EmptyState(stringResource(R.string.spaces_everywhere_empty), "", icon = Icons.Outlined.Workspaces)
+        else if (!loaded) SkeletonRows(rows = 4)
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalTabBarInset.current + 16.dp)) {
             items(tickets, key = { "t-${it.workspaceId}-${it.item.id}" }) { r ->
-                Column(Modifier.fillMaxWidth().tap { onTicket(r) }.padding(horizontal = 16.dp, vertical = 10.dp).testTag("everywhere-ticket-${r.item.id}")) {
-                    Text(r.item.displaySubject, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(workspaceName(r.workspaceId), style = MaterialTheme.typography.labelSmall, color = c.fg3)
+                ListRow(tag = "everywhere-ticket-${r.item.id}", onClick = { onTicket(r) }) {
+                    Text(r.item.displaySubject, style = OdType.text(15f, FontWeight.SemiBold, -0.01f), color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(workspaceName(r.workspaceId), style = OdType.mono(11.5f), color = c.fg3)
                 }
-                HorizontalDivider(color = c.line)
+                Hairline(inset = 16.dp)
             }
             items(threads, key = { "m-${it.workspaceId}-${it.item.id}" }) { r ->
-                Column(Modifier.fillMaxWidth().tap { onThread(r) }.padding(horizontal = 16.dp, vertical = 10.dp).testTag("everywhere-thread-${r.item.id}")) {
-                    Text(r.item.displaySubject, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(workspaceName(r.workspaceId), style = MaterialTheme.typography.labelSmall, color = c.fg3)
+                ListRow(tag = "everywhere-thread-${r.item.id}", onClick = { onThread(r) }) {
+                    Text(r.item.displaySubject, style = OdType.text(15f, FontWeight.SemiBold, -0.01f), color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(workspaceName(r.workspaceId), style = OdType.mono(11.5f), color = c.fg3)
                 }
-                HorizontalDivider(color = c.line)
+                Hairline(inset = 16.dp)
             }
         }
     }
@@ -155,11 +191,11 @@ fun SpaceEditorContent(initial: Space, addable: List<AddableRow>, error: String?
     var space by remember(initial.id) { mutableStateOf(initial) }
     var adding by remember { mutableStateOf<String?>(null) }
     val c = OpendeskTheme.colors
-    Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(Radius.Panel), color = c.raised, modifier = Modifier.testTag("space-editor")) {
+    Box(Modifier.fillMaxWidth().testTag("space-editor")) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(space.name, { space = space.copy(name = it) }, label = { Text(stringResource(R.string.spaces_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("space-name"))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { SpaceColor.entries.forEach { col -> Chip(col.name, space.color == col, { space = space.copy(color = col) }, tag = "space-color-${col.name}") } }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { SelectBox(space.marks, { space = space.copy(marks = it) }, stringResource(R.string.spaces_marks), tag = "space-marks"); Text(stringResource(R.string.spaces_marks), style = MaterialTheme.typography.bodySmall) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { SelectBox(space.marks, { space = space.copy(marks = it) }, stringResource(R.string.spaces_marks), tag = "space-marks"); Text(stringResource(R.string.spaces_marks), style = OdType.callout, color = c.fg) }
             space.sections.forEachIndexed { si, sec ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("editor-section-${sec.id}"), Arrangement.spacedBy(4.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -183,14 +219,14 @@ fun SpaceEditorContent(initial: Space, addable: List<AddableRow>, error: String?
                 }
             }
             ActionChip(stringResource(R.string.spaces_add_section), { space = space.copy(sections = space.sections + SpaceSection("s-" + java.util.UUID.randomUUID().toString().take(8))) }, tag = "space-add-section")
-            error?.let { Text(it, color = c.dangerFg, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("space-editor-error")) }
+            error?.let { Notice(it, Modifier.testTag("space-editor-error"), hue = Hue.Red) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton(stringResource(R.string.action_cancel), cb.onCancel, Modifier.weight(1f), tag = "space-cancel")
-                PrimaryButton(stringResource(R.string.action_save), { cb.onSave(space) }, Modifier.weight(1f), tag = "space-save")
+                OutlineButton(stringResource(R.string.action_cancel), cb.onCancel, Modifier.weight(1f), tag = "space-cancel")
+                InkButton(stringResource(R.string.action_save), { cb.onSave(space) }, Modifier.weight(1f), tag = "space-save")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                cb.onDuplicate?.let { SecondaryButton(stringResource(R.string.spaces_duplicate), it, Modifier.weight(1f), tag = "space-duplicate") }
-                cb.onDelete?.let { SecondaryButton(stringResource(R.string.spaces_delete), it, Modifier.weight(1f), tag = "space-delete") }
+                cb.onDuplicate?.let { OutlineButton(stringResource(R.string.spaces_duplicate), it, Modifier.weight(1f), tag = "space-duplicate") }
+                cb.onDelete?.let { OutlineButton(stringResource(R.string.spaces_delete), it, Modifier.weight(1f), tag = "space-delete") }
             }
         }
     }

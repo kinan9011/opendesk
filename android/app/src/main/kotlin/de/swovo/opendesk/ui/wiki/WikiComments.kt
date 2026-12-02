@@ -1,5 +1,9 @@
 package de.swovo.opendesk.ui.wiki
 
+import de.swovo.opendesk.ui.components.OutlineButton
+import de.swovo.opendesk.ui.components.Hairline
+import de.swovo.opendesk.ui.components.TonePill
+import de.swovo.opendesk.ui.theme.Hue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,8 +28,6 @@ import de.swovo.opendesk.R
 import de.swovo.opendesk.core.model.WikiThread
 import de.swovo.opendesk.core.stores.WikiPageState
 import de.swovo.opendesk.core.support.RelativeTime
-import de.swovo.opendesk.ui.auth.SecondaryButton
-import de.swovo.opendesk.ui.components.Pill
 import de.swovo.opendesk.ui.components.Tone
 import de.swovo.opendesk.ui.richhtml.RichEnv
 import de.swovo.opendesk.ui.richhtml.RichHtml
@@ -47,8 +49,8 @@ fun WikiCommentsContent(state: WikiPageState, env: RichEnv, nowMs: Long, onRetry
     val c = OpendeskTheme.colors
     Column(modifier.fillMaxWidth().testTag("wiki-comments"), Arrangement.spacedBy(10.dp)) {
         Text(stringResource(R.string.wiki_comments), style = MaterialTheme.typography.titleSmall)
-        if (state.following) Pill(stringResource(R.string.wiki_following), Tone.Info)
-        state.commentsError?.let { Text(it, color = c.dangerFg, style = MaterialTheme.typography.bodySmall); SecondaryButton(stringResource(R.string.action_try_again), onRetry, tag = "wiki-comments-retry") }
+        if (state.following) TonePill(stringResource(R.string.wiki_following), Hue.Blue)
+        state.commentsError?.let { Text(it, color = c.dangerFg, style = MaterialTheme.typography.bodySmall); OutlineButton(stringResource(R.string.action_try_again), onRetry, tag = "wiki-comments-retry") }
         val (resolved, open) = state.threads.partition { it.resolved }
         if (state.threads.isEmpty() && state.commentsError == null && !state.commentsLoading) Text(stringResource(R.string.wiki_no_comments), style = MaterialTheme.typography.bodySmall, color = c.fg3, modifier = Modifier.testTag("wiki-no-comments"))
         open.forEach { Thread(it, env, nowMs, it.id == highlight, actions) }
@@ -79,6 +81,6 @@ private fun Thread(thread: WikiThread, env: RichEnv, nowMs: Long, highlighted: B
             }
             if (replying) CommentComposer(reply, { reply = it }, sending, { sending = true; actions.onReply(thread.id, reply) { ok -> sending = false; if (ok) { reply = ""; replying = false } } }, tag = "thread-${thread.id}")
         }
-        HorizontalDivider(color = c.line)
+        Hairline()
     }
 }

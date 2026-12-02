@@ -118,6 +118,7 @@ fun KnowledgeBaseSection(container: AppContainer, modifier: Modifier = Modifier,
                     onOpenArticle = { open("a:$it") }, onOpenEntry = { open("e:$it") },
                     onNewArticle = if (role.canWrite) ({ open("a:new") }) else null, onNewEntry = if (role.canWrite) ({ open("e:new") }) else null,
                     onNewCollection = if (role.canWrite) ({ collectionDialog = "new" }) else null, onEditCollection = if (role.canWrite) ({ collectionDialog = it.id }) else null,
+                    onRefresh = { m -> if (m == KbMode.Articles) hub.kb.refresh() else hub.changelog.refresh() },
                 ),
                 searchFocus = searchFocus,
             )
@@ -131,7 +132,7 @@ fun KnowledgeBaseSection(container: AppContainer, modifier: Modifier = Modifier,
     )
     collectionDialog?.let { which ->
         val existing = kb.collections.firstOrNull { it.id == which }
-        androidx.compose.ui.window.Dialog(onDismissRequest = { collectionDialog = null }) {
+        de.swovo.opendesk.ui.components.OdSheet(onDismiss = { collectionDialog = null }) {
             de.swovo.opendesk.ui.kb.CollectionFormContent(
                 existing, collectionBusy,
                 onSave = { name, description ->
@@ -254,6 +255,7 @@ fun WikiScreen(container: AppContainer, modifier: Modifier = Modifier, onSection
                     }) else null,
                 ),
                 searchFocus = searchFocus, query = query, focusTeam = focusTeam,
+                onRefresh = { hub.wiki.refresh() },
             )
         },
         detail = { id, _, close ->
@@ -279,7 +281,7 @@ fun WikiScreen(container: AppContainer, modifier: Modifier = Modifier, onSection
     LaunchedEffect(wiki.undo) { if (wiki.undo != null) { kotlinx.coroutines.delay(10_000); hub.wiki.dismissUndo() } }
     newPageParent?.let { parent ->
         val key = remember(parent) { de.swovo.opendesk.core.stores.AttemptKey() }
-        androidx.compose.ui.window.Dialog(onDismissRequest = { newPageParent = null; creating = false }) {
+        de.swovo.opendesk.ui.components.OdSheet(onDismiss = { newPageParent = null; creating = false }) {
             de.swovo.opendesk.ui.wiki.NewPageContent(
                 parent.takeIf { it.isNotEmpty() }?.let { titles[it] }, lookups.teams.map { it.id to it.name }, area, creating, wiki.message,
                 onCreate = { title, kind, space, team ->
@@ -300,7 +302,7 @@ fun WikiScreen(container: AppContainer, modifier: Modifier = Modifier, onSection
         var templates by remember(area) { mutableStateOf<List<de.swovo.opendesk.core.model.WikiNode>?>(null) }
         val useKey = remember { de.swovo.opendesk.core.stores.AttemptKey() }
         LaunchedEffect(templatesOpen) { templates = hub.wiki.templates() ?: emptyList() }
-        androidx.compose.ui.window.Dialog(onDismissRequest = { templatesOpen = false }) {
+        de.swovo.opendesk.ui.components.OdSheet(onDismiss = { templatesOpen = false }) {
             de.swovo.opendesk.ui.wiki.TemplatesContent(templates, { tid ->
                 container.scope.launch {
                     if (Ids.ok(tid)) hub.wiki.duplicate(tid, de.swovo.opendesk.core.model.WikiDuplicate(space = "workspace", area = area), useKey.forBody("use:$tid:${area.wire}"))?.let { useKey.reset(); fresh = fresh + it.id; selected = it.id; templatesOpen = false }
@@ -312,7 +314,7 @@ fun WikiScreen(container: AppContainer, modifier: Modifier = Modifier, onSection
         var trashed by remember(area) { mutableStateOf<List<de.swovo.opendesk.core.model.WikiTrashedPage>?>(null) }
         var purge by remember(area) { mutableStateOf<String?>(null) }
         LaunchedEffect(area, trashOpen, wiki.nodes.size) { trashed = hub.wiki.trashed(area) ?: emptyList() }
-        androidx.compose.ui.window.Dialog(onDismissRequest = { trashOpen = false }) {
+        de.swovo.opendesk.ui.components.OdSheet(onDismiss = { trashOpen = false }) {
             de.swovo.opendesk.ui.wiki.TrashContent(
                 trashed, { page -> de.swovo.opendesk.core.stores.WikiTree.purgeRule(page.createdById, role, session.user?.id) },
                 onRestore = { rid -> container.scope.launch { val account = session.activeAccount; if (account != null && workspaceKey != null && Ids.ok(rid)) { trashMessage = undoMessage(hub.wiki.undo(de.swovo.opendesk.core.stores.UndoToken(rid, area, account.id, workspaceKey)), needsParent); trashed = hub.wiki.trashed(area) ?: emptyList() } } }, onDelete = { purge = it }, onClose = { trashOpen = false; trashMessage = null }, message = trashMessage,
@@ -344,7 +346,7 @@ fun ReportsScreen(container: AppContainer, modifier: Modifier = Modifier, onSect
         state, lookups.teams.map { it.id to it.name }, today, de.swovo.opendesk.ui.reports.ReportFormat.columns(size),
         de.swovo.opendesk.ui.reports.ReportsActions(
             onRange = { hub.reports.setRange(de.swovo.opendesk.core.model.ReportRange.preset(it, java.time.LocalDate.now())) },
-            onTeam = { hub.reports.setTeam(it) }, onRetry = hub.reports::reload, onRetryAgents = hub.reports::reloadAgents,
+            onTeam = { hub.reports.setTeam(it) }, onRetry = hub.reports::reload, onRetryAgents = hub.reports::reloadAgents, onRefresh = { hub.reports.refresh() },
         ),
         modifier,
     )

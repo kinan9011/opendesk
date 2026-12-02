@@ -1,5 +1,32 @@
 package de.swovo.opendesk.ui.wiki
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Article
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import de.swovo.opendesk.ui.components.ChromeScreen
+import de.swovo.opendesk.ui.components.GlassHeaderBar
+import de.swovo.opendesk.ui.components.Hairline
+import de.swovo.opendesk.ui.components.HeaderPrimaryButton
+import de.swovo.opendesk.ui.components.LocalTabBarInset
+import de.swovo.opendesk.ui.components.OutlineButton
+import de.swovo.opendesk.ui.components.Segment
+import de.swovo.opendesk.ui.components.Segmented
+import de.swovo.opendesk.ui.components.SkeletonRows
+import de.swovo.opendesk.ui.directory.ListRow
+import de.swovo.opendesk.ui.directory.PullRefresh
+import de.swovo.opendesk.ui.directory.SearchCapsule
+import de.swovo.opendesk.ui.theme.OdType
 import androidx.compose.ui.semantics.heading
 import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +37,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -62,10 +88,13 @@ class WikiTreeActions(
 /** The icon of a page: only a real emoji is drawn (an icon is one emoji; anything else the server might hold is not shown). */
 @Composable
 fun PageIcon(icon: String, modifier: Modifier = Modifier) {
-    if (WikiEmoji.valid(icon)) Text(icon, modifier, style = MaterialTheme.typography.bodyMedium) else Text("▫", modifier, style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3)
+    if (WikiEmoji.valid(icon)) Text(icon, modifier, style = OdType.body) else Icon(Icons.Outlined.Article, contentDescription = null, tint = OpendeskTheme.colors.fg3, modifier = modifier.size(18.dp))
 }
 
-/** The tree pane: the two areas, the search, then Favorites, the workspace's pages, the person's private pages and each teamspace, nested and foldable. Text only. */
+/**
+ * The tree pane (`WikiListView`): the glass header with the new page button, Wiki and Pages as a segmented control, a search that stays open
+ * (the keyboard's search shortcut finds it), then Favorites, the workspace's pages, the person's private pages and each teamspace on the white panel, nested and foldable.
+ */
 @Composable
 fun WikiTreePane(
     state: WikiState, area: WikiArea, pagesOn: Boolean, teamNames: Map<String, String>, hits: List<WikiSearchHit>?, selected: String?, actions: WikiTreeActions, modifier: Modifier = Modifier,
@@ -74,28 +103,33 @@ fun WikiTreePane(
     query: String = "",
     /** A teamspace a link named: its pages open and the list scrolls to it. */
     focusTeam: String? = null,
+    /** Pull to refresh (null: the list has no pull). */
+    onRefresh: (suspend () -> Unit)? = null,
 ) {
-    Column(modifier.fillMaxSize().testTag("wiki-tree")) {
-        Text(stringResource(R.string.nav_wiki), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 10.dp).semantics { heading() })
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            if (pagesOn) {
-                Chip(stringResource(R.string.wiki_title_wiki), area == WikiArea.Wiki, { actions.onArea(WikiArea.Wiki) }, tag = "wiki-area-wiki")
-                Chip(stringResource(R.string.wiki_title_pages), area == WikiArea.Pages, { actions.onArea(WikiArea.Pages) }, tag = "wiki-area-pages")
+    ChromeScreen(
+        modifier = modifier.testTag("wiki-tree"),
+        header = {
+            Column {
+                GlassHeaderBar(
+                    title = stringResource(R.string.nav_wiki),
+                    subtitle = if (state.loadedOnce) state.nodes.count { it.area == area && !it.template }.takeIf { it > 0 }?.let { "$it ${if (it == 1) "page" else "pages"}" } else null,
+                    trailing = { actions.onNewPage?.let { HeaderPrimaryButton(Icons.Filled.Add, stringResource(R.string.wiki_new_page), it, tag = "wiki-new") } },
+                )
+                if (pagesOn) Segmented(
+                    listOf(Segment(stringResource(R.string.wiki_title_wiki), tag = "wiki-area-wiki"), Segment(stringResource(R.string.wiki_title_pages), tag = "wiki-area-pages")),
+                    if (area == WikiArea.Wiki) 0 else 1, { actions.onArea(if (it == 0) WikiArea.Wiki else WikiArea.Pages) }, Modifier.padding(horizontal = 16.dp),
+                )
+                SearchCapsule(query, actions.onSearch, stringResource(R.string.wiki_search), "wiki-search", Modifier.padding(bottom = 6.dp), searchFocus)
             }
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
-                actions.onNewPage?.let { ActionChip(stringResource(R.string.wiki_new_page), it, tag = "wiki-new") }
-            }
-        }
-        actions.onWeb?.let { web -> Text(stringResource(R.string.wiki_import_export_web), style = MaterialTheme.typography.labelMedium, color = OpendeskTheme.colors.info, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).tap { web() }.testTag("wiki-web")) }
-        OutlinedTextField(
-            query, { actions.onSearch(it) }, singleLine = true, placeholder = { Text(stringResource(R.string.wiki_search)) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).let { m -> if (searchFocus != null) m.focusRequester(searchFocus) else m }.testTag("wiki-search").trackTyping(),
-        )
+        },
+    ) {
+        actions.onWeb?.let { web -> Text(stringResource(R.string.wiki_import_export_web), style = OdType.text(13f, FontWeight.Medium), color = OpendeskTheme.colors.info, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).tap { web() }.testTag("wiki-web")) }
         when {
             hits != null -> HitsList(hits, actions.onOpen)
-            state.error != null && state.nodes.isEmpty() -> EmptyState(state.error, "", action = { SecondaryButton(stringResource(R.string.action_try_again), actions.onRetry, tag = "wiki-retry") })
-            state.loadedOnce && state.nodes.none { it.area == area && !it.template } -> EmptyState(stringResource(R.string.wiki_empty_title), stringResource(R.string.wiki_empty_body))
-            else -> TreeList(state, area, teamNames, selected, actions, focusTeam)
+            !state.loadedOnce && state.error == null -> SkeletonRows()
+            state.error != null && state.nodes.isEmpty() -> EmptyState(state.error, "", icon = Icons.Outlined.Article, action = { OutlineButton(stringResource(R.string.action_try_again), actions.onRetry, fullWidth = false, height = 38.dp, tag = "wiki-retry") })
+            state.loadedOnce && state.nodes.none { it.area == area && !it.template } -> EmptyState(stringResource(R.string.wiki_empty_title), stringResource(R.string.wiki_empty_body), icon = Icons.Outlined.Article)
+            else -> PullRefresh(onRefresh) { TreeList(state, area, teamNames, selected, actions, focusTeam) }
         }
     }
 }
@@ -103,14 +137,14 @@ fun WikiTreePane(
 @Composable
 private fun HitsList(hits: List<WikiSearchHit>, onOpen: (String) -> Unit) {
     val c = OpendeskTheme.colors
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalTabBarInset.current + 16.dp)) {
         items(hits, key = { it.id }) { hit ->
-            Column(Modifier.fillMaxWidth().tap { onOpen(hit.id) }.padding(horizontal = 16.dp, vertical = 10.dp).testTag("wiki-hit-${hit.id}"), Arrangement.spacedBy(2.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { PageIcon(hit.icon); Text(hit.displayTitle, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            ListRow(tag = "wiki-hit-${hit.id}", onClick = { onOpen(hit.id) }, leading = { PageIcon(hit.icon) }) {
+                Text(hit.displayTitle, style = OdType.text(15f, FontWeight.SemiBold, -0.01f), color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // The snippet is plain text by contract; it is still only ever shown as text, with any markup removed.
-                if (hit.snippet.isNotBlank()) Text(HtmlText.toPlain(hit.snippet).take(160), style = MaterialTheme.typography.bodySmall, color = c.fg3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (hit.snippet.isNotBlank()) Text(HtmlText.toPlain(hit.snippet).take(160), style = OdType.footnote, color = c.fg3, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            HorizontalDivider(color = c.line)
+            Hairline(inset = 48.dp)
         }
     }
 }
@@ -136,9 +170,9 @@ private fun TreeList(state: WikiState, area: WikiArea, teamNames: Map<String, St
         var index = 0
         for (s in sections) { if (s.id == target) { list.scrollToItem(index); return@LaunchedEffect }; index += 1 + s.items.size }
     }
-    LazyColumn(Modifier.fillMaxSize(), state = list) {
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = LocalTabBarInset.current + 16.dp)) {
         sections.forEach { section ->
-            item(key = "h:${section.id}") { Text(section.title, style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp)) }
+            item(key = "h:${section.id}") { Text(section.title, style = OdType.mono(12f, FontWeight.Medium), color = c.fg3, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp).semantics { heading() }) }
             items(section.items, key = { "${section.id}:${it.node.id}" }) { item ->
                 WikiRow(item, state.nodes, item.node.id in state.expanded, selected == item.node.id, { a.onToggle(item.node.id) }) { a.onOpen(item.node.id) }
             }
@@ -159,13 +193,16 @@ fun WikiRow(item: WikiOutlineItem, nodes: List<WikiNode>, expanded: Boolean, sel
     val hasKids = WikiTree.treeChildren(nodes, item.node.id).isNotEmpty()
     val label = stringResource(if (expanded) R.string.wiki_collapse else R.string.wiki_expand)
     Row(
-        Modifier.fillMaxWidth().tap(onClick = onOpen).padding(start = (12 + item.level * 16).dp, end = 12.dp).testTag("wiki-row-${item.node.id}"),
+        Modifier.fillMaxWidth().background(if (selected) c.hover else Color.Transparent).tap(onClick = onOpen).padding(start = (8 + item.level * 18).dp, end = 16.dp).testTag("wiki-row-${item.node.id}"),
         Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
     ) {
-        if (hasKids) Text(if (expanded) "▾" else "▸", Modifier.tap(onClick = onToggle).padding(8.dp).semantics { contentDescription = label }.testTag("wiki-toggle-${item.node.id}"), color = c.fg3)
-        else Text("", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        if (hasKids) Icon(
+            if (expanded) Icons.Outlined.ExpandMore else Icons.Outlined.ChevronRight, contentDescription = label, tint = c.fg3,
+            modifier = Modifier.tap(onClick = onToggle).padding(8.dp).size(16.dp).semantics { contentDescription = label }.testTag("wiki-toggle-${item.node.id}"),
+        )
+        else Box(Modifier.size(32.dp))
         PageIcon(item.node.icon)
-        Text(item.node.displayTitle, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 8.dp), color = if (selected) c.fg else c.fg2)
-        if (item.node.verified) Text("✓", color = c.okText, style = MaterialTheme.typography.labelSmall)
+        Text(item.node.displayTitle, style = OdType.text(15f, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 8.dp), color = if (selected) c.fg else c.fg2)
+        if (item.node.verified) Icon(Icons.Outlined.CheckCircle, contentDescription = "Verified", tint = c.okText, modifier = Modifier.size(14.dp))
     }
 }

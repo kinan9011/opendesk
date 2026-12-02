@@ -10,7 +10,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.R
 import de.swovo.opendesk.core.model.Company
 import de.swovo.opendesk.core.model.Contact
@@ -20,6 +19,7 @@ import de.swovo.opendesk.core.support.Ids
 import de.swovo.opendesk.ui.components.ConfirmDialog
 import de.swovo.opendesk.ui.components.EmptyState
 import de.swovo.opendesk.ui.components.ListDetailHost
+import de.swovo.opendesk.ui.components.OdSheet
 import de.swovo.opendesk.ui.directory.CompanyDetailContent
 import de.swovo.opendesk.ui.directory.CompanyRow
 import de.swovo.opendesk.ui.directory.ContactDetailContent
@@ -84,13 +84,13 @@ fun DirectorySection(container: AppContainer, onTicket: (String) -> Unit, onLink
         list = { open ->
             val onNew = if (role.canWrite) ({ creating = true; chosen = null }) else null
             if (tab == DirectoryTab.People) DirectoryListPane(
-                tab, { tab = it }, contacts, container.contacts::setSearch, { scope.launch { container.contacts.loadMore() } }, container.contacts::reload, onNew, { it.id },
+                tab, { tab = it }, contacts, container.contacts::setSearch, { scope.launch { container.contacts.loadMore() } }, container.contacts::reload, onNew, { it.id }, onRefresh = { container.contacts.refresh() },
             ) { c -> ContactRow(c, selected == "contact:${c.id}") { open("contact:${c.id}") } }
             else DirectoryListPane(
-                tab, { tab = it }, companies, container.companies::setSearch, { scope.launch { container.companies.loadMore() } }, container.companies::reload, onNew, { it.id },
+                tab, { tab = it }, companies, container.companies::setSearch, { scope.launch { container.companies.loadMore() } }, container.companies::reload, onNew, { it.id }, onRefresh = { container.companies.refresh() },
             ) { c -> CompanyRow(c) { open("company:${c.id}") } }
         },
-        detail = { id, _, close ->
+        detail = { id, compact, close ->
             val (entity, rid) = parse(id) ?: run { EmptyState(stringResource(R.string.dir_gone_title), stringResource(R.string.dir_gone_body)); return@ListDetailHost }
             if (entity == DirectoryEntity.Contact) {
                 val store = remember(rid) { container.contactDetail(rid) }
@@ -102,8 +102,8 @@ fun DirectorySection(container: AppContainer, onTicket: (String) -> Unit, onLink
                     onBlock = { b -> scope.launch { store.setBlocked(b) } }, onDelete = { deleting = id },
                     onOpenTicket = onTicket, onOpenCompany = { selected = "company:$it"; tab = DirectoryTab.Companies }, onOpenContact = { selected = "contact:$it" }, onClose = close,
                     onPhoto = { chooseFor(id) }, onRemovePhoto = { scope.launch { store.removeAvatar() } },
-                ))
-                if (editing == id) Dialog(onDismissRequest = { editing = null }) {
+                ), onBack = close.takeIf { compact })
+                if (editing == id) OdSheet(onDismiss = { editing = null }) {
                     val form = "contact:$rid"; var values by remember { mutableStateOf(initialEditValues(seed(state.contact, state.fields), container.directoryEdits.get(form))) }
                     EditContent(
                         stringResource(R.string.dir_edit_title), true, values, state.fields, contactLabels, chosen.orEmpty(), state.busy, state.notice,
@@ -123,8 +123,8 @@ fun DirectorySection(container: AppContainer, onTicket: (String) -> Unit, onLink
                     onLink = onLink, onEdit = { editing = id; chosen = state.company?.tags?.map { it.name }?.toSet() }, onBlock = {}, onDelete = { deleting = id },
                     onOpenTicket = onTicket, onOpenCompany = {}, onOpenContact = { selected = "contact:$it"; tab = DirectoryTab.People }, onClose = close,
                     onPhoto = { chooseFor(id) }, onRemovePhoto = { scope.launch { store.removeAvatar() } },
-                ))
-                if (editing == id) Dialog(onDismissRequest = { editing = null }) {
+                ), onBack = close.takeIf { compact })
+                if (editing == id) OdSheet(onDismiss = { editing = null }) {
                     val form = "company:$rid"; var values by remember { mutableStateOf(initialEditValues(seed(state.company, state.fields), container.directoryEdits.get(form))) }
                     EditContent(
                         stringResource(R.string.dir_edit_title), false, values, state.fields, companyLabels, chosen.orEmpty(), state.busy, state.notice,
@@ -139,7 +139,7 @@ fun DirectorySection(container: AppContainer, onTicket: (String) -> Unit, onLink
         },
     )
 
-    if (creating) Dialog(onDismissRequest = { creating = false }) {
+    if (creating) OdSheet(onDismiss = { creating = false }) {
         val isContact = tab == DirectoryTab.People
         val entity = if (isContact) DirectoryEntity.Contact else DirectoryEntity.Company
         val form = "${entity.fieldEntity}:new"

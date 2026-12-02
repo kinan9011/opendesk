@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
@@ -73,15 +74,14 @@ fun AssistantHost(container: AppContainer, onNavigate: (RefTarget) -> Unit, onCl
     }
     renaming?.let { target ->
         var title by remember(target.id) { mutableStateOf(target.title.orEmpty()) }
-        androidx.compose.ui.window.Dialog(onDismissRequest = { renaming = null }) {
-            androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(de.swovo.opendesk.ui.theme.Radius.Panel), color = de.swovo.opendesk.ui.theme.OpendeskTheme.colors.raised) {
-                androidx.compose.foundation.layout.Column(Modifier.padding(20.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
-                    androidx.compose.material3.OutlinedTextField(title, { title = it }, singleLine = true, modifier = Modifier.testTag("ollie-rename-input"))
-                    de.swovo.opendesk.ui.auth.PrimaryButton(androidx.compose.ui.res.stringResource(R.string.action_save), {
-                        val t = title; renaming = null
-                        scope.launch { runCatching { suite.history.rename(target.id, t)?.let(suite.chat::renamed) } }
-                    }, tag = "ollie-rename-save")
-                }
+        de.swovo.opendesk.ui.components.OdSheet(onDismiss = { renaming = null }) {
+            androidx.compose.foundation.layout.Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                de.swovo.opendesk.ui.components.SheetHeader(androidx.compose.ui.res.stringResource(R.string.ollie_history_rename))
+                androidx.compose.material3.OutlinedTextField(title, { title = it }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("ollie-rename-input"))
+                de.swovo.opendesk.ui.components.InkButton(androidx.compose.ui.res.stringResource(R.string.action_save), {
+                    val t = title; renaming = null
+                    scope.launch { runCatching { suite.history.rename(target.id, t)?.let(suite.chat::renamed) } }
+                }, tag = "ollie-rename-save")
             }
         }
     }

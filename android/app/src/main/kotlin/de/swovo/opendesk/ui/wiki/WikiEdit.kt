@@ -1,5 +1,9 @@
 package de.swovo.opendesk.ui.wiki
 
+import de.swovo.opendesk.ui.components.InkButton
+import de.swovo.opendesk.ui.components.OutlineButton
+import de.swovo.opendesk.ui.components.Hairline
+import androidx.compose.foundation.layout.Box
 import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -41,8 +45,6 @@ import de.swovo.opendesk.core.stores.WikiDeleteRule
 import de.swovo.opendesk.core.stores.UndoToken
 import de.swovo.opendesk.core.support.RelativeTime
 import de.swovo.opendesk.core.support.WikiEmoji
-import de.swovo.opendesk.ui.auth.PrimaryButton
-import de.swovo.opendesk.ui.auth.SecondaryButton
 import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.EmptyState
@@ -93,8 +95,8 @@ fun WikiPageEditor(state: SaverState, bodyEditable: Boolean, env: RichEnv, actio
         if (state.status == SaverStatus.Conflict) Column(Modifier.testTag("wiki-conflict"), Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.wiki_status_conflict), color = OpendeskTheme.colors.warnText, style = MaterialTheme.typography.bodyMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PrimaryButton(stringResource(R.string.wiki_conflict_keep_mine), actions.onKeepMine, Modifier.weight(1f), tag = "wiki-keep-mine")
-                SecondaryButton(stringResource(R.string.wiki_conflict_use_theirs), actions.onUseTheirs, Modifier.weight(1f), tag = "wiki-use-theirs")
+                InkButton(stringResource(R.string.wiki_conflict_keep_mine), actions.onKeepMine, Modifier.weight(1f), tag = "wiki-keep-mine")
+                OutlineButton(stringResource(R.string.wiki_conflict_use_theirs), actions.onUseTheirs, Modifier.weight(1f), tag = "wiki-use-theirs")
             }
         }
         if (bodyEditable) KbBodyEditor(state.draft.body.orEmpty(), actions.onBody, env, "wiki-preview:${state.page.id}")
@@ -137,7 +139,7 @@ fun NewPageContent(parentTitle: String?, teams: List<Pair<String, String>>, area
     var kind by remember { mutableStateOf("page") }
     var space by remember { mutableStateOf("workspace") }
     var team by remember { mutableStateOf<String?>(null) }
-    Surface(shape = RoundedCornerShape(Radius.Panel), color = OpendeskTheme.colors.raised, modifier = Modifier.testTag("wiki-new-page")) {
+    Box(Modifier.fillMaxWidth().testTag("wiki-new-page")) {
         Column(Modifier.fillMaxWidth().padding(20.dp), Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.wiki_new_title) + (parentTitle?.let { " · $it" } ?: ""), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(title, { title = it.take(WikiText.MAX_TITLE) }, singleLine = true, label = { Text(stringResource(R.string.wiki_title_field)) }, modifier = Modifier.fillMaxWidth().trackTyping().testTag("new-title"))
@@ -156,8 +158,8 @@ fun NewPageContent(parentTitle: String?, teams: List<Pair<String, String>>, area
             }
             error?.let { Text(it, color = OpendeskTheme.colors.dangerFg, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("new-error")) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PrimaryButton(stringResource(R.string.wiki_new_create), { onCreate(title, kind, space, team) }, Modifier.weight(1f), enabled = !creating, tag = "new-create")
-                SecondaryButton(stringResource(R.string.kb_form_cancel), onCancel, Modifier.weight(1f), tag = "new-cancel")
+                InkButton(stringResource(R.string.wiki_new_create), { onCreate(title, kind, space, team) }, Modifier.weight(1f), enabled = !creating, tag = "new-create")
+                OutlineButton(stringResource(R.string.kb_form_cancel), onCancel, Modifier.weight(1f), tag = "new-cancel")
             }
         }
     }
@@ -167,7 +169,7 @@ fun NewPageContent(parentTitle: String?, teams: List<Pair<String, String>>, area
 @Composable
 fun HistoryContent(revisions: List<WikiRevision>?, nowMs: Long, onRestore: ((String) -> Unit)?, onClose: () -> Unit) {
     val c = OpendeskTheme.colors
-    Surface(shape = RoundedCornerShape(Radius.Panel), color = c.raised, modifier = Modifier.testTag("wiki-history")) {
+    Box(Modifier.fillMaxWidth().testTag("wiki-history")) {
         Column(Modifier.fillMaxWidth().padding(20.dp), Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.wiki_history_title), style = MaterialTheme.typography.titleMedium)
             when {
@@ -180,11 +182,11 @@ fun HistoryContent(revisions: List<WikiRevision>?, nowMs: Long, onRestore: ((Str
                             Text("${r.author?.displayName.orEmpty()} ${RelativeTime.ago(r.updatedAt, nowMs)}".trim(), style = MaterialTheme.typography.labelSmall, color = c.fg3)
                             onRestore?.let { restore -> ActionChip(stringResource(R.string.wiki_history_restore), { restore(r.id) }, tag = "restore-${r.id}") }
                         }
-                        HorizontalDivider(color = c.line)
+                        Hairline()
                     }
                 }
             }
-            SecondaryButton(stringResource(R.string.action_close), onClose, tag = "wiki-history-close")
+            OutlineButton(stringResource(R.string.action_close), onClose, tag = "wiki-history-close")
         }
     }
 }
@@ -193,7 +195,7 @@ fun HistoryContent(revisions: List<WikiRevision>?, nowMs: Long, onRestore: ((Str
 @Composable
 fun TrashContent(items: List<WikiTrashedPage>?, rule: (WikiTrashedPage) -> WikiDeleteRule, onRestore: (String) -> Unit, onDelete: (String) -> Unit, onClose: () -> Unit, message: String? = null) {
     val c = OpendeskTheme.colors
-    Surface(shape = RoundedCornerShape(Radius.Panel), color = c.raised, modifier = Modifier.testTag("wiki-trash-list")) {
+    Box(Modifier.fillMaxWidth().testTag("wiki-trash-list")) {
         Column(Modifier.fillMaxWidth().padding(20.dp), Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.wiki_trash), style = MaterialTheme.typography.titleMedium)
             message?.let { Text(it, color = c.warnText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("trash-message")) }
@@ -212,11 +214,11 @@ fun TrashContent(items: List<WikiTrashedPage>?, rule: (WikiTrashedPage) -> WikiD
                                 else if (r != WikiDeleteRule.No) Text(stringResource(R.string.wiki_trash_cannot_delete), style = MaterialTheme.typography.labelSmall, color = c.fg3, modifier = Modifier.testTag("trash-cannot-${page.id}"))
                             }
                         }
-                        HorizontalDivider(color = c.line)
+                        Hairline()
                     }
                 }
             }
-            SecondaryButton(stringResource(R.string.action_close), onClose, tag = "wiki-trash-close")
+            OutlineButton(stringResource(R.string.action_close), onClose, tag = "wiki-trash-close")
         }
     }
 }
@@ -240,7 +242,7 @@ fun UndoBanner(token: UndoToken?, message: String?, onUndo: (UndoToken) -> Unit,
 fun CommentComposer(text: String, onText: (String) -> Unit, sending: Boolean, onSend: () -> Unit, modifier: Modifier = Modifier, tag: String = "wiki-comment") {
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
         OutlinedTextField(text, onText, minLines = 2, placeholder = { Text(stringResource(R.string.wiki_comment_hint)) }, modifier = Modifier.fillMaxWidth().trackTyping().testTag("$tag-field"))
-        PrimaryButton(stringResource(if (sending) R.string.wiki_comment_sending else R.string.wiki_comment_send), onSend, enabled = text.isNotBlank() && !sending, tag = "$tag-send")
+        InkButton(stringResource(if (sending) R.string.wiki_comment_sending else R.string.wiki_comment_send), onSend, enabled = text.isNotBlank() && !sending, tag = "$tag-send")
     }
 }
 
@@ -248,7 +250,7 @@ fun CommentComposer(text: String, onText: (String) -> Unit, sending: Boolean, on
 @Composable
 fun TemplatesContent(items: List<de.swovo.opendesk.core.model.WikiNode>?, onUse: (String) -> Unit, onClose: () -> Unit) {
     val c = OpendeskTheme.colors
-    Surface(shape = RoundedCornerShape(Radius.Panel), color = c.raised, modifier = Modifier.testTag("wiki-templates-list")) {
+    Box(Modifier.fillMaxWidth().testTag("wiki-templates-list")) {
         Column(Modifier.fillMaxWidth().padding(20.dp), Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.wiki_templates_title), style = MaterialTheme.typography.titleMedium)
             when {
@@ -260,11 +262,11 @@ fun TemplatesContent(items: List<de.swovo.opendesk.core.model.WikiNode>?, onUse:
                             Text(t.displayTitle, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                             ActionChip(stringResource(R.string.wiki_template_use), { onUse(t.id) }, tag = "template-use-${t.id}")
                         }
-                        HorizontalDivider(color = c.line)
+                        Hairline()
                     }
                 }
             }
-            SecondaryButton(stringResource(R.string.action_close), onClose, tag = "wiki-templates-close")
+            OutlineButton(stringResource(R.string.action_close), onClose, tag = "wiki-templates-close")
         }
     }
 }

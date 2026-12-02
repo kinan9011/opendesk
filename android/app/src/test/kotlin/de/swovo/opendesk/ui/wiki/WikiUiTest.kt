@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -136,7 +137,7 @@ class WikiTreeUiTest {
         show(WikiState(error = "Couldn't reach the server.")); rule.onNodeWithTag("wiki-retry").performClick(); assertEquals(listOf("retry"), calls)
     }
 
-    @Test fun aVerifiedPageIsMarked() { show(WikiState(nodes = listOf(n("a", verified = true)), loadedOnce = true)); rule.onNodeWithText("✓").assertIsDisplayed() }
+    @Test fun aVerifiedPageIsMarked() { show(WikiState(nodes = listOf(n("a", verified = true)), loadedOnce = true)); rule.onNodeWithContentDescription("Verified").assertIsDisplayed() }
 }
 
 @RunWith(RobolectricTestRunner::class)

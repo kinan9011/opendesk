@@ -28,8 +28,12 @@ import de.swovo.opendesk.core.stores.ComposeState
 import de.swovo.opendesk.core.stores.MailComposeMode
 import de.swovo.opendesk.core.stores.SaveState
 import de.swovo.opendesk.core.support.HtmlText
-import de.swovo.opendesk.ui.auth.PrimaryButton
-import de.swovo.opendesk.ui.auth.SecondaryButton
+import de.swovo.opendesk.ui.components.InkButton
+import androidx.compose.foundation.layout.Box
+import de.swovo.opendesk.ui.theme.OdType
+import androidx.compose.foundation.shape.RoundedCornerShape
+import de.swovo.opendesk.ui.theme.OdRadius
+import de.swovo.opendesk.ui.components.OutlineButton
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.theme.OpendeskTheme
 import de.swovo.opendesk.ui.theme.Radius
@@ -59,24 +63,24 @@ fun MailComposeContent(mode: MailComposeMode, state: ComposeState, cb: ComposeCa
     LaunchedEffect(state.bcc) { if (parseRecipients(bcc) != state.bcc) bcc = state.bcc.joinToString(", ") }
     var more by remember { mutableStateOf(state.cc.isNotEmpty() || state.bcc.isNotEmpty()) }
     LaunchedEffect(state.cc, state.bcc) { if (state.cc.isNotEmpty() || state.bcc.isNotEmpty()) more = true }
-    Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(Radius.Panel), color = c.raised, modifier = Modifier.testTag("mail-compose-sheet")) {
+    Box(Modifier.fillMaxWidth().testTag("mail-compose-sheet")) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(when (mode) { MailComposeMode.New -> R.string.mail_new; MailComposeMode.Reply -> R.string.mail_reply; MailComposeMode.ReplyAll -> R.string.mail_reply_all; MailComposeMode.Forward -> R.string.mail_forward }), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(when (mode) { MailComposeMode.New -> R.string.mail_new; MailComposeMode.Reply -> R.string.mail_reply; MailComposeMode.ReplyAll -> R.string.mail_reply_all; MailComposeMode.Forward -> R.string.mail_forward }), style = OdType.title)
                 Text(stringResource(when (state.saveState) { SaveState.Saved -> R.string.mail_compose_saved; SaveState.Saving -> R.string.mail_compose_saving; SaveState.Failed -> R.string.mail_compose_failed; SaveState.Idle -> R.string.mail_compose_saved }).takeIf { state.saveState != SaveState.Idle } ?: "", style = MaterialTheme.typography.labelSmall, color = c.fg3, modifier = Modifier.testTag("compose-save-state"))
             }
             if (state.senders.size > 1) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.mail_compose_from), style = MaterialTheme.typography.labelSmall, color = c.fg3)
                 state.senders.forEach { s -> Chip(s.line, s.id == state.sender?.id, { cb.onSender(s.id) }, tag = "compose-sender-${s.email}") }
             } else state.sender?.let { Text(stringResource(R.string.mail_compose_from) + ": " + it.line, style = MaterialTheme.typography.labelMedium, color = c.fg3) }
-            OutlinedTextField(to, { to = it; cb.onTo(parseRecipients(it)) }, label = { Text(stringResource(R.string.mail_compose_to)) }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth().testTag("compose-to"))
+            OutlinedTextField(to, { to = it; cb.onTo(parseRecipients(it)) }, label = { Text(stringResource(R.string.mail_compose_to)) }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Email), shape = RoundedCornerShape(OdRadius.Control), modifier = Modifier.fillMaxWidth().testTag("compose-to"))
             if (!more) Text(stringResource(R.string.mail_compose_cc) + " / " + stringResource(R.string.mail_compose_bcc), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.padding(4.dp).testTag("compose-more").clickableNoRipple { more = true })
             if (more) {
                 OutlinedTextField(cc, { cc = it; cb.onCc(parseRecipients(it)) }, label = { Text(stringResource(R.string.mail_compose_cc)) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("compose-cc"))
                 OutlinedTextField(bcc, { bcc = it; cb.onBcc(parseRecipients(it)) }, label = { Text(stringResource(R.string.mail_compose_bcc)) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("compose-bcc"))
             }
-            OutlinedTextField(state.subject, cb.onSubject, label = { Text(stringResource(R.string.mail_compose_subject)) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("compose-subject"))
-            OutlinedTextField(state.body, cb.onBody, label = { Text(stringResource(R.string.mail_compose_body)) }, minLines = 5, modifier = Modifier.fillMaxWidth().testTag("compose-body"))
+            OutlinedTextField(state.subject, cb.onSubject, label = { Text(stringResource(R.string.mail_compose_subject)) }, singleLine = true, shape = RoundedCornerShape(OdRadius.Control), modifier = Modifier.fillMaxWidth().testTag("compose-subject"))
+            OutlinedTextField(state.body, cb.onBody, label = { Text(stringResource(R.string.mail_compose_body)) }, minLines = 5, shape = RoundedCornerShape(OdRadius.Control), modifier = Modifier.fillMaxWidth().testTag("compose-body"))
             if (!state.signatureRemoved && state.signatureHtml.isNotEmpty()) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(2.dp)) {
                 Text(stringResource(R.string.mail_compose_signature), style = MaterialTheme.typography.labelSmall, color = c.fg3)
                 Text(HtmlText.toPlain(state.signatureHtml), style = MaterialTheme.typography.bodySmall, color = c.fg3, modifier = Modifier.testTag("compose-signature"))
@@ -90,12 +94,12 @@ fun MailComposeContent(mode: MailComposeMode, state: ComposeState, cb: ComposeCa
             }
             state.error?.let { Text(it, color = c.dangerFg, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("compose-error")) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton(stringResource(R.string.mail_compose_attach), cb.onAttach, Modifier.weight(1f), tag = "compose-attach")
-                SecondaryButton(stringResource(R.string.mail_compose_discard), cb.onDiscard, Modifier.weight(1f), tag = "compose-discard")
+                OutlineButton(stringResource(R.string.mail_compose_attach), cb.onAttach, Modifier.weight(1f), tag = "compose-attach")
+                OutlineButton(stringResource(R.string.mail_compose_discard), cb.onDiscard, Modifier.weight(1f), tag = "compose-discard")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton(stringResource(R.string.action_close), cb.onClose, Modifier.weight(1f), tag = "compose-close")
-                PrimaryButton(stringResource(R.string.mail_compose_send), cb.onSend, Modifier.weight(1f), enabled = !state.uploading, busy = state.sending, tag = "compose-send")
+                OutlineButton(stringResource(R.string.action_close), cb.onClose, Modifier.weight(1f), tag = "compose-close")
+                InkButton(stringResource(R.string.mail_compose_send), cb.onSend, Modifier.weight(1f), enabled = !state.uploading, busy = state.sending, tag = "compose-send")
             }
         }
     }

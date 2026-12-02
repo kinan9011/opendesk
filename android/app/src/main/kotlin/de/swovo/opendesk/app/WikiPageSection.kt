@@ -151,11 +151,11 @@ fun WikiPageDetail(
                     if (dialog == "newrow") {
                         var rowTitle by remember(db) { mutableStateOf("") }
                         val rowKey = remember(db) { AttemptKey() }
-                        Dialog(onDismissRequest = { dialog = null }) {
-                            androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(de.swovo.opendesk.ui.theme.Radius.Panel), color = de.swovo.opendesk.ui.theme.OpendeskTheme.colors.raised) {
+                        de.swovo.opendesk.ui.components.OdSheet(onDismiss = { dialog = null }) {
+                            androidx.compose.foundation.layout.Box {
                                 androidx.compose.foundation.layout.Column(Modifier.padding(20.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
                                     androidx.compose.material3.OutlinedTextField(rowTitle, { rowTitle = it.take(200) }, singleLine = true, label = { Text(stringResource(R.string.wiki_row_title)) }, modifier = Modifier.testTag("new-row-title"))
-                                    de.swovo.opendesk.ui.auth.PrimaryButton(stringResource(R.string.wiki_new_create), { container.scope.launch { if (db.createRow(rowTitle, kotlinx.serialization.json.JsonObject(emptyMap()), rowKey.forBody(rowTitle))) { rowKey.reset(); dialog = null } } }, enabled = rowTitle.isNotBlank(), tag = "new-row-create")
+                                    de.swovo.opendesk.ui.components.InkButton(stringResource(R.string.wiki_new_create), { container.scope.launch { if (db.createRow(rowTitle, kotlinx.serialization.json.JsonObject(emptyMap()), rowKey.forBody(rowTitle))) { rowKey.reset(); dialog = null } } }, enabled = rowTitle.isNotBlank(), tag = "new-row-create")
                                 }
                             }
                         }
@@ -199,7 +199,7 @@ fun WikiPageDetail(
                 { o -> dialog = null; container.scope.launch { hub.wiki.move(id, o.id.takeIf { it != "__top" }) } }, { dialog = null },
             )
         }
-        "history" -> Dialog(onDismissRequest = { dialog = null }) {
+        "history" -> de.swovo.opendesk.ui.components.OdSheet(onDismiss = { dialog = null }) {
             HistoryContent(revisions, nowMs, if (canEdit) ({ rid -> container.scope.launch { if (Ids.ok(rid) && store.restoreRevision(rid, restoreKey.forBody(rid))) { restoreKey.reset(); dialog = null } } }) else null, { dialog = null })
         }
         "trash" -> ConfirmDialog(
