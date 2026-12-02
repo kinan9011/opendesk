@@ -21,8 +21,15 @@ export ANDROID_HOME=~/Android/Sdk          # or local.properties: sdk.dir=…
 The same command is the `Android` job in CI (`.github/workflows/android.yml`, part of the
 required `CI status` check) and the `android` area of `pnpm qa` (`qa/README.md`).
 
-Where the home directory is read-only, `ROBOLECTRIC_REPO` names a writable directory for the
-Android jar Robolectric downloads on its first run.
+Robolectric keeps the Android jar it downloads on its first run in the Gradle home
+(`~/.gradle/robolectric`); `ROBOLECTRIC_REPO` names another directory.
+
+## Release
+
+A `v*` tag builds the signed bundle and uploads it to Google Play (`.github/workflows/android.yml`):
+a prerelease tag (`v1.2.0-rc.1`) goes to the `beta` track, a plain tag to `production`. The signed
+APK is attached to the tag's GitHub release. The first production release of the app is made by
+hand in Play Console. Without the upload secrets nothing is signed or sent.
 
 ## Sign-in, sessions and storage
 

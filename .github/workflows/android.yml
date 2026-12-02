@@ -1,9 +1,10 @@
 name: Android
 
-# Debug build, lint and unit tests for CI, and the Google Play internal-track upload. A `v*`
-# tag uploads its Android build beside the release (release.yml), which never waits for it: a
-# Play outage or a signing problem holds back the Android build only. Without the upload
-# secrets the upload job passes and says so: nothing is signed or sent.
+# Debug build, lint and unit tests for CI, and the Google Play upload. A `v*` tag uploads its
+# Android build beside the release (release.yml), which never waits for it: a Play outage or a
+# signing problem holds back the Android build only. A prerelease tag (v1.2.0-rc.1) goes to the
+# beta track, a plain tag to production, and the signed APK is attached to the tag's GitHub
+# release. Without the upload secrets the upload job passes and says so: nothing is signed or sent.
 on:
   push:
     tags: ["v*"]
@@ -38,11 +39,13 @@ jobs:
           scripts/check-release.sh
 
   play:
-    name: Signed bundle and Play internal upload
+    name: Signed bundle, Play upload and release APK
     needs: check
     # CI calls this workflow on pushes to main too: only a version tag's own push uploads.
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # attaches the APK to the release
     env:
       VERSION: ${{ github.ref_name }}
       PACKAGE: de.swovo.opendesk
@@ -79,6 +82,8 @@ jobs:
             echo "::error::An Android release needs a semantic version"; exit 1
           fi
           echo "VERSION_NAME=$version" >> "$GITHUB_ENV"
+          # A prerelease (a '-' in the version, as in release.yml) never reaches production.
+          case "$version" in *-*) echo "TRACK=beta" ;; *) echo "TRACK=production" ;; esac >> "$GITHUB_ENV"
       - if: steps.gate.outputs.run == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,7 +126,7 @@ jobs:
         working-directory: android
         shell: bash
         run: scripts/check-release.sh "$GITHUB_RUN_NUMBER" "$VERSION_NAME"
-      - name: Upload to the internal track
+      - name: Upload to Google Play
         if: steps.gate.outputs.run == 'true'
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
         with:
@@ -129,5 +134,24 @@ jobs:
           packageName: ${{ env.PACKAGE }}
           releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
           mappingFile: android/app/build/outputs/mapping/release/mapping.txt
-          track: internal
+          track: ${{ env.TRACK }}
           status: completed
+      # release.yml creates the release when its images and installer are done, which can be
+      # after this job: wait for it (up to an hour) rather than block it.
+      - name: Attach the APK to the release
+        if: steps.gate.outputs.run == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk="opendesk-android-$VERSION_NAME.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$apk"
+          for _ in $(seq 120); do
+            if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release upload "$VERSION" "$apk" --repo "$GITHUB_REPOSITORY" --clobber
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::warning::No GitHub release for $VERSION after an hour: the APK was not attached"

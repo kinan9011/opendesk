@@ -84,12 +84,15 @@ android {
     }
 }
 
-// Robolectric downloads its Android jar into the local Maven repository. Where the home
-// directory is read-only, ROBOLECTRIC_REPO names a writable one (the first run then needs network).
+// Robolectric downloads its Android jar into a local Maven repository: the Gradle home's
+// `robolectric` directory (always writable, where ~/.m2 may not be), or ROBOLECTRIC_REPO
+// (the first run then needs network).
+val robolectricRepo: String = System.getenv("ROBOLECTRIC_REPO")?.takeIf { it.isNotBlank() }
+    ?: gradle.gradleUserHomeDir.resolve("robolectric").absolutePath
 tasks.withType<Test>().configureEach {
     // Robolectric and Compose tests hold many classes and windows at once.
     maxHeapSize = "2g"
-    System.getenv("ROBOLECTRIC_REPO")?.takeIf { it.isNotBlank() }?.let { systemProperty("maven.repo.local", it) }
+    systemProperty("maven.repo.local", robolectricRepo)
 }
 
 kotlin {
