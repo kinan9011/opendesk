@@ -699,12 +699,18 @@ jobs:
     needs: changes
     if: needs.changes.outputs.ios == 'true'
     uses: ./.github/workflows/ios.yml
+    # Ceiling for the tag-only release job inside; the check jobs keep the called workflow's contents: read.
+    permissions:
+      contents: write
+      actions: read
 
   android:
     name: Android
     needs: changes
     if: needs.changes.outputs.android == 'true'
     uses: ./.github/workflows/android.yml
+    permissions:
+      contents: write
 
   ci-status:
     name: CI status
