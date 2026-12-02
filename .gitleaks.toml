@@ -38,4 +38,9 @@ paths = [
   '''(^|/)pnpm-lock\.yaml$''',
   # The iPhone app's demo world: sample data on the device, never a credential (DemoMode).
   '''^ios/Opendesk/Core/Demo/''',
+  # Fake tokens and URLs in the Android unit tests' fixtures: named one by one so a new test file is still scanned.
+  '''^android/app/src/test/kotlin/de/swovo/opendesk/core/settings/agent/McpRulesTest\.kt$''',
+  '''^android/app/src/test/kotlin/de/swovo/opendesk/core/stores/settings/DeveloperStoresTest\.kt$''',
+  '''^android/app/src/test/kotlin/de/swovo/opendesk/ui/richhtml/RichHtmlTest\.kt$''',
+  '''^android/app/src/test/kotlin/de/swovo/opendesk/ui/ticket/email/EmailRequestPolicyTest\.kt$''',
 ]
