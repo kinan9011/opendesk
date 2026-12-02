@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
@@ -27,7 +29,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import de.swovo.opendesk.ui.theme.OdRadius
+import de.swovo.opendesk.ui.theme.OdType
 import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.SecondaryButton
@@ -56,16 +61,6 @@ fun Pill(text: String, tone: Tone = Tone.Neutral, modifier: Modifier = Modifier)
         maxLines = 1,
         modifier = modifier.clip(RoundedCornerShape(Radius.Small)).background(color.copy(alpha = 0.06f)).padding(horizontal = 6.dp, vertical = 2.dp),
     )
-}
-
-/** The shared empty page: a title and a sentence (and the next step), never a lone icon. */
-@Composable
-fun EmptyState(title: String, body: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
-    Column(modifier.fillMaxWidth().padding(24.dp).testTag("empty-state"), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        Text(body, style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3, textAlign = TextAlign.Center)
-        if (action != null) Box(Modifier.padding(top = 8.dp)) { action() }
-    }
 }
 
 /** The app's own tick box: never a native checkbox. */
@@ -102,14 +97,16 @@ private fun ChipBody(text: String, selected: Boolean, speaksState: Boolean, onCl
     ) {
         Text(
             text,
-            style = MaterialTheme.typography.labelMedium,
+            style = OdType.text(13.5f, FontWeight.Medium),
             color = if (selected) c.inverseFg else c.fg2,
             maxLines = 1,
             modifier = Modifier
-                .clip(RoundedCornerShape(Radius.Control))
-                .background(if (selected) c.inverse else c.sunken)
-                .border(BorderStroke(1.dp, if (selected) c.inverse else c.line), RoundedCornerShape(Radius.Control))
-                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(OdRadius.Control - 2.dp))
+                .background(if (selected) c.inverse else c.surface)
+                .border(BorderStroke(1.dp, if (selected) c.inverse else c.line), RoundedCornerShape(OdRadius.Control - 2.dp))
+                .height(32.dp)
+                .wrapContentHeight(Alignment.CenterVertically)
+                .padding(horizontal = 12.dp)
                 .testTag("chip-pill"),
         )
     }
@@ -118,34 +115,3 @@ private fun ChipBody(text: String, selected: Boolean, speaksState: Boolean, onCl
 /** A chip that only does something (Solve, Merge, Attach): a button, never "selected" or "not selected"; emphasised draws it in the inverse look (Done, Reply). */
 @Composable
 fun ActionChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, tag: String? = null, emphasised: Boolean = false) = ChipBody(text, emphasised, false, onClick, modifier, tag)
-
-/** What a confirmation says and does. The app confirms in its own dialog, never a native alert. */
-@Composable
-fun ConfirmContent(title: String, body: String, confirm: String, onConfirm: () -> Unit, onCancel: () -> Unit, destructive: Boolean = false, cancel: String = "Cancel") {
-    Surface(shape = RoundedCornerShape(Radius.Panel), color = OpendeskTheme.colors.raised, modifier = Modifier.testTag("confirm")) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), Arrangement.spacedBy(12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3)
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp, Alignment.End)) {
-                SecondaryButton(cancel, onCancel, Modifier.weight(1f), tag = "confirm-cancel")
-                if (destructive) {
-                    Text(
-                        confirm,
-                        color = OpendeskTheme.colors.inverseFg,
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(Radius.Control)).background(OpendeskTheme.colors.danger).tap(role = Role.Button, onClick = onConfirm).padding(horizontal = 16.dp, vertical = 14.dp).testTag("confirm-ok"),
-                    )
-                } else {
-                    PrimaryButton(confirm, onConfirm, Modifier.weight(1f), tag = "confirm-ok")
-                }
-            }
-        }
-    }
-}
-
-/** The confirmation in a window: closes on a tap outside and on Back or Escape. */
-@Composable
-fun ConfirmDialog(title: String, body: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, destructive: Boolean = false) {
-    Dialog(onDismissRequest = onDismiss) { ConfirmContent(title, body, confirm, onConfirm, onDismiss, destructive) }
-}

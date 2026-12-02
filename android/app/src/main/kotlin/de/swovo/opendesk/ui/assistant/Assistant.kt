@@ -75,9 +75,8 @@ import de.swovo.opendesk.ui.ticket.email.LinkPolicy
 
 /** Ollie's mark: the violet blob. The one place the AI is drawn; bots of a workspace have their own looks in settings. */
 @Composable
-fun OllieMark(size: androidx.compose.ui.unit.Dp = 22.dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(size).clip(CircleShape).background(OpendeskTheme.colors.violet.copy(alpha = 0.85f)))
-}
+fun OllieMark(size: androidx.compose.ui.unit.Dp = 22.dp, modifier: Modifier = Modifier) =
+    de.swovo.opendesk.ui.components.OllieMark(size, modifier)
 
 /**
  * Text the model wrote, as safe markdown: styled spans of plain text, never HTML. A link is only text until it is tapped, and then

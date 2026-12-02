@@ -16,6 +16,7 @@ zxing = "3.5.3"
 credentials = "1.6.0"
 firebaseMessaging = "26.0.2"
 fragment = "1.9.1"
+haze = "1.7.0"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -47,6 +48,7 @@ zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 androidx-credentials-play = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
 androidx-fragment = { module = "androidx.fragment:fragment", version.ref = "fragment" }
+haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebaseMessaging" }
 
 [plugins]

@@ -2,6 +2,8 @@ package de.swovo.opendesk.ui.auth
 
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
+import de.swovo.opendesk.ui.components.InkButton
+import de.swovo.opendesk.ui.components.OutlineButton
 import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,8 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -118,36 +118,15 @@ fun OdTextField(
     )
 }
 
-/** The ink primary button; busy shows a spinner and ignores taps. */
+/** The ink primary button; busy shows a mark and ignores taps. */
 @Composable
-fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false, tag: String? = null) {
-    val colors = OpendeskTheme.colors
-    Button(
-        onClick = { if (!busy) onClick() },
-        enabled = enabled && !busy,
-        shape = RoundedCornerShape(Radius.Control),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = colors.inverse, contentColor = colors.inverseFg,
-            disabledContainerColor = colors.active, disabledContentColor = colors.fg4,
-        ),
-        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).then(if (tag != null) Modifier.testTag(tag) else Modifier),
-    ) {
-        // A static mark: no endless animation in a form (it honours reduced motion, and a test can reach idle).
-        Text(if (busy) "\u2026" else text)
-    }
-}
+fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false, tag: String? = null) =
+    InkButton(text, onClick, modifier, enabled = enabled, busy = busy, tag = tag)
 
 /** A quiet outlined button for the way in that is not the main one. */
 @Composable
-fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, tag: String? = null) {
-    val colors = OpendeskTheme.colors
-    androidx.compose.material3.OutlinedButton(
-        onClick = onClick, enabled = enabled, shape = RoundedCornerShape(Radius.Control),
-        border = androidx.compose.foundation.BorderStroke(1.dp, colors.lineStrong),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.fg),
-        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).then(if (tag != null) Modifier.testTag(tag) else Modifier),
-    ) { Text(text) }
-}
+fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, tag: String? = null) =
+    OutlineButton(text, onClick, modifier, enabled = enabled, tag = tag)
 
 @Composable
 fun TextLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, tag: String? = null) {

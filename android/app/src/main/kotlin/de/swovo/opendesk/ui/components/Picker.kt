@@ -38,8 +38,17 @@ fun PickerContent(title: String, options: List<PickerOption>, onPick: (PickerOpt
     }
 }
 
-/** The picker in a window: closes on a tap outside and on Back or Escape. */
+/** The picker in a sheet: closes on a tap outside and on Back or Escape. */
 @Composable
 fun PickerDialog(title: String, options: List<PickerOption>, onPick: (PickerOption) -> Unit, onDismiss: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss) { PickerContent(title, options) { onPick(it) } }
+    OdSheet(onDismiss) {
+        SheetHeader(title, onClose = onDismiss)
+        androidx.compose.foundation.layout.Box(Modifier.testTag("picker").padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Panel {
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(options, key = { it.id }) { o -> MenuRow(o.label, checked = o.selected, selected = o.selected, tag = "pick-${o.id}", onClick = { onPick(o) }) }
+                }
+            }
+        }
+    }
 }

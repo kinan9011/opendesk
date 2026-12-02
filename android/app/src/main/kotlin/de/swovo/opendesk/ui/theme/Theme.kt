@@ -28,6 +28,13 @@ fun outlineOf(p: OdPalette): Color = p.fg3
 object OpendeskTheme {
     val colors: OdPalette
         @Composable @ReadOnlyComposable get() = LocalOdColors.current
+
+    /** The message-card, note and glass colours of the iPhone app. */
+    val extras: OdExtras
+        @Composable @ReadOnlyComposable get() = LocalOdExtras.current
+
+    val dark: Boolean
+        @Composable @ReadOnlyComposable get() = LocalDarkTheme.current
 }
 
 private fun scheme(p: OdPalette, dark: Boolean): ColorScheme {
@@ -64,11 +71,11 @@ private fun scheme(p: OdPalette, dark: Boolean): ColorScheme {
 }
 
 private val OpendeskShapes = Shapes(
-    extraSmall = RoundedCornerShape(Radius.Small),
-    small = RoundedCornerShape(Radius.Small),
-    medium = RoundedCornerShape(Radius.Control),
-    large = RoundedCornerShape(Radius.Panel),
-    extraLarge = RoundedCornerShape(Radius.Panel),
+    extraSmall = RoundedCornerShape(OdRadius.Pill),
+    small = RoundedCornerShape(OdRadius.Chip),
+    medium = RoundedCornerShape(OdRadius.Control),
+    large = RoundedCornerShape(OdRadius.Card),
+    extraLarge = RoundedCornerShape(OdRadius.Sheet),
 )
 
 /** Light and dark follow the system; `dark` is injectable for tests and previews. */
@@ -76,7 +83,12 @@ private val OpendeskShapes = Shapes(
 fun OpendeskTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val palette = if (dark) OpendeskPalettes.dark else OpendeskPalettes.light
     val reduced = reduceMotion(androidx.compose.ui.platform.LocalContext.current)
-    CompositionLocalProvider(LocalOdColors provides palette, LocalReduceMotion provides reduced) {
+    CompositionLocalProvider(
+        LocalOdColors provides palette,
+        LocalOdExtras provides if (dark) OdExtraColors.Dark else OdExtraColors.Light,
+        LocalDarkTheme provides dark,
+        LocalReduceMotion provides reduced,
+    ) {
         MaterialTheme(
             colorScheme = scheme(palette, dark),
             typography = OpendeskTypography,

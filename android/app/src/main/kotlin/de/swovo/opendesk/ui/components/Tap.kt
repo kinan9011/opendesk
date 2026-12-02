@@ -1,6 +1,7 @@
 package de.swovo.opendesk.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -13,3 +14,7 @@ import androidx.compose.ui.semantics.Role
  */
 fun Modifier.tap(enabled: Boolean = true, role: Role = Role.Button, onClick: () -> Unit): Modifier =
     this.minimumInteractiveComponentSize().clickable(enabled = enabled, role = role, onClick = onClick)
+
+/** The same tap for a control that shows its own press (the iPhone's small scale, `pressScale`) instead of a ripple: pass the [source] both read. */
+fun Modifier.tapPressed(source: MutableInteractionSource, enabled: Boolean = true, role: Role = Role.Button, onClick: () -> Unit): Modifier =
+    this.minimumInteractiveComponentSize().clickable(interactionSource = source, indication = null, enabled = enabled, role = role, onClick = onClick)
