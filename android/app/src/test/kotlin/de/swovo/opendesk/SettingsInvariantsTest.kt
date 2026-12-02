@@ -189,7 +189,7 @@ class SettingsInvariantsTest {
     // W5b-0 keyboard: nothing typed is taken for a key, and a page with a record open lets Escape close it.
     @Test fun everySettingsTextInputTracksTypingAndEveryRecordPageRegistersEscape() {
         assertEquals("every input is the shared field, which tracks typing", emptyList<String>(), offenders(listOf("ui/settings")) { Regex("""\b(Outlined|Basic)?TextField\(""").containsMatchIn(it) })
-        assertEquals("the one-line field and the text area both track typing", 2, Regex("""\.trackTyping\(\)""").findAll(file("ui/auth/AuthComponents.kt")).count())
+        assertEquals("the one-line field and the text area share one frame, which tracks typing", 1, Regex("""\.trackTyping\(\)""").findAll(file("ui/auth/AuthComponents.kt")).count())
         for (page in listOf("PeoplePages.kt", "LibraryPages.kt", "DeveloperPages.kt", "InboxPages.kt", "RoutingPages.kt", "AiPages.kt", "MailboxPages.kt", "BrandWidgetPages.kt", "RoutingRulePages.kt", "PhonePages.kt", "SupportChannelPages.kt", "BotPages.kt", "KnowledgePages.kt", "ProcedurePages.kt", "ToolPages.kt", "PlaygroundPages.kt", "AgentTestPages.kt", "AgentOverviewPages.kt", "PeerPages.kt", "MailAccountPages.kt", "CategoryPages.kt")) assertTrue("$page registers its open records", "EscapeCloses(" in file("ui/settings/$page"))
         assertEquals("one handler per record state of the pages that have one", 41, sources.filter { rel(it).startsWith("ui/settings/") && rel(it) != "ui/settings/SettingsEscape.kt" }.sumOf { Regex("""EscapeCloses\(""").findAll(text(it)).count() })
     }
