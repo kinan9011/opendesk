@@ -26,6 +26,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
@@ -128,6 +129,11 @@ fun rememberBreath(low: Float, high: Float, seconds: Float, label: String = "bre
     val t = rememberInfiniteTransition(label = label)
     return t.animateFloat(low, high, infiniteRepeatable(tween((seconds * 1000).toInt(), easing = FastOutSlowInEasing), RepeatMode.Reverse), label = label)
 }
+
+/** A list row that glides to its new place when the list changes (a ticket solved, one arriving live); still with motion reduced. */
+@Composable
+fun LazyItemScope.odItemPlacement(): Modifier =
+    if (LocalReduceMotion.current) Modifier else Modifier.animateItem(fadeInSpec = Feel.Fade.spec(), placementSpec = Feel.Snappy.spec(), fadeOutSpec = Feel.Fade.spec())
 
 /** Which edge a block comes from when it appears. */
 enum class Edge { Top, Bottom, None }

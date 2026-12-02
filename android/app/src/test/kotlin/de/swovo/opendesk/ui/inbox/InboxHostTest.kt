@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -58,8 +59,8 @@ class InboxHostTest {
     @Test fun aRowShowsTheSubjectAndTintedPills() {
         show(400f, state(t1, t2))
         rule.onNodeWithText("Refund please").assertIsDisplayed()
-        rule.onNodeWithText("Urgent").assertIsDisplayed()
-        rule.onAllNodesWithText("Open").assertCountEquals(2)
+        rule.onAllNodesWithContentDescription("Open, urgent priority").assertCountEquals(1)
+        rule.onAllNodesWithContentDescription("Open", substring = true).assertCountEquals(2)
     }
 
     @Test fun aPhoneShowsTheListThenTheTicketInItsPlace() {
@@ -84,12 +85,12 @@ class InboxHostTest {
     @Test fun anEmptyListUsesTheSharedEmptyState() {
         show(400f, state())
         rule.onNodeWithTag("empty-state").assertIsDisplayed()
-        rule.onNodeWithText("Nothing waiting").assertIsDisplayed()
+        rule.onNodeWithText("You’re all caught up").assertIsDisplayed()
     }
 
     @Test fun anEmptySearchSaysNothingMatches() {
         show(400f, InboxState(tickets = emptyList(), loadedOnce = true, search = "zzz"))
-        rule.onNodeWithText("No tickets match").assertIsDisplayed()
+        rule.onNodeWithText("No results for \u201Czzz\u201D").assertIsDisplayed()
     }
 
     @Test fun aFailureShowsTheMessageAndRetry() {
@@ -108,6 +109,7 @@ class InboxHostTest {
     @Test fun typingInTheSearchFieldAsksTheStore() {
         var asked = ""
         show(400f, state(t1), InboxCallbacks(onSearch = { asked = it }))
+        rule.onNodeWithTag("inbox-search-open").performClick()
         rule.onNodeWithTag("inbox-search").performTextInput("refund")
         assertEquals("refund", asked)
     }
@@ -129,13 +131,14 @@ class InboxHostTest {
 
     @Test fun theScopeTitleOpensThePicker() {
         show(400f, state(t1))
-        rule.onNodeWithTag("scope-title").performClick()
+        rule.onNodeWithTag("header-menu").performClick()
         rule.onNodeWithTag("scope-folder:unassigned").assertIsDisplayed()
         rule.onNodeWithTag("scope-folder:solved").assertIsDisplayed()
     }
 
     @Test fun sortStartsFromTheOpenOrder() {
         show(400f, state(t1))
+        rule.onNodeWithTag("open-filters").performClick()
         rule.onNodeWithTag("open-sort").performClick()
         rule.onNodeWithTag("sort-last_message_at").assertIsDisplayed()
         assertEquals(TicketSort.Latest, TicketSort.Latest)

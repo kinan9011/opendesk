@@ -49,4 +49,4 @@ enum class Section(@StringRes val label: Int, val icon: ImageVector, val group: 
  */
 val Section.ownsChrome: Boolean get() = this in ChromeSections
 
-private val ChromeSections: Set<Section> = setOf(Section.Notifications, Section.Contacts, Section.KnowledgeBase, Section.Wiki, Section.Reports, Section.Mail, Section.Spaces)
+private val ChromeSections: Set<Section> = setOf(Section.Inbox, Section.Notifications, Section.Contacts, Section.KnowledgeBase, Section.Wiki, Section.Reports, Section.Mail, Section.Spaces)

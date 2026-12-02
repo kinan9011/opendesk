@@ -29,6 +29,7 @@ fun InboxSection(container: AppContainer, onSection: (de.swovo.opendesk.ui.shell
         val source = de.swovo.opendesk.core.files.ContentResolverSource(context.contentResolver)
         container.newTicket.attach(uris.map { it.toString() }) { uri -> source.name(uri) to source.size(uri) }
     }
+    val presence by container.realtime.presence.collectAsState()
     val session by container.session.state.collectAsState()
     val featuresNow by container.features.state.collectAsState()
     val settingsCtx = session.workspace?.let { de.swovo.opendesk.core.settings.SettingsContext(session.role, it.workspace.ticketsOn, featuresNow.ai.enabled, featuresNow.collabOn, only = if (container.env.isDemo) de.swovo.opendesk.ui.demo.DemoCatalog.ids else null) }
@@ -70,6 +71,18 @@ fun InboxSection(container: AppContainer, onSection: (de.swovo.opendesk.ui.shell
             }
         },
         meId = container.meRef()?.id,
+        canWrite = session.role.canWrite,
+        presence = presence,
+        rowActions = de.swovo.opendesk.ui.inbox.InboxRowActions { ticket, change ->
+            try {
+                container.inbox.patch(ticket, change, lookups.members, container.meRef())
+                null
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                error.userMessage
+            }
+        },
         selectedTicket = requestedTicket, onSelectedTicket = { container.ticketRequest.value = it },
         newTicket = de.swovo.opendesk.ui.inbox.NewTicketUi(
             state = newState,

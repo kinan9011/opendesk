@@ -121,15 +121,15 @@ class TicketPaneTest {
 
     @Test fun aNoteIsLabelled() {
         show(loadedState(message("m1", kind = "note")))
-        rule.onNodeWithText("Note").assertIsDisplayed()
+        rule.onNodeWithText("Internal note").assertIsDisplayed()
     }
 
-    @Test fun theReplyBarSitsUnderTheThread() {
+    @Test fun theReplyBarFloatsOverTheFootOfTheThread() {
         show(loadedState(message("m1")), composer = { Text("reply-bar", Modifier.testTag("composer")) })
         rule.onNodeWithTag("composer").assertIsDisplayed()
         val thread = rule.onNodeWithTag("thread").fetchSemanticsNode().boundsInRoot
         val bar = rule.onNodeWithTag("composer").fetchSemanticsNode().boundsInRoot
-        assertEquals("the bar is below the scrolling thread, never inside it", true, bar.top >= thread.bottom - 1f)
+        assertEquals("the bar is pinned to the bottom of the pane, over the thread, never inside it", true, bar.bottom >= thread.bottom - 1f && bar.top > thread.top)
     }
 
     @Test fun aWideTicketShowsTheDetailsBesideTheThread() {

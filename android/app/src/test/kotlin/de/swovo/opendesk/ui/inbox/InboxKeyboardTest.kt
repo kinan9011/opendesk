@@ -84,6 +84,7 @@ class InboxKeyboardTest {
 
     @Test fun whileTheSearchFieldHasTheFocusKeysAreTyping() {
         show()
+        rule.onNodeWithTag("inbox-search-open").performClick()
         rule.onNodeWithTag("inbox-search").requestFocus()
         rule.onNodeWithTag("inbox-search").performTextInput("e")
         press(Key.J.keyCode, Key.E.keyCode)
