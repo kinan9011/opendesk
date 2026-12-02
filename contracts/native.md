@@ -354,7 +354,9 @@ Android phones use the same `/v1/me/devices`, the same session binding and delet
   server sends identifiers only; the text is the app's (`push_<type>_title` and `push_<type>_body`), never a customer's.
   The actions run for the account the push names (`server` and `workspace_id`), and a reply typed into the notification
   goes out as escaped text with an `Idempotency-Key`. `ticket_number` and `ticket_id` exist only for a notification
-  with a ticket. A badge update (reading notifications) is data only: `{"v":"1","kind":"badge","badge":"0"}`, priority `NORMAL`,
+  with a ticket. `thread_id` exists only for a Collab alert (`collab_assigned`, `collab_mention`) and names its
+  conversation: a tap opens `/mail/assigned/<thread_id>` or `/mail/all/<thread_id>`; without it the tap opens the notifications list. The APNs
+  `od` object carries the same `thread_id`. A badge update (reading notifications) is data only: `{"v":"1","kind":"badge","badge":"0"}`, priority `NORMAL`,
   `collapse_key` `badge`. As on iPhone, the app reads `server` and `workspace_id` to find the account
   a push is for.
 - **Sender.** A registration token is valid only for the Firebase project of the app build that asked

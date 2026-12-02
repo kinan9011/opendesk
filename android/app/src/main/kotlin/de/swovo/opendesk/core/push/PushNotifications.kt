@@ -19,8 +19,16 @@ import java.net.URLEncoder
 
 object PushLinks {
     /** `opendesk://open?path=…&server=…&workspace=…`: the link a tap on a push opens (the app's own deep link shape). */
+    /** A ticket alert opens its ticket, a Collab alert its conversation (the box the web link uses), any other the notifications list. */
+    fun path(payload: PushPayload): String = when {
+        payload.ticketId != null -> "/inbox/mine/${payload.ticketId}"
+        payload.threadId != null && payload.type == "collab_assigned" -> "/mail/assigned/${payload.threadId}"
+        payload.threadId != null && payload.type == "collab_mention" -> "/mail/all/${payload.threadId}"
+        else -> "/notifications"
+    }
+
     fun open(payload: PushPayload): String {
-        val path = payload.ticketId?.let { "/inbox/mine/$it" } ?: "/notifications"
+        val path = path(payload)
         fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
         return "opendesk://open?path=${enc(path)}" + (payload.server?.let { "&server=${enc(it)}" } ?: "") + (payload.workspaceId?.let { "&workspace=${enc(it)}" } ?: "")
     }

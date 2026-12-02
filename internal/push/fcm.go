@@ -115,6 +115,9 @@ func FCMMessage(token string, p Push, server string) ([]byte, error) {
 	if p.TicketID != nil {
 		data["ticket_id"] = p.TicketID.String()
 	}
+	if p.ThreadID != nil {
+		data["thread_id"] = p.ThreadID.String()
+	}
 	if p.NotificationID != nil {
 		android["collapse_key"] = p.NotificationID.String()
 		data["notification_id"] = p.NotificationID.String()

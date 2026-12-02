@@ -210,16 +210,17 @@ func (w *pushNotificationWorker) Work(ctx context.Context, job *river.Job[jobs.P
 	var ticketID *uuid.UUID
 	var readAt *time.Time
 	var number *int64
-	var subject *string
+	var subject, thread *string
 	// A notification without a ticket may name its own subject (a Collab conversation's or
 	// a wiki page's title).
 	err := q.QueryRow(ctx, `SELECT n.type, n.data, n.read_at, t.id, t.number,
-			COALESCE(t.subject, CASE WHEN n.ticket_id IS NULL THEN COALESCE(n.data->>'subject', n.data->>'page_title') END)
+			COALESCE(t.subject, CASE WHEN n.ticket_id IS NULL THEN COALESCE(n.data->>'subject', n.data->>'page_title') END),
+			n.data->>'thread_id'
 		FROM notifications n JOIN members m ON m.workspace_id = n.workspace_id AND m.user_id = n.user_id
 		LEFT JOIN tickets t ON t.id = n.ticket_id AND t.workspace_id = n.workspace_id AND t.deleted_at IS NULL
 			AND `+domain.VisibleToUserSQL("t", 3)+`
 		WHERE n.id = $1 AND n.workspace_id = $2 AND n.user_id = $3`, a.NotificationID, a.WorkspaceID, a.UserID).
-		Scan(&typ, &data, &readAt, &ticketID, &number, &subject)
+		Scan(&typ, &data, &readAt, &ticketID, &number, &subject, &thread)
 	if db.IsNotFound(err) || (err == nil && readAt != nil) {
 		return nil // gone, the member left, or already read
 	}
@@ -262,7 +263,7 @@ func (w *pushNotificationWorker) Work(ctx context.Context, job *river.Job[jobs.P
 		}
 		nid, wid := a.NotificationID, a.WorkspaceID
 		p := push.Push{Kind: push.KindAlert, Type: typ, NotificationID: &nid, WorkspaceID: &wid, TicketID: ticketID,
-			TicketNumber: number, Badge: badge}
+			TicketNumber: number, ThreadID: collabThread(typ, thread), Badge: badge}
 		phoneErr = w.s.deliverAll(ctx, devs, p, sub)
 	}
 	if len(subs) > 0 {
@@ -516,4 +517,17 @@ func (s *svc) registerPush(api huma.API) {
 			}
 			return nil, nil
 		})
+}
+
+// collabThread is the conversation a Collab alert opens: only collab_assigned and collab_mention carry one, and
+// only when the notification names a well-formed id (an identifier, never text).
+func collabThread(typ string, raw *string) *uuid.UUID {
+	if raw == nil || (typ != "collab_assigned" && typ != "collab_mention") {
+		return nil
+	}
+	id, err := uuid.Parse(*raw)
+	if err != nil {
+		return nil
+	}
+	return &id
 }

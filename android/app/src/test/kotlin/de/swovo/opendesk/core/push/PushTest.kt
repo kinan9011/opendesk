@@ -94,4 +94,17 @@ class PushPayloadTest {
         assertTrue(PushManager.digest("a") != PushManager.digest("b"))
         assertFalse(PushManager.digest("secret-token").contains("secret"))
     }
+
+    @Test fun aCollabAlertOpensItsConversationAndAnyOtherWithoutATicketTheList() {
+        val data = mapOf("v" to "1", "kind" to "alert", "type" to "collab_mention", "thread_id" to "th-1", "workspace_id" to "w1")
+        val mention = PushPayload.fromData(data)!!
+        assertEquals("th-1", mention.threadId)
+        assertEquals("/mail/all/th-1", PushLinks.path(mention))
+        assertEquals(DeepLink.Mail("th-1"), mention.target.link)
+        assertEquals("/mail/assigned/th-1", PushLinks.path(PushPayload.fromData(data + ("type" to "collab_assigned"))!!))
+        val other = PushPayload.fromData(data + ("type" to "ai_balance_low"))!!
+        assertEquals("a thread id outside a Collab alert is ignored", "/notifications", PushLinks.path(other))
+        assertEquals("a ticket wins", "/inbox/mine/t1", PushLinks.path(PushPayload.fromData(data + ("ticket_id" to "t1"))!!))
+        assertNull("a malformed id is dropped", PushPayload.fromData(data + ("thread_id" to "a b/c"))!!.threadId)
+    }
 }

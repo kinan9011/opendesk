@@ -20,9 +20,14 @@ data class PushPayload(
     val ticketNumber: Int?,
     val type: String?,
     val badge: Int?,
+    /** The Collab conversation of a collab_assigned or collab_mention alert. */
+    val threadId: String? = null,
 ) {
-    /** Where a tap goes: the ticket, or the notifications list for workspace alerts. */
-    val target: DeepLink.Target get() = DeepLink.Target(ticketId?.let { DeepLink.Ticket(it, null) } ?: DeepLink.Notifications, server, workspaceId)
+    /** Where a tap goes: the ticket, the Collab conversation, or the notifications list for workspace alerts. */
+    val target: DeepLink.Target get() = DeepLink.Target(
+        ticketId?.let { DeepLink.Ticket(it, null) } ?: threadId?.takeIf { type == "collab_assigned" || type == "collab_mention" }?.let { DeepLink.Mail(it) } ?: DeepLink.Notifications,
+        server, workspaceId,
+    )
 
     /** Whether the push came from this server, compared by origin so a trailing slash or path never matters. */
     fun isFrom(instance: Instance): Boolean = fromServer(server, instance)
@@ -36,7 +41,7 @@ data class PushPayload(
             return PushPayload(
                 version = data["v"]?.toIntOrNull() ?: 1, kind = kind, server = data["server"]?.takeIf { it.length <= 300 },
                 workspaceId = id("workspace_id"), notificationId = id("notification_id"), ticketId = id("ticket_id"),
-                ticketNumber = data["ticket_number"]?.toIntOrNull(), type = data["type"]?.takeIf { TYPE.matches(it) }, badge = data["badge"]?.toIntOrNull(),
+                ticketNumber = data["ticket_number"]?.toIntOrNull(), threadId = id("thread_id"), type = data["type"]?.takeIf { TYPE.matches(it) }, badge = data["badge"]?.toIntOrNull(),
             )
         }
 

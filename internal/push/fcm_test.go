@@ -112,7 +112,7 @@ func TestFCMAlertIsDataOnly(t *testing.T) {
 	}
 	for k := range data {
 		switch k {
-		case "v", "kind", "server", "type", "badge", "ticket_number", "ticket_id", "notification_id", "workspace_id":
+		case "v", "kind", "server", "type", "badge", "ticket_number", "ticket_id", "thread_id", "notification_id", "workspace_id":
 		default:
 			t.Errorf("unexpected data key %q", k)
 		}
@@ -135,7 +135,7 @@ func TestFCMMessageWithoutTicket(t *testing.T) {
 	if _, has := android["collapse_key"]; has {
 		t.Fatalf("no notification id, no collapse key: %v", android)
 	}
-	for _, k := range []string{"ticket_id", "ticket_number", "workspace_id", "notification_id"} {
+	for _, k := range []string{"ticket_id", "ticket_number", "thread_id", "workspace_id", "notification_id"} {
 		if _, has := data[k]; has {
 			t.Errorf("data has %s without a value", k)
 		}
@@ -309,5 +309,19 @@ func TestNewFCMForms(t *testing.T) {
 		if c.ProjectID != "proj-1" || c.URL != fcmHost || c.Tokens == nil || c.HTTP == nil {
 			t.Fatalf("%s: %+v", name, c)
 		}
+	}
+}
+
+// A Collab alert names its conversation so a tap opens the thread; it is an identifier like the ticket's.
+func TestFCMCollabAlertCarriesTheThread(t *testing.T) {
+	tid := uuid.New()
+	p := Push{Kind: KindAlert, Type: "collab_mention", ThreadID: &tid}
+	raw, err := FCMMessage(fcmToken(), p, "https://api.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, _, data := decodeMessage(t, raw)
+	if data["thread_id"] != tid.String() {
+		t.Fatalf("thread_id = %q", data["thread_id"])
 	}
 }
