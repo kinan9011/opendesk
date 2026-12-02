@@ -1,6 +1,8 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.OdSheet
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.MaterialTheme
@@ -14,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.core.settings.ConfirmPlan
 import de.swovo.opendesk.core.settings.PlainText
 import de.swovo.opendesk.core.settings.spec.FieldValue
@@ -117,15 +118,15 @@ fun LabelsPage(
         val usage = record["usage"] as? JsonObject
         val plan = if (isGroup) ConfirmPlan("Delete this group?", listOf("The group “${nameOf(record, 40)}”", "Its ${record.number("tag_count") ?: 0} labels stay, without a group"), "Delete")
         else ConfirmPlan("Delete this label?", listOf("The label “${nameOf(record, 40)}”", "Its use on ${usage?.number("tickets") ?: 0} tickets, ${usage?.number("contacts") ?: 0} contacts and ${usage?.number("companies") ?: 0} companies"), "Delete")
-        Dialog(onDismissRequest = { deleting = null }) {
+        OdSheet({ deleting = null }) {
             ConfirmPlanContent(plan, { deleting = null; run { if (isGroup) groupActions.delete(record.text("id")) else tagActions.delete(record.text("id")) } }, { deleting = null })
         }
     }
     merging?.let { (source, target) ->
-        Dialog(onDismissRequest = { merging = null }) {
+        OdSheet({ merging = null }) {
             val into = tags.items.firstOrNull { it.text("id") == target }
             if (into == null) {
-                SettingsSection("Merge “${nameOf(source, 40)}” into", Modifier.testTag("merge-picker")) {
+                SettingsSection("Merge “${nameOf(source, 40)}” into", Modifier.padding(16.dp).testTag("merge-picker")) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         for (other in tags.items.filter { it.text("id") != source.text("id") }) ActionChip(nameOf(other, 30), { merging = source to other.text("id") }, tag = "merge-into-${other.text("id")}")
                     }
@@ -207,7 +208,7 @@ fun CustomFieldsPage(
         }
     }
     deleting?.let { f ->
-        Dialog(onDismissRequest = { deleting = null }) {
+        OdSheet({ deleting = null }) {
             ConfirmPlanContent(
                 ConfirmPlan("Delete this field?", listOf("The field “${PlainText.clean(f.text("name"), 40)}”", "Its value on every record that has one"), "Delete"),
                 { deleting = null; run { actions.delete(f.text("id")) } }, { deleting = null },
@@ -273,7 +274,7 @@ fun SlaPage(
         }
     }
     deleting?.let { p ->
-        Dialog(onDismissRequest = { deleting = null }) {
+        OdSheet({ deleting = null }) {
             ConfirmPlanContent(
                 ConfirmPlan("Delete this policy?", listOf("The policy “${PlainText.clean(p.text("name"), 40)}”", "Its due times on tickets that follow it"), "Delete"),
                 { deleting = null; run { actions.delete(p.text("id")) } }, { deleting = null },

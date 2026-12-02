@@ -24,7 +24,7 @@ fun AudiencePicker(
     modifier: Modifier = Modifier, exclude: String? = null, tag: String = "audience", known: Map<String, String> = emptyMap(), people: Boolean = true, teams: Boolean = true,
 ) {
     val colors = OpendeskTheme.colors
-    if (!choices.loaded) { Text("Loading people and teams.", style = MaterialTheme.typography.bodySmall, color = colors.fg3, modifier = modifier); return }
+    if (!choices.loaded) { SettingsLoading(modifier, rows = 2, panel = false); return }
     if (teams) {
         choices.teamsError?.let { ErrorText("The teams couldn't be loaded. $it") }
         if (choices.teamsError == null) {

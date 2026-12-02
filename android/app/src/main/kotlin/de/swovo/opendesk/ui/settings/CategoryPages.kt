@@ -1,5 +1,6 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.OdSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.core.settings.ConfirmPlan
 import de.swovo.opendesk.core.settings.collab.Category
 import de.swovo.opendesk.core.settings.collab.CategoryRules
@@ -32,7 +32,6 @@ import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.SecondaryButton
 import de.swovo.opendesk.ui.auth.TextLink
 import de.swovo.opendesk.ui.components.ActionChip
-import de.swovo.opendesk.ui.components.Busy
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.EmptyState
 import de.swovo.opendesk.ui.theme.OpendeskTheme
@@ -63,7 +62,7 @@ fun CategoriesPage(state: CategoriesState, canWrite: Boolean, actions: CategoryA
         notice?.let { ErrorText(it) }
         val settings = state.settings
         when {
-            !state.loaded -> Busy(Modifier.testTag("categories-loading"))
+            !state.loaded -> SettingsLoading(Modifier.testTag("categories-loading"))
             state.error != null -> { ErrorText(state.error); TextLink("Try again", actions.retry, tag = "categories-retry") }
             state.mailOff -> EmptyState("Mail isn't on", CategoriesText.MAIL_OFF)
             settings == null -> ErrorText("This couldn't be loaded.")
@@ -75,7 +74,7 @@ fun CategoriesPage(state: CategoriesState, canWrite: Boolean, actions: CategoryA
         }
     }
     confirming?.let { (kind, id) ->
-        Dialog(onDismissRequest = { confirming = null }) {
+        OdSheet({ confirming = null }) {
             val plan = if (kind == "workspace") ConfirmPlan("Remove the workspace default?", listOf("Accounts that follow it go back to one inbox"), "Remove") else ConfirmPlan("Should this team follow the workspace?", listOf("Its members' accounts follow the workspace default again"), "Follow the workspace")
             ConfirmPlanContent(plan, { confirming = null; run { if (kind == "workspace") actions.removeWorkspace() else actions.removeTeam(id!!) } }, { confirming = null })
         }

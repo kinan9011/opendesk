@@ -250,7 +250,7 @@ class RoutingPagesTest {
         rule.onNodeWithTag("hours-mon-0-end").performTextClearance(); rule.onNodeWithTag("hours-mon-0-end").performTextInput("16:00")
         rule.onNodeWithTag("hours-save").assertIsEnabled()
         state = HoursState(hours, 3, loaded = true); rule.waitForIdle()
-        rule.onNodeWithTag("hours-save").assertIsNotEnabled()
+        rule.onNodeWithTag("hours-save").assertDoesNotExist() // clean again: the save bar is gone
     }
 
     // S6: the decimal box follows the record, not the text typed before the record was read again.

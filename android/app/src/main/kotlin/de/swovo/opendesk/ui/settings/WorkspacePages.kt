@@ -1,5 +1,6 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.OdSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.padding
@@ -15,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.core.model.Workspace
 import de.swovo.opendesk.core.settings.ConfirmPlan
 import de.swovo.opendesk.core.settings.PlainText
@@ -59,7 +59,7 @@ fun GeneralPage(
 ) {
     val colors = OpendeskTheme.colors
     SettingsPageScaffold("General", modifier, onBack) {
-        if (workspace == null) { Text(error ?: "Loading", style = MaterialTheme.typography.bodyMedium, color = colors.fg3); return@SettingsPageScaffold }
+        if (workspace == null) { if (error != null) ErrorText(error) else SettingsLoading(); return@SettingsPageScaffold }
         if (!canWrite) {
             ReadOnlyNote()
             SettingsSection(null) {
@@ -123,8 +123,12 @@ private fun GeneralForm(ws: Workspace, actions: GeneralActions) {
     SettingsSection("Priority names", footer = "Display only. Leave empty for the default.") {
         for (key in WorkspaceForm.PRIORITIES) OdTextField(priorityNames[key] ?: key, form.priorityLabels[key].orEmpty(), { form = form.copy(priorityLabels = form.priorityLabels + (key to it.take(40))) }, FieldKind.Name, tag = "general-priority-$key")
     }
-    (problem ?: submit.error)?.let { ErrorText(it) }
-    PrimaryButton("Save", { scope.launch { submit.run { actions.save(form)?.let { throw UiMessage(it) } } } }, enabled = changed && problem == null, busy = submit.busy, tag = "general-save")
+    submit.error?.let { ErrorText(it) }
+    // Unsaved changes float the Save capsule and Discard over the page's foot (the iPhone's save bar); a refusal to save shows above them.
+    SettingsSaveBar(
+        dirty = changed, saving = submit.busy, problem = problem, canSave = problem == null, saveTag = "general-save",
+        onSave = { scope.launch { submit.run { actions.save(form)?.let { throw UiMessage(it) } } } }, onDiscard = { form = seeded },
+    )
 }
 
 /** Owner only: hand the workspace to a member, or delete it with everything in it. */
@@ -140,17 +144,15 @@ private fun OwnerZone(ws: Workspace, members: List<Pair<String, String>>, action
         SettingsRow("Delete this workspace", tag = "owner-delete") { error = null; sheet = "delete" }
     }
     when (sheet) {
-        "transfer" -> Dialog(onDismissRequest = { sheet = null }) {
+        "transfer" -> OdSheet({ sheet = null }) {
             val who = members.firstOrNull { it.first == picked }
-            androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (who == null) PickerPeople(members) { picked = it }
-                else ConfirmPlanContent(
-                    ConfirmPlan("Transfer ownership to ${PlainText.clean(who.second, 60)}?", listOf("Your place as the owner of \u201C${PlainText.clean(ws.name, 60)}\u201D: they become the owner"), "Transfer"),
-                    { scope.launch { error = actions.transfer(who.first); if (error == null) sheet = null } }, { sheet = null }, error = error,
-                )
-            }
+            if (who == null) PickerPeople(members) { picked = it }
+            else ConfirmPlanContent(
+                ConfirmPlan("Transfer ownership to ${PlainText.clean(who.second, 60)}?", listOf("Your place as the owner of \u201C${PlainText.clean(ws.name, 60)}\u201D: they become the owner"), "Transfer"),
+                { scope.launch { error = actions.transfer(who.first); if (error == null) sheet = null } }, { sheet = null }, error = error,
+            )
         }
-        "delete" -> Dialog(onDismissRequest = { sheet = null }) {
+        "delete" -> OdSheet({ sheet = null }) {
             ConfirmPlanContent(
                 ConfirmPlan("Delete this workspace?", listOf("The workspace \u201C${PlainText.clean(ws.name, 60)}\u201D", "All its tickets, contacts, mail, pages and settings", "Everyone's access to it"), "Delete workspace", typed = ws.name, typedLabel = "Type the workspace name to confirm"),
                 { typed -> scope.launch { error = actions.delete(typed); if (error == null) sheet = null } }, { sheet = null }, error = error,
@@ -162,12 +164,10 @@ private fun OwnerZone(ws: Workspace, members: List<Pair<String, String>>, action
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PickerPeople(members: List<Pair<String, String>>, onPick: (String) -> Unit) {
-    androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(de.swovo.opendesk.ui.theme.Radius.Panel), color = OpendeskTheme.colors.raised) {
-        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Who becomes the owner?", style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for ((id, name) in members) ActionChip(PlainText.clean(name, 40), { onPick(id) }, tag = "transfer-pick-$id")
-            }
+    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Who becomes the owner?", style = MaterialTheme.typography.titleMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((id, name) in members) ActionChip(PlainText.clean(name, 40), { onPick(id) }, tag = "transfer-pick-$id")
         }
     }
 }

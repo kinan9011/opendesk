@@ -3,10 +3,10 @@ package de.swovo.opendesk.ui.settings
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.graphics.vector.ImageVector
-import de.swovo.opendesk.ui.components.MenuTone
+import de.swovo.opendesk.ui.theme.Hue
 
-/** The icon of a settings page and the tone of its tile, by catalog id (`me/profile`, `ws/members`). A page without one gets a plain gear. Everything AI is violet. */
-fun settingsIcon(id: String): Pair<ImageVector, MenuTone> {
+/** The icon of a settings page and the hue of its tile, by catalog id (`me/profile`, `ws/members`), as `SettingsPage.swift` has them. A page without one gets a plain gear. Ollie's pages (the AI agent group and Agent-to-agent) are violet, the rest grey. */
+fun settingsIcon(id: String): Pair<ImageVector, Hue> {
     val page = id.removePrefix("ws/")
     val icon: ImageVector = when (id) {
         "me/account" -> Icons.Outlined.AccountCircle
@@ -57,6 +57,6 @@ fun settingsIcon(id: String): Pair<ImageVector, MenuTone> {
             else -> Icons.Outlined.Settings
         }
     }
-    val ai = page == "ai" || page.startsWith("ai/") || page == "agent-to-agent"
-    return icon to if (ai) MenuTone.Ai else MenuTone.Neutral
+    val ai = page.startsWith("ai/") || page == "agent-to-agent"
+    return icon to if (ai) Hue.Violet else Hue.Gray
 }

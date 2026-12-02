@@ -125,7 +125,7 @@ class LibraryAndGeneralPagesTest {
 
     @Test fun anAdminSavesOnlyAfterAChangeAndSeesNoOwnerZone() {
         rule.setContent { OpendeskTheme { GeneralPage(ws, canWrite = true, isOwner = false, otherMembers = listOf("u2" to "Bea"), error = null, actions = generalActions) } }
-        rule.onNodeWithTag("general-save").assertIsNotEnabled()
+        rule.onNodeWithTag("general-save").assertDoesNotExist() // the save bar floats up only while there are changes
         rule.onNodeWithTag("owner-transfer").assertDoesNotExist()
         rule.onNodeWithTag("owner-delete").assertDoesNotExist()
         rule.onNodeWithTag("general-name").performTextReplacement("Acme 2")

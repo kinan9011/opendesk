@@ -1,5 +1,6 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.OdSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -92,7 +93,7 @@ fun ProfilePage(user: User, profile: MemberProfile?, availability: Availability?
             if (user.emailVerified == false) TextLink(if (resent) "Sent. Check your inbox" else "Send the confirmation email again", { if (!resent) scope.launch { notice = actions.resendVerification(); resent = notice == null } }, tag = "profile-resend")
         }
         SettingsSection("Your profile in this workspace", footer = "Customers see these on your replies.") {
-            if (profile == null) Text("Loading", style = MaterialTheme.typography.bodySmall, color = colors.fg3) else {
+            if (profile == null) SettingsLoading(rows = 3, panel = false) else {
                 OdTextField("Job title", title, { title = it.take(MemberProfile.TITLE_MAX) }, FieldKind.Name, tag = "profile-title")
                 OdTextField("Phone", phone, { phone = it.take(MemberProfile.PHONE_MAX) }, FieldKind.Address, tag = "profile-phone")
                 OdTextField("Pronouns", pronouns, { pronouns = it.take(MemberProfile.PRONOUNS_MAX) }, FieldKind.Name, tag = "profile-pronouns")
@@ -154,7 +155,7 @@ fun DevicePage(
         }
     }
     removing?.let { d ->
-        androidx.compose.ui.window.Dialog(onDismissRequest = { removing = null }) {
+        OdSheet({ removing = null }) {
             ConfirmPlanContent(de.swovo.opendesk.core.settings.ConfirmPlan("Remove this phone?", listOf("“${PlainText.clean(d.name, 60)}”, so it stops getting notifications"), "Remove"), { removing = null; scope.launch { notice = onRemove(d.id) } }, { removing = null })
         }
     }
@@ -177,7 +178,7 @@ fun NotificationsPage(
     SettingsPageScaffold("Notifications", modifier, onBack) {
         (problem ?: error)?.let { ErrorText(it) }
         notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.fg3, modifier = Modifier.testTag("notifications-notice")) }
-        if (prefs == null) { if (error == null) Text("Loading", style = MaterialTheme.typography.bodySmall); return@SettingsPageScaffold }
+        if (prefs == null) { if (error == null) SettingsLoading(); return@SettingsPageScaffold }
         if (!prefs.emailVerified) Text("Notification emails go to a confirmed address only. Confirm yours on the Profile page.", style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.fg3)
         SettingsSection("Email", footer = "The schedule applies to every workspace.") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

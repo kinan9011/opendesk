@@ -1,5 +1,6 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.OdSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.core.settings.ConfirmPlan
 import de.swovo.opendesk.core.settings.PlainText
 import de.swovo.opendesk.core.settings.collab.AccountAudience
@@ -30,7 +30,6 @@ import de.swovo.opendesk.ui.auth.OdTextField
 import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.SecondaryButton
 import de.swovo.opendesk.ui.auth.TextLink
-import de.swovo.opendesk.ui.components.Busy
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.EmptyState
 import de.swovo.opendesk.ui.theme.OpendeskTheme
@@ -60,7 +59,7 @@ fun MailAccountsPage(state: MailAccountsState, actions: MailAccountActions, form
         notice?.let { ErrorText(it) }
         state.note?.takeIf { notice == null }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.fg3, modifier = Modifier.testTag("accounts-note")) }
         when {
-            !state.loaded -> Busy(Modifier.testTag("accounts-loading"))
+            !state.loaded -> SettingsLoading(Modifier.testTag("accounts-loading"))
             state.error != null -> { ErrorText(state.error); TextLink("Try again", actions.retry, tag = "accounts-retry") }
             state.mailOff -> EmptyState("Mail isn't on", MailAccountsText.MAIL_OFF)
             state.items.isEmpty() -> EmptyState("No mail accounts yet", "Connect a Google, Microsoft or IMAP account on the web to read and answer its mail here.")
@@ -76,7 +75,7 @@ fun MailAccountsPage(state: MailAccountsState, actions: MailAccountActions, form
         if (state.loaded && state.error == null && !state.mailOff) TextLink("More in the web app: connect, sign in again, signature, addresses, history", actions.onWeb, tag = "accounts-web")
     }
     confirming?.let { a ->
-        Dialog(onDismissRequest = { confirming = null }) {
+        OdSheet({ confirming = null }) {
             ConfirmPlanContent(
                 ConfirmPlan("Disconnect ${PlainText.clean(a.email, 60)}?", listOf("Its mail, comments and shares leave opendesk", "Nothing is deleted at your provider: your mail is still there"), "Disconnect"),
                 { confirming = null; run { actions.disconnect(a.id) } }, { confirming = null },

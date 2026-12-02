@@ -43,7 +43,7 @@ fun BehaviourPage(
             Text(features.error, style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.dangerFg, modifier = Modifier.testTag("behaviour-error"))
             TextLink("Try again", onReload, tag = "behaviour-retry")
         } else if (!features.loaded) {
-            Text("Loading", style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.testTag("behaviour-loading"))
+            SettingsLoading(Modifier.testTag("behaviour-loading"))
         }
         if (unavailable) Text("AI isn't set up on this server. Nothing here can be changed until it is.", style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.testTag("behaviour-unavailable"))
         else if (!canWrite) ReadOnlyNote("You can see how the agent answers. Changing it is for admins.")
