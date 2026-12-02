@@ -25,7 +25,7 @@ import org.robolectric.annotation.Config
 
 /** The real settings section over the demo: the menu is the demo catalog, and the menu of an agent. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w400dp-h900dp-xhdpi")
+@Config(sdk = [35], qualifiers = "w400dp-h1400dp-xhdpi")
 class DemoSettingsMenuWalkTest {
     @get:Rule val rule = createComposeRule()
     private lateinit var walk: DemoWalk

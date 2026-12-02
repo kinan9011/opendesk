@@ -55,7 +55,7 @@ class NotificationsScreenTest {
     }
 
     @Test fun emptyAndErrorUseTheSharedEmptyState() {
-        show(NotificationsState(loadedOnce = true)); rule.onNodeWithTag("empty-state").assertIsDisplayed(); rule.onNodeWithText("All caught up").assertIsDisplayed()
+        show(NotificationsState(loadedOnce = true)); rule.onNodeWithTag("empty-state").assertIsDisplayed(); rule.onNodeWithText("No notifications yet").assertIsDisplayed()
     }
 
     @Test fun anErrorOffersRetry() {

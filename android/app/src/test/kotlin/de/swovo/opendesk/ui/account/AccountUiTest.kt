@@ -106,10 +106,10 @@ class AccountUiTest {
         rule.onNodeWithText("open").performClick()
         rule.onNodeWithText("Sign out of Ada?").assertIsDisplayed()
         assertTrue(ended.isEmpty())
-        click("cancel")
+        click("confirm-cancel")
         assertTrue(ended.isEmpty())
         rule.onNodeWithText("open").performClick()
-        click("confirm")
+        click("confirm-ok")
         assertEquals(listOf("yes"), ended)
     }
 
