@@ -320,3 +320,62 @@ func TestAIAgentInstructions(t *testing.T) {
 		t.Fatalf("over the limit: %v", err)
 	}
 }
+
+func TestAndroidPushMode(t *testing.T) {
+	productionEnv(t)
+	c, err := Load()
+	if err != nil || c.AndroidPushMode() != "off" {
+		t.Fatalf("default: %v %q", err, c.AndroidPushMode())
+	}
+	t.Setenv("PUSH_RELAY_URL", "https://api.opendesk.sh")
+	if c, err = Load(); err != nil || c.AndroidPushMode() != "relay" {
+		t.Fatalf("relay: %v", err)
+	}
+	t.Setenv("FCM_SERVICE_ACCOUNT", `{"project_id":"p"}`)
+	if c, err = Load(); err != nil || c.AndroidPushMode() != "direct" || c.PushMode() != "relay" {
+		t.Fatalf("direct beats relay for Android only: %v android=%q ios=%q", err, c.AndroidPushMode(), c.PushMode())
+	}
+	t.Setenv("PUSH_RELAY_URL", "")
+	t.Setenv("PUSH_RELAY_SERVE", "true")
+	if c, err = Load(); err != nil || !c.PushRelayServe {
+		t.Fatalf("a relay with an FCM account and no APNs key: %v", err)
+	}
+	t.Setenv("FCM_SERVICE_ACCOUNT", "")
+	if _, err = Load(); err == nil || !strings.Contains(err.Error(), "PUSH_RELAY_SERVE") {
+		t.Fatalf("relay without any key: %v", err)
+	}
+}
+
+func TestAndroidAppLinksConfig(t *testing.T) {
+	fp := strings.Repeat("AB:", 31) + "AB"
+	productionEnv(t)
+	c, err := Load()
+	if err != nil || c.AndroidAppPackage != "" || len(c.AndroidAppFingerprints) != 0 {
+		t.Fatalf("defaults must be empty: %v %q %v", err, c.AndroidAppPackage, c.AndroidAppFingerprints)
+	}
+	t.Setenv("ANDROID_APP_PACKAGE", "de.swovo.opendesk")
+	if _, err = Load(); err == nil || !strings.Contains(err.Error(), "ANDROID_APP_FINGERPRINTS") {
+		t.Fatalf("package without fingerprints: %v", err)
+	}
+	t.Setenv("ANDROID_APP_FINGERPRINTS", strings.ToLower(fp)+" , "+fp)
+	if c, err = Load(); err != nil || len(c.AndroidAppFingerprints) != 1 || c.AndroidAppFingerprints[0] != fp {
+		t.Fatalf("fingerprints are upper-cased and deduplicated: %v %v", err, c.AndroidAppFingerprints)
+	}
+	for _, bad := range []string{"AB:CD", strings.Repeat("ZZ:", 31) + "ZZ", fp + ":AB", strings.ReplaceAll(fp, ":", "")} {
+		t.Setenv("ANDROID_APP_FINGERPRINTS", bad)
+		if _, err = Load(); err == nil || !strings.Contains(err.Error(), "ANDROID_APP_FINGERPRINTS") {
+			t.Fatalf("fingerprint %q accepted: %v", bad, err)
+		}
+	}
+	t.Setenv("ANDROID_APP_FINGERPRINTS", fp)
+	for _, bad := range []string{"opendesk", "De..x", "de.swovo.open desk", "../etc"} {
+		t.Setenv("ANDROID_APP_PACKAGE", bad)
+		if _, err = Load(); err == nil || !strings.Contains(err.Error(), "ANDROID_APP_PACKAGE") {
+			t.Fatalf("package %q accepted: %v", bad, err)
+		}
+	}
+	t.Setenv("ANDROID_APP_PACKAGE", "")
+	if _, err = Load(); err == nil || !strings.Contains(err.Error(), "ANDROID_APP_PACKAGE") {
+		t.Fatalf("fingerprints without a package: %v", err)
+	}
+}

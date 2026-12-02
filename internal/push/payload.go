@@ -22,6 +22,7 @@ type Push struct {
 	NotificationID *uuid.UUID `json:"notification_id,omitempty"`
 	TicketID       *uuid.UUID `json:"ticket_id,omitempty"`
 	TicketNumber   *int64     `json:"ticket_number,omitempty" minimum:"0"`
+	ThreadID       *uuid.UUID `json:"thread_id,omitempty" doc:"The Collab conversation of a collab_assigned or collab_mention alert"`
 	WorkspaceID    *uuid.UUID `json:"workspace_id,omitempty"`
 	Badge          int        `json:"badge" minimum:"0" maximum:"1000000"`
 }
@@ -83,6 +84,9 @@ func Payload(p Push, server, subtitle string) ([]byte, error) {
 	}
 	if p.TicketNumber != nil {
 		od["ticket_number"] = *p.TicketNumber
+	}
+	if p.ThreadID != nil {
+		od["thread_id"] = p.ThreadID.String()
 	}
 	return json.Marshal(map[string]any{"aps": aps, "od": od})
 }

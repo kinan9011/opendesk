@@ -64,9 +64,11 @@ type coreAuthConfig struct {
 }
 
 type coreNativeConfig struct {
-	AppAttest bool    `json:"app_attest" doc:"App Attest proofs are accepted in place of Turnstile"`
-	Push      string  `json:"push" enum:"direct,relay,off" doc:"How this instance reaches iPhones"`
-	RelayURL  *string `json:"relay_url" doc:"The push relay origin when push is relay"`
+	AppAttest bool   `json:"app_attest" doc:"App Attest proofs are accepted in place of Turnstile"`
+	Push      string `json:"push" enum:"direct,relay,off" doc:"How this instance reaches iPhones"`
+	// AndroidPush is the Android twin of Push (FCM service account, relay or off).
+	AndroidPush string  `json:"android_push" enum:"direct,relay,off" doc:"How this instance reaches Android phones"`
+	RelayURL    *string `json:"relay_url" doc:"The push relay origin when push or android_push is relay"`
 }
 
 type coreLoginBody struct {
@@ -106,12 +108,12 @@ func (s *svc) registerAuth(api huma.API) {
 			if k := s.d.Cfg.TurnstileSiteKey; k != "" {
 				c.TurnstileSiteKey = &k
 			}
-			c.Native = coreNativeConfig{AppAttest: len(s.d.Cfg.AppAttestAppIDs) > 0, Push: s.d.Cfg.PushMode()}
+			c.Native = coreNativeConfig{AppAttest: len(s.d.Cfg.AppAttestAppIDs) > 0, Push: s.d.Cfg.PushMode(), AndroidPush: s.d.Cfg.AndroidPushMode()}
 			if s.push.web != nil {
 				k := s.push.web.Keys.Public
 				c.WebPushKey = &k
 			}
-			if c.Native.Push == "relay" {
+			if c.Native.Push == "relay" || c.Native.AndroidPush == "relay" {
 				u := s.d.Cfg.PushRelayURL
 				c.Native.RelayURL = &u
 			}

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window behind Compose: paper in light, the dark frame in dark (values-night). -->
+    <style name="Theme.Opendesk" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F5F5F5</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

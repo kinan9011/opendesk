@@ -49,6 +49,7 @@ var (
 	once    sync.Once
 	shared  *deps.Deps
 	initErr error
+	noDB    bool
 	filesAt string
 )
 
@@ -69,6 +70,16 @@ func Deps(t testing.TB) *deps.Deps {
 		dsn := os.Getenv("TEST_DATABASE_URL")
 		if dsn == "" {
 			dsn = defaultDSN
+			// No database named and none at the default address: the tests skip, as the
+			// other database harnesses do. A named database that fails is an error (CI).
+			cctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			c, err := pgx.Connect(cctx, dsn)
+			cancel()
+			if err != nil {
+				noDB = true
+				return
+			}
+			_ = c.Close(context.Background())
 		}
 		ctx := context.Background()
 		if initErr = db.Migrate(ctx, dsn); initErr != nil {
@@ -109,6 +120,9 @@ func Deps(t testing.TB) *deps.Deps {
 			Tokens: auth.NewTokens(Secret), Limiter: httpx.NewLimiter()}
 		domain.Configure(cfg.APIURL, Secret)
 	})
+	if noDB {
+		t.Skip("hdtest: no test database at the default address; start docker-compose.dev.yml or set TEST_DATABASE_URL")
+	}
 	if initErr != nil {
 		t.Fatalf("hdtest: %v", initErr)
 	}

@@ -170,9 +170,14 @@ services:
       POSTHOG_HOST: ${POSTHOG_HOST:-https://us.i.posthog.com}
       WEB_POSTHOG_KEY: ${WEB_POSTHOG_KEY:-}
       WEB_POSTHOG_HOST: ${WEB_POSTHOG_HOST:-}
-      # iPhone push (contracts/native.md): an APNs key sends directly,
-      # PUSH_RELAY_URL opts in to the opendesk relay, neither leaves push off.
+      # iPhone and Android push (contracts/native.md): an APNs key (iPhone) or an FCM
+      # service account (Android) sends directly, PUSH_RELAY_URL opts in to the
+      # opendesk relay, neither leaves push off.
       PUSH_RELAY_URL: ${PUSH_RELAY_URL:-}
+      FCM_SERVICE_ACCOUNT: ${FCM_SERVICE_ACCOUNT:-}
+      # The Android app's package and SHA-256 signing fingerprints for /.well-known/assetlinks.json.
+      ANDROID_APP_PACKAGE: ${ANDROID_APP_PACKAGE:-}
+      ANDROID_APP_FINGERPRINTS: ${ANDROID_APP_FINGERPRINTS:-}
       APNS_KEY: ${APNS_KEY:-}
       APNS_KEY_ID: ${APNS_KEY_ID:-}
       APNS_TEAM_ID: ${APNS_TEAM_ID:-}

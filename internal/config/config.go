@@ -188,10 +188,19 @@ type Config struct {
 	APNsKeyID  string
 	APNsTeamID string
 	APNsTopic  string
-	// PushRelayURL is the relay origin used without an APNs key (push = relay).
+	// FCMServiceAccount is a Firebase service account key (JSON, or base64 of it). With it
+	// this instance pushes to Android phones itself (Android push = direct).
+	FCMServiceAccount string
+	// PushRelayURL is the relay origin used without an APNs key or FCM account (push = relay).
 	PushRelayURL string
-	// PushRelayServe serves /v1/push/relay/* for other instances (needs an APNs key).
+	// PushRelayServe serves /v1/push/relay/* for other instances (needs an APNs key or an
+	// FCM account).
 	PushRelayServe bool
+	// AndroidAppPackage and AndroidAppFingerprints (SHA-256 of the signing certificates)
+	// name the Android app in /.well-known/assetlinks.json (passkeys, App Links). They have
+	// no defaults: nothing is served until both are set.
+	AndroidAppPackage      string
+	AndroidAppFingerprints []string
 
 	// Help center addresses (contracts/teams.md "Help center addresses"). HelpDomain puts
 	// each brand's help center at <slug>.<HelpDomain> (HELP_DOMAIN, e.g. opendeskhelp.com);
@@ -292,6 +301,18 @@ func (c *Config) DecisionsEnabled() bool {
 func (c *Config) PushMode() string {
 	switch {
 	case c.APNsKey != "":
+		return "direct"
+	case c.PushRelayURL != "":
+		return "relay"
+	}
+	return "off"
+}
+
+// AndroidPushMode is how this instance reaches Android phones: direct (FCM service
+// account), relay (the relay holds the account) or off.
+func (c *Config) AndroidPushMode() string {
+	switch {
+	case c.FCMServiceAccount != "":
 		return "direct"
 	case c.PushRelayURL != "":
 		return "relay"
@@ -533,6 +554,7 @@ func Load() (*Config, error) {
 		APNsKeyID:            env("APNS_KEY_ID", ""),
 		APNsTeamID:           env("APNS_TEAM_ID", ""),
 		APNsTopic:            env("APNS_TOPIC", "de.swovo.opendesk"),
+		FCMServiceAccount:    strings.TrimSpace(os.Getenv("FCM_SERVICE_ACCOUNT")),
 		PushRelayURL:         strings.TrimRight(env("PUSH_RELAY_URL", ""), "/"),
 		PushRelayServe:       envBool("PUSH_RELAY_SERVE", false),
 		PosthogKey:           env("POSTHOG_KEY", ""),
@@ -800,8 +822,11 @@ func Load() (*Config, error) {
 	if (c.APNsKey != "" || c.APNsKeyID != "" || c.APNsTeamID != "") && (strings.TrimSpace(c.APNsKey) == "" || c.APNsKeyID == "" || c.APNsTeamID == "") {
 		return nil, errors.New("APNS_KEY, APNS_KEY_ID and APNS_TEAM_ID are required together")
 	}
-	if c.PushRelayServe && c.APNsKey == "" {
-		return nil, errors.New("PUSH_RELAY_SERVE needs an APNs key (APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID)")
+	if c.PushRelayServe && c.APNsKey == "" && c.FCMServiceAccount == "" {
+		return nil, errors.New("PUSH_RELAY_SERVE needs an APNs key (APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID) or an FCM account (FCM_SERVICE_ACCOUNT)")
+	}
+	if err := c.loadAndroidAppLinks(); err != nil {
+		return nil, err
 	}
 	if c.PushRelayURL != "" {
 		u, err := url.Parse(c.PushRelayURL)
@@ -822,6 +847,41 @@ func Load() (*Config, error) {
 		return nil, errors.New("STRIPE_WEBHOOK_SECRET and STRIPE_PRICE_PRO are required when STRIPE_SECRET_KEY is set")
 	}
 	return c, nil
+}
+
+var (
+	androidPackageRe     = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$`)
+	androidFingerprintRe = regexp.MustCompile(`^([0-9A-F]{2}:){31}[0-9A-F]{2}$`)
+)
+
+// loadAndroidAppLinks reads the Android app's package and signing certificate fingerprints.
+// Both or neither; each must be well formed, so assetlinks.json never names anything an
+// operator did not set.
+func (c *Config) loadAndroidAppLinks() error {
+	c.AndroidAppPackage = strings.TrimSpace(os.Getenv("ANDROID_APP_PACKAGE"))
+	c.AndroidAppFingerprints = nil
+	for _, f := range envList("ANDROID_APP_FINGERPRINTS") {
+		f = strings.ToUpper(f)
+		if !androidFingerprintRe.MatchString(f) {
+			return errors.New("ANDROID_APP_FINGERPRINTS must be comma-separated SHA-256 certificate fingerprints (32 hex pairs separated by colons)")
+		}
+		if !slices.Contains(c.AndroidAppFingerprints, f) {
+			c.AndroidAppFingerprints = append(c.AndroidAppFingerprints, f)
+		}
+	}
+	if c.AndroidAppPackage == "" && len(c.AndroidAppFingerprints) == 0 {
+		return nil
+	}
+	if c.AndroidAppPackage == "" {
+		return errors.New("ANDROID_APP_PACKAGE is required with ANDROID_APP_FINGERPRINTS")
+	}
+	if !androidPackageRe.MatchString(c.AndroidAppPackage) || len(c.AndroidAppPackage) > 200 {
+		return errors.New("ANDROID_APP_PACKAGE must be an Android application id such as de.swovo.opendesk")
+	}
+	if len(c.AndroidAppFingerprints) == 0 {
+		return errors.New("ANDROID_APP_FINGERPRINTS is required with ANDROID_APP_PACKAGE")
+	}
+	return nil
 }
 
 // loadHelp reads the help center address settings.

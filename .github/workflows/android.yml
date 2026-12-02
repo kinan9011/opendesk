@@ -1,0 +1,157 @@
+name: Android
+
+# Debug build, lint and unit tests for CI, and the Google Play upload. A `v*` tag uploads its
+# Android build beside the release (release.yml), which never waits for it: a Play outage or a
+# signing problem holds back the Android build only. A prerelease tag (v1.2.0-rc.1) goes to the
+# beta track, a plain tag to production, and the signed APK is attached to the tag's GitHub
+# release. Without the upload secrets the upload job passes and says so: nothing is signed or sent.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Build, lint and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      # Validates the checked-in Gradle wrapper and caches dependencies.
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Build, lint and unit tests
+        working-directory: android
+        run: ./gradlew assembleDebug lint testDebugUnitTest
+      # The release build (R8, shrunk resources) is built and inspected on every run, unsigned: no secret is needed.
+      - name: Build and inspect the release
+        working-directory: android
+        run: |
+          ./gradlew assembleRelease bundleRelease
+          scripts/check-release.sh
+
+  play:
+    name: Signed bundle, Play upload and release APK
+    needs: check
+    # CI calls this workflow on pushes to main too: only a version tag's own push uploads.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # attaches the APK to the release
+    env:
+      VERSION: ${{ github.ref_name }}
+      PACKAGE: de.swovo.opendesk
+    steps:
+      # Presence only: the values are read where they are used, never echoed.
+      - name: Check the upload secrets
+        id: gate
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+          missing=""
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD PLAY_SERVICE_ACCOUNT_JSON; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice::Play upload skipped, these secrets are not set:$missing"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check the version
+        if: steps.gate.outputs.run == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=${VERSION#v}
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::An Android release needs a semantic version"; exit 1
+          fi
+          echo "VERSION_NAME=$version" >> "$GITHUB_ENV"
+          # A prerelease (a '-' in the version, as in release.yml) never reaches production.
+          case "$version" in *-*) echo "TRACK=beta" ;; *) echo "TRACK=production" ;; esac >> "$GITHUB_ENV"
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - if: steps.gate.outputs.run == 'true'
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Build the signed bundle
+        if: steps.gate.outputs.run == 'true'
+        working-directory: android
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # The Firebase project of the app: public client values, read by Gradle into the build.
+          # Unset, the bundle builds with push off.
+          FCM_API_KEY: ${{ vars.FCM_API_KEY }}
+          FCM_APP_ID: ${{ vars.FCM_APP_ID }}
+          FCM_PROJECT_ID: ${{ vars.FCM_PROJECT_ID }}
+          FCM_SENDER_ID: ${{ vars.FCM_SENDER_ID }}
+        run: |
+          set -euo pipefail
+          # The key lives only in the runner's temp directory.
+          keystore="$RUNNER_TEMP/upload.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          chmod 600 "$keystore"
+          ANDROID_KEYSTORE_FILE="$keystore" ./gradlew assembleRelease bundleRelease \
+            -PversionCode="$GITHUB_RUN_NUMBER" -PversionName="$VERSION_NAME"
+          rm -f "$keystore"
+      # The build that is uploaded, with the signing and Firebase values it ships with, is the one inspected (the check job's build is unsigned
+      # and has no Firebase values). CI is set, so a check that cannot run is a failure.
+      - name: Inspect the signed release
+        if: steps.gate.outputs.run == 'true'
+        working-directory: android
+        shell: bash
+        run: scripts/check-release.sh "$GITHUB_RUN_NUMBER" "$VERSION_NAME"
+      - name: Upload to Google Play
+        if: steps.gate.outputs.run == 'true'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: ${{ env.PACKAGE }}
+          releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
+          mappingFile: android/app/build/outputs/mapping/release/mapping.txt
+          track: ${{ env.TRACK }}
+          status: completed
+      # release.yml creates the release when its images and installer are done, which can be
+      # after this job: wait for it (up to an hour) rather than block it.
+      - name: Attach the APK to the release
+        if: steps.gate.outputs.run == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk="opendesk-android-$VERSION_NAME.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$apk"
+          for _ in $(seq 120); do
+            if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release upload "$VERSION" "$apk" --repo "$GITHUB_REPOSITORY" --clobber
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::warning::No GitHub release for $VERSION after an hour: the APK was not attached"

@@ -46,7 +46,7 @@ export type AdminUserRow = {
 };
 export type AdminSession = {
   id: string;
-  client: "web" | "desktop" | "ios";
+  client: "web" | "desktop" | "ios" | "android";
   ip: string;
   user_agent: string;
   mfa_verified: boolean;

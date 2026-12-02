@@ -21,3 +21,22 @@ site/docs/screenshots/
 # Agent working notes
 .superpowers/
 docs/superpowers/
+
+# Android keys
+/key.jks
+android/.kotlin
+android/key.properties
+android/key.jks
+android/keys.json
+android/Gemfile.lock
+android/app/google-services.json
+
+# iOS
+ios/Runner.ipa
+
+# graphify local build cache (regenerable, large — not the graph deliverable)
+graphify-out/cache/ast/
+graphify-out/cache/stat-index.json
+graphify-out/.graphify_root
+graphify-out/20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]/
+test/vodozemac

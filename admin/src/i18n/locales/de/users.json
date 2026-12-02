@@ -37,7 +37,8 @@
     "client": {
       "web": "Browser",
       "desktop": "Desktop-App",
-      "ios": "iPhone-App"
+      "ios": "iPhone-App",
+      "android": "Android-App"
     },
     "blocked": {
       "suspendSelf": "Du kannst dich nicht selbst sperren",

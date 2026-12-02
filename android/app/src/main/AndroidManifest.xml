@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- No cleartext traffic, no backups of app data, and no orientation lock: the app resizes
+         with the window (rotation, folding, split screen). -->
+    <application
+        android:name=".OpendeskApp"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Opendesk"
+        android:usesCleartextTraffic="false">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- The browser tab's return for a provider sign-in: exactly opendesk://auth/callback. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="opendesk" android:host="auth" android:path="/callback" />
+            </intent-filter>
+
+            <!-- Links into the app from a push or another app: opendesk://open?path=. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="opendesk" android:host="open" />
+            </intent-filter>
+
+            <!-- App Links on opendesk Cloud's app origin, verified through /.well-known/assetlinks.json. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="app.opendesk.sh" />
+                <data android:pathPrefix="/inbox" />
+                <data android:pathPrefix="/views" />
+                <data android:pathPrefix="/teams" />
+                <data android:pathPrefix="/notifications" />
+                <data android:pathPrefix="/contacts" />
+                <data android:pathPrefix="/companies" />
+                <data android:pathPrefix="/mail" />
+                <data android:pathPrefix="/kb" />
+                <data android:pathPrefix="/wiki" />
+                <data android:pathPrefix="/pages" />
+                <data android:pathPrefix="/reports" />
+            </intent-filter>
+        </activity>
+
+        <!-- Saved attachments handed to another app through the share sheet, one read grant at a time. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- Firebase Messaging for the registration token and the message service only: no Analytics,
+             nothing starts on its own (the app starts Firebase with its build's values). -->
+        <service
+            android:name=".core.push.FcmService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- The buttons of a ticket notification: only this app's own intents reach it. -->
+        <receiver
+            android:name=".core.push.PushActionReceiver"
+            android:exported="false" />
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />
+        <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="tickets" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_opendesk" />
+    </application>
+</manifest>

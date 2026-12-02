@@ -197,6 +197,32 @@ func TestRelayToken(t *testing.T) {
 	}
 }
 
+// TestRelayTokenPlatform: the platform rides inside the sealed token, so only the relay
+// decides where a token is sent; a token sealed before Android existed is an iPhone's.
+func TestRelayTokenPlatform(t *testing.T) {
+	box, _ := crypto.NewBox([]byte("development-only-credentials-key"))
+	rt, err := SealRelayToken(box, RelayToken{Token: fcmToken(), Instance: "https://a.example.com", Platform: PlatformAndroid})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := OpenRelayToken(box, rt)
+	if err != nil || got.Platform != PlatformAndroid || got.Token != fcmToken() {
+		t.Fatalf("android: %+v %v", got, err)
+	}
+	old, err := box.SealJSON(map[string]string{"t": strings.Repeat("ab", 32), "e": EnvProduction, "i": "https://a.example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err = OpenRelayToken(box, base64.RawURLEncoding.EncodeToString(old))
+	if err != nil || got.Platform != PlatformIOS {
+		t.Fatalf("a token sealed without a platform is an iPhone's: %+v %v", got, err)
+	}
+	bad, _ := box.SealJSON(map[string]string{"t": "x", "i": "https://a.example.com", "p": "windows"})
+	if _, err := OpenRelayToken(box, base64.RawURLEncoding.EncodeToString(bad)); err == nil {
+		t.Error("a token for an unknown platform opened")
+	}
+}
+
 // fakeAPNs records requests and answers per device token.
 type fakeAPNs struct {
 	mu   sync.Mutex

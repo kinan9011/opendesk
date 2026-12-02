@@ -60,6 +60,8 @@ var (
 	// The id a browser gives a sign-in it runs in a popup window, so the waiting tab
 	// can tell its own result from another tab's.
 	popupIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
+	// nativeStateRe is the `state` a native client sends: an unguessable value it checks on the way back.
+	nativeStateRe = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 	// pkceVerifierRe is RFC 7636's code_verifier.
 	pkceVerifierRe = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
 )
@@ -381,8 +383,18 @@ func (s *svc) oauthStart(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	native := q.Get("client") == "native"
 	challenge := q.Get("code_challenge")
+	// A native client may bring a state of its own; it is handed back unchanged on the callback
+	// so the app can tell its own sign-in from one an other app started.
+	clientState := ""
+	if native && q.Has("state") {
+		if !nativeStateRe.MatchString(q.Get("state")) {
+			s.oauthFail(w, r, true, "", "", "invalid_request")
+			return
+		}
+		clientState = q.Get("state")
+	}
 	if native && !pkceChallengeRe.MatchString(challenge) {
-		s.oauthFail(w, r, true, "", "invalid_request")
+		s.oauthFail(w, r, true, "", clientState, "invalid_request")
 		return
 	}
 	popup := ""
@@ -392,13 +404,13 @@ func (s *svc) oauthStart(w http.ResponseWriter, r *http.Request) {
 	cfg, err := s.oauth.ensure(r.Context(), p)
 	if err != nil {
 		s.d.Log.Error("oauth provider unavailable", "provider", p.id, "err", err)
-		s.oauthFail(w, r, native, popup, "provider_unavailable")
+		s.oauthFail(w, r, native, popup, clientState, "provider_unavailable")
 		return
 	}
 	verifier := oauth2.GenerateVerifier()
 	sealed, err := s.d.Box.Seal([]byte(verifier))
 	if err != nil {
-		s.oauthFail(w, r, native, popup, "server_error")
+		s.oauthFail(w, r, native, popup, clientState, "server_error")
 		return
 	}
 	nonce := crypto.RandomToken(16)
@@ -409,13 +421,16 @@ func (s *svc) oauthStart(w http.ResponseWriter, r *http.Request) {
 	}
 	if native {
 		data["client"], data["cc"] = "native", challenge
+		if clientState != "" {
+			data["cs"] = clientState
+		}
 	}
 	if popup != "" {
 		data["popup"] = popup
 	}
 	state, _, err := s.d.Tokens.Sign(auth.Claims{Purpose: auth.PurposeOAuthState, Data: data}, "", auth.OAuthStateTTL)
 	if err != nil {
-		s.oauthFail(w, r, native, popup, "server_error")
+		s.oauthFail(w, r, native, popup, clientState, "server_error")
 		return
 	}
 	opts := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(verifier)}
@@ -434,21 +449,25 @@ func (s *svc) oauthStart(w http.ResponseWriter, r *http.Request) {
 // /auth/callback, to its /auth/popup for a sign-in running in a popup window (which hands
 // the result to the tab that opened it), or to the native app's callback URL for a native
 // flow.
-func (s *svc) oauthDone(w http.ResponseWriter, r *http.Request, native bool, popup, key, value string) {
+func (s *svc) oauthDone(w http.ResponseWriter, r *http.Request, native bool, popup, clientState, key, value string) {
 	http.SetCookie(w, s.bindCookie("", -1))
 	w.Header().Set("Cache-Control", "no-store")
 	target := s.appLink("/auth/callback", key, value)
 	switch {
 	case native:
-		target = nativeCallbackURL + "?" + url.Values{key: {value}}.Encode()
+		values := url.Values{key: {value}}
+		if clientState != "" {
+			values.Set("state", clientState)
+		}
+		target = nativeCallbackURL + "?" + values.Encode()
 	case popup != "":
 		target = s.d.Cfg.AppURL + "/auth/popup?" + url.Values{key: {value}, "popup": {popup}}.Encode()
 	}
 	http.Redirect(w, r, target, http.StatusFound)
 }
 
-func (s *svc) oauthFail(w http.ResponseWriter, r *http.Request, native bool, popup, code string) {
-	s.oauthDone(w, r, native, popup, "error", code)
+func (s *svc) oauthFail(w http.ResponseWriter, r *http.Request, native bool, popup, clientState, code string) {
+	s.oauthDone(w, r, native, popup, clientState, "error", code)
 }
 
 func (s *svc) oauthCallback(w http.ResponseWriter, r *http.Request) {
@@ -467,38 +486,43 @@ func (s *svc) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	if stateOK && !native {
 		popup = c.Data["popup"]
 	}
+	// Only a verified state names the native client's own state.
+	clientState := ""
+	if native {
+		clientState = c.Data["cs"]
+	}
 	if q.Get("error") != "" {
-		s.oauthFail(w, r, native, popup, "access_denied")
+		s.oauthFail(w, r, native, popup, clientState, "access_denied")
 		return
 	}
 	if !stateOK {
-		s.oauthFail(w, r, false, "", "invalid_state")
+		s.oauthFail(w, r, false, "", "", "invalid_state")
 		return
 	}
 	bc, err := r.Cookie(oauthBindCookie)
 	if err != nil || !constantTimeEq(bindHash(bc.Value), c.Data["bind"]) {
-		s.oauthFail(w, r, native, popup, "invalid_state")
+		s.oauthFail(w, r, native, popup, clientState, "invalid_state")
 		return
 	}
 	sealed, err := base64.RawURLEncoding.DecodeString(c.Data["v"])
 	if err != nil {
-		s.oauthFail(w, r, native, popup, "invalid_state")
+		s.oauthFail(w, r, native, popup, clientState, "invalid_state")
 		return
 	}
 	verifier, err := s.d.Box.Open(sealed)
 	if err != nil {
-		s.oauthFail(w, r, native, popup, "invalid_state")
+		s.oauthFail(w, r, native, popup, clientState, "invalid_state")
 		return
 	}
 	code := q.Get("code")
 	if code == "" || len(code) > 4096 {
-		s.oauthFail(w, r, native, popup, "invalid_request")
+		s.oauthFail(w, r, native, popup, clientState, "invalid_request")
 		return
 	}
 	id, err := s.oauth.exchange(ctx, p, code, string(verifier), c.Data["nonce"])
 	if err != nil {
 		s.d.Log.Warn("oauth sign-in failed", "provider", p.id, "err", err)
-		s.oauthFail(w, r, native, popup, "provider_error")
+		s.oauthFail(w, r, native, popup, clientState, "provider_error")
 		return
 	}
 	ri := s.readReqInfo(r)
@@ -508,10 +532,10 @@ func (s *svc) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	loginCode, errCode := s.resolveIdentity(ctx, id, c.Data["rt"], codeChallenge, ri)
 	if errCode != "" {
-		s.oauthFail(w, r, native, popup, errCode)
+		s.oauthFail(w, r, native, popup, clientState, errCode)
 		return
 	}
-	s.oauthDone(w, r, native, popup, "code", loginCode)
+	s.oauthDone(w, r, native, popup, clientState, "code", loginCode)
 }
 
 // resolveIdentity binds the identity to a user and returns a one-time login code, or an

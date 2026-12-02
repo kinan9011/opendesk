@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import vm from "node:vm";
-import { appleAppIds, buildConfig, helpDomain, mailboxImap, mailboxOAuth, writeConfig } from "./write-config.mjs";
+import { androidAppLinks, appleAppIds, buildConfig, helpDomain, mailboxImap, mailboxOAuth, writeConfig } from "./write-config.mjs";
 
 test("defaults to production URLs and leaves optional keys out", () => {
   assert.deepEqual(buildConfig({}), {
@@ -87,6 +87,35 @@ test("refuses an app id that is not TEAMID.bundle", () => {
   assert.throws(() => writeConfig(mkdtempSync(join(tmpdir(), "od-config-")), { APPLE_APP_IDS: "ABCDE12345" }), /APPLE_APP_IDS/);
   assert.deepEqual(appleAppIds(""), []);
   assert.deepEqual(appleAppIds(undefined), []);
+});
+
+const FP = "14:6D:E9:83:C5:73:06:50:D8:EE:B9:95:2F:34:FC:64:16:A0:83:42:E6:1D:BE:A8:8A:04:96:B2:3F:CF:44:E5";
+
+test("writes no assetlinks.json without the Android app's settings", () => {
+  const dir = mkdtempSync(join(tmpdir(), "od-config-"));
+  writeConfig(dir, {});
+  assert.equal(existsSync(join(dir, ".well-known", "assetlinks.json")), false);
+  assert.equal(androidAppLinks({}), null);
+});
+
+test("writes an assetlinks.json for the configured Android app", () => {
+  const dir = mkdtempSync(join(tmpdir(), "od-config-"));
+  const files = writeConfig(dir, { ANDROID_APP_PACKAGE: "de.swovo.opendesk", ANDROID_APP_FINGERPRINTS: `${FP.toLowerCase()}, ${FP}` });
+  const file = join(dir, ".well-known", "assetlinks.json");
+  assert.equal(files.at(-1), file);
+  const links = JSON.parse(readFileSync(file, "utf8"));
+  assert.equal(links.length, 1);
+  assert.deepEqual(links[0].relation, ["delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"]);
+  assert.deepEqual(links[0].target, { namespace: "android_app", package_name: "de.swovo.opendesk", sha256_cert_fingerprints: [FP] });
+});
+
+test("refuses half or malformed Android app settings", () => {
+  assert.throws(() => androidAppLinks({ ANDROID_APP_PACKAGE: "de.swovo.opendesk" }), /ANDROID_APP_FINGERPRINTS/);
+  assert.throws(() => androidAppLinks({ ANDROID_APP_FINGERPRINTS: FP }), /ANDROID_APP_PACKAGE/);
+  assert.throws(() => androidAppLinks({ ANDROID_APP_PACKAGE: "opendesk", ANDROID_APP_FINGERPRINTS: FP }), /ANDROID_APP_PACKAGE/);
+  assert.throws(() => androidAppLinks({ ANDROID_APP_PACKAGE: "../x.y", ANDROID_APP_FINGERPRINTS: FP }), /ANDROID_APP_PACKAGE/);
+  assert.throws(() => androidAppLinks({ ANDROID_APP_PACKAGE: "de.swovo.opendesk", ANDROID_APP_FINGERPRINTS: "AB:CD" }), /ANDROID_APP_FINGERPRINTS/);
+  assert.throws(() => androidAppLinks({ ANDROID_APP_PACKAGE: "de.swovo.opendesk", ANDROID_APP_FINGERPRINTS: FP.replaceAll(":", "") }), /ANDROID_APP_FINGERPRINTS/);
 });
 
 test("needs an output directory", () => {

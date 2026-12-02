@@ -3,10 +3,14 @@ package core
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -30,8 +34,10 @@ const (
 	passkeyRegisterRate = 20 // ceremonies per user per hour
 )
 
-// newWebAuthn builds the relying party from APP_URL: the RP ID is its host and the
-// only accepted origin is its scheme and host. It returns nil when APP_URL has no host.
+// newWebAuthn builds the relying party from APP_URL: the RP ID is its host and the accepted
+// origins are its scheme and host, plus the origin Android's Credential Manager signs for the
+// app for each signing certificate configured in ANDROID_APP_FINGERPRINTS (none when unset).
+// It returns nil when APP_URL has no host.
 func newWebAuthn(cfg *config.Config) *webauthn.WebAuthn {
 	u, err := url.Parse(cfg.AppURL)
 	if err != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") {
@@ -41,7 +47,7 @@ func newWebAuthn(cfg *config.Config) *webauthn.WebAuthn {
 	w, err := webauthn.New(&webauthn.Config{
 		RPID:                  u.Hostname(),
 		RPDisplayName:         "opendesk",
-		RPOrigins:             []string{u.Scheme + "://" + u.Host},
+		RPOrigins:             append([]string{u.Scheme + "://" + u.Host}, androidPasskeyOrigins(cfg.AndroidAppFingerprints)...),
 		AttestationPreference: protocol.PreferNoAttestation,
 		AuthenticatorSelection: protocol.AuthenticatorSelection{
 			ResidentKey:        protocol.ResidentKeyRequirementRequired,
@@ -54,6 +60,21 @@ func newWebAuthn(cfg *config.Config) *webauthn.WebAuthn {
 		return nil
 	}
 	return w
+}
+
+// androidPasskeyOrigins are the client data origins of the Android app: `android:apk-key-hash:`
+// and the base64url (unpadded) SHA-256 of its signing certificate, the value the config names
+// as colon separated hex pairs. A fingerprint that is not 32 bytes of hex gives none.
+func androidPasskeyOrigins(fingerprints []string) []string {
+	var origins []string
+	for _, f := range fingerprints {
+		raw, err := hex.DecodeString(strings.ReplaceAll(f, ":", ""))
+		if err != nil || len(raw) != sha256.Size {
+			continue
+		}
+		origins = append(origins, "android:apk-key-hash:"+base64.RawURLEncoding.EncodeToString(raw))
+	}
+	return origins
 }
 
 // CorePasskey is one of the signed-in user's passkeys.

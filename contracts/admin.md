@@ -125,7 +125,7 @@ type AdminUser = AdminUserRow & {
   identities: { provider: string; email: string; created_at: string }[];
   passkeys: number;
   memberships: { workspace: AdminWorkspaceRef; role: Role; created_at: string }[];
-  sessions: { id: string; client: "web" | "desktop" | "ios"; ip: string; user_agent: string; mfa_verified: boolean;
+  sessions: { id: string; client: "web" | "desktop" | "ios" | "android"; ip: string; user_agent: string; mfa_verified: boolean;
     created_at: string; last_used_at: string }[];   // live sessions, newest first, at most 50
 };
 
