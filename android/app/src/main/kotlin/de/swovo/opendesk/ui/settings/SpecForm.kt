@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import de.swovo.opendesk.core.settings.PlainText
+import de.swovo.opendesk.core.settings.spec.ChoiceField
 import de.swovo.opendesk.core.settings.spec.FieldSpec
 import de.swovo.opendesk.core.settings.spec.FieldValue
 import de.swovo.opendesk.core.settings.spec.FlagField
@@ -24,6 +25,7 @@ import de.swovo.opendesk.core.settings.spec.MultiField
 import de.swovo.opendesk.core.settings.spec.PickField
 import de.swovo.opendesk.core.settings.spec.ReadOnlyField
 import de.swovo.opendesk.core.settings.spec.RealField
+import de.swovo.opendesk.core.settings.spec.ObjectField
 import de.swovo.opendesk.core.settings.spec.RecordsField
 import de.swovo.opendesk.core.settings.spec.RefField
 import de.swovo.opendesk.core.settings.spec.SecretField
@@ -36,6 +38,7 @@ import de.swovo.opendesk.core.settings.spec.WholeField
 import de.swovo.opendesk.core.stores.settings.spec.OpenRecord
 import de.swovo.opendesk.ui.auth.ErrorText
 import de.swovo.opendesk.ui.auth.FieldKind
+import de.swovo.opendesk.ui.auth.OdTextArea
 import de.swovo.opendesk.ui.auth.OdTextField
 import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.TextLink
@@ -114,7 +117,8 @@ private fun FieldRow(spec: FieldSpec, value: FieldValue, canWrite: Boolean, tag:
         return
     }
     when (spec) {
-        is TextField -> OdTextField(spec.label, (value as FieldValue.Text).value, { onChange(FieldValue.Text(if (spec.bytes) it else it.takeChars(spec.max))) }, FieldKind.Name, tag = tag)
+        is TextField -> if (spec.multiline) OdTextArea(spec.label, (value as FieldValue.Text).value, { onChange(FieldValue.Text(it.takeChars(spec.max))) }, tag = tag)
+        else OdTextField(spec.label, (value as FieldValue.Text).value, { onChange(FieldValue.Text(if (spec.bytes) it else it.takeChars(spec.max))) }, FieldKind.Name, tag = tag)
         is FlagField -> ToggleRow(spec.label, (value as FieldValue.Flag).value, { onChange(FieldValue.Flag(it)) }, tag = tag)
         is WholeField -> OdTextField(
             spec.label, (value as FieldValue.Whole).value?.toString().orEmpty(),
@@ -122,6 +126,12 @@ private fun FieldRow(spec: FieldSpec, value: FieldValue, canWrite: Boolean, tag:
         )
         is RealField -> RealInput(spec, (value as FieldValue.Real).value, seed.at(spec.key), generation, tag, onChange)
         is PickField -> Choices(spec.label, spec.options.map { it to (extras.choices[spec.key]?.firstOrNull { c -> c.first == it }?.second ?: label(it)) }, (value as FieldValue.Pick).value, spec.nullable, tag, autoLabel = spec.autoLabel.takeIf { isNew }) { onChange(FieldValue.Pick(it)) }
+        is ChoiceField -> {
+            // No list to choose from (it could not be read): the current value is shown as text, never as a choice that is not there.
+            val listed = spec.options()
+            if (listed.isEmpty()) SettingsRow(spec.label, trailing = shown(spec, value, extras), tag = tag)
+            else Choices(spec.label, (listOf("") + listed).map { it to (extras.choices[spec.key]?.firstOrNull { c -> c.first == it }?.second ?: label(it)) }, (value as FieldValue.Pick).value, false, tag) { onChange(FieldValue.Pick(it ?: "")) }
+        }
         is RefField -> Choices(spec.label, extras.choices[spec.key].orEmpty(), (value as FieldValue.Pick).value, spec.nullable, tag) { onChange(FieldValue.Pick(it)) }
         is MultiField -> {
             val chosen = (value as FieldValue.Multi).values
@@ -136,6 +146,7 @@ private fun FieldRow(spec: FieldSpec, value: FieldValue, canWrite: Boolean, tag:
         is SecretField -> OdTextField(spec.label, (value as FieldValue.Text).value, { onChange(FieldValue.Text(it)) }, FieldKind.Password, tag = tag)
         is StringListField -> StringListInput(spec, (value as FieldValue.Multi).values, tag, onChange)
         is RecordsField -> extras.custom[spec.key]?.invoke(value, onChange, edited, seed)
+        is ObjectField -> extras.custom[spec.key]?.invoke(value, onChange, edited, seed)
         is ReadOnlyField -> SettingsRow(spec.label, trailing = shown(spec, value, extras), tag = tag)
     }
 }
@@ -193,6 +204,7 @@ private fun shown(spec: FieldSpec, value: FieldValue, extras: SpecFormExtras): S
     is FieldValue.Pick -> value.value?.let { v -> PlainText.clean(extras.choices[spec.key]?.firstOrNull { it.first == v }?.second ?: label(v), 60) } ?: "None"
     is FieldValue.Multi -> value.values.joinToString(", ") { v -> extras.choices[spec.key]?.firstOrNull { it.first == v }?.second ?: label(v) }
     is FieldValue.Records -> "${value.items.size}"
+    is FieldValue.Obj -> ""
 }
 
 /** The record as JSON, for a page that wants a value the form does not draw. */

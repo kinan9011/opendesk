@@ -30,6 +30,13 @@ import de.swovo.opendesk.core.stores.settings.channels.ChannelSpecs
 import de.swovo.opendesk.core.stores.settings.channels.MailboxesStore
 import de.swovo.opendesk.core.stores.settings.channels.PhoneStore
 import de.swovo.opendesk.core.stores.settings.channels.SupportChannelsStore
+import de.swovo.opendesk.core.stores.settings.agent.AgentConfigStore
+import de.swovo.opendesk.core.stores.settings.agent.BotsStore
+import de.swovo.opendesk.core.stores.settings.agent.KnowledgeStore
+import de.swovo.opendesk.core.stores.settings.agent.AgentTestsStore
+import de.swovo.opendesk.core.stores.settings.agent.PlaygroundStore
+import de.swovo.opendesk.core.stores.settings.agent.ProceduresStore
+import de.swovo.opendesk.core.stores.settings.agent.ToolsStore
 
 /** The settings stores of the open account, workspace and role, made on first use and forgotten with the hub's key (null until the hub has started). */
 internal fun AppContainer.securityStore(): SecurityStore? = settings.store("security") { api, b -> SecurityStore(api, b, stepUp, secrets, session) }
@@ -70,3 +77,11 @@ internal fun AppContainer.brandsStore(): BrandsAndWidgetsStore? = settings.store
 internal fun AppContainer.routingRulesStore(): SpecListStore? = settings.store("routing-rules") { api, b -> SpecListStore(api, b, settings.gate, scope, ChannelSpecs.routingRules) }
 internal fun AppContainer.phoneStore(): PhoneStore? = settings.store("phone") { api, b -> PhoneStore(api, b, settings.gate, stepUp, secrets, scope) }
 internal fun AppContainer.supportChannelsStore(): SupportChannelsStore? = settings.store("support-channels") { api, b -> SupportChannelsStore(api, b, settings.gate, stepUp, scope) }
+
+internal fun AppContainer.botsStore(): BotsStore? = settings.store("bots") { api, b -> BotsStore(api, b, settings.gate, scope) }
+internal fun AppContainer.agentConfigStore(): AgentConfigStore? = settings.store("agent-config") { api, b -> AgentConfigStore(api, b, settings.gate, scope) }
+internal fun AppContainer.knowledgeStore(): KnowledgeStore? = settings.store("knowledge") { api, b -> KnowledgeStore(api, b, settings.gate, scope) }
+internal fun AppContainer.proceduresStore(): ProceduresStore? = settings.store("procedures") { api, b -> ProceduresStore(api, b, settings.gate, scope) }
+internal fun AppContainer.toolsStore(): ToolsStore? = settings.store("tools") { api, b -> ToolsStore(api, b, settings.gate, stepUp, scope) }
+internal fun AppContainer.playgroundStore(): PlaygroundStore? = settings.store("playground") { api, b -> PlaygroundStore(api, b, settings.gate) }
+internal fun AppContainer.agentTestsStore(): AgentTestsStore? = settings.store("agent-tests") { api, b -> AgentTestsStore(api, b, settings.gate, scope) }

@@ -523,9 +523,22 @@ memory (a saved reply's body is the one long text kept, sealed under the account
   renaming asks for the credentials again. Routing rules are switched, renamed, moved (every rule id goes back, and the server's three stale-order refusals read the list again) and
   deleted here; their conditions are plain text, and making a rule or its conditions is on the web. A brand with mailboxes and the default brand cannot be deleted.
 - Not built in this release: Collab account settings (mail accounts), mail categories, history import and addresses, brand images, custom help center domains and portal sign-in,
-  widget topics, position and attachment types, support channel destinations, the Agent settings (bots and the bot look, behaviour, knowledge, procedures, tools, playground,
-  tests, agent-to-agent), the model pickers of the AI settings, and the sidebar editor (the sidebar order is arranged on the web and in the iPhone app; this app's sections are
+  widget topics, position and attachment types, support channel destinations, the Agent overview and agent-to-agent pages, bot pictures, bot randomize,
+  the model pickers of the AI settings, and the sidebar editor (the sidebar order is arranged on the web and in the iPhone app; this app's sections are
   fixed). They stay on the web.
+- **Agent settings** (bots and the bot look, behaviour, knowledge, procedures, tools, playground, tests) use the same engine, with these rules. Every one is for admins and
+  needs AI on; Behaviour decides from its own read (AI off in the workspace, no AI provider on the instance, `403` and a failed read are four different lines), never from a guess. Text the server
+  would clean (names, topics, instructions, a procedure's "when", a test's messages) is checked here with the server's own character rules, so what is refused is said before
+  anything is sent and what is cleaned is shown as it will be kept. A bot's look is drawn from the same scene the web draws (a shape, two colours, eyes and a mouth, by byte-for-byte
+  parity with the server's fixtures); nothing is loaded from a web address and a picture look is drawn as the built look. The bot that answers by default and a bot in use cannot be
+  deleted. Behaviour is one record: there is nothing to create or delete. A whole list (channels, topics, bot ids) is sent whole after a fresh read, and if somebody else changed
+  it nothing is sent. A new record sends an emptied list whose server default is not empty as `[]` (a procedure with no channel ticked is "only when an automation runs it", never the server's
+  default of chat and email). A failed or cut playground turn takes its unanswered question out of the history, so sending it again sends it once. A prompt, instructions, a conversation, an answer or a teammate's question is kept in the screen's memory only: never in saved state, a log or a link.
+  Answers and reasons from the server are shown as plain text with their markup removed; an address in them is neither opened nor made a link. A tool server's credentials are
+  write-only boxes keyed by the server and the workspace, blank on every send, and never in saved state, a log or the text of an object; adding a server asks the API's sign-in
+  check and can take about twenty seconds, during which nothing else is sent for it. The server's own sign-in address (`oauth/start`) is never requested, and a token typed for a server that signs in with OAuth is refused before it is sent. The playground and a test
+  run answer with the agent and spend AI balance: one request at a time, a test run is asked for with a confirmation that says so, and the cost shown is the server's figure.
+  The playground's answer streams over server-sent events and is never sent twice; leaving the page stops it. Files for knowledge and tests of a tool are on the web. A website's document is left out of later reads; a file's document is removed.
 
 ## Web Push (browsers)
 

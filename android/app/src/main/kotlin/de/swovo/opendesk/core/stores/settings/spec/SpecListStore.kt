@@ -52,10 +52,14 @@ class SpecListConfig(
     val staleWords: List<String> = listOf("of this workspace", "must not repeat"),
     /** Keys added to an update's body from what it changes (a mailbox's `verify: true` with a server setting or a password). Never added to a body that is empty. */
     val patchExtras: (JsonObject) -> JsonObject = { JsonObject(emptyMap()) },
+    /** Keys added to an update's body from the record as it is and what changes (a tool server's `auth.kind`, which the server needs beside any change of its sign-in). Never added to a body that is empty. */
+    val patchFrom: (record: JsonObject, body: JsonObject) -> JsonObject = { _, _ -> JsonObject(emptyMap()) },
     /** An update of this body goes through the sign-in check ([StepUp]): the API's own answers decide whether it asks. */
     val signsIn: (JsonObject) -> Boolean = { false },
     /** Applied to every record before the list keeps it (a phone connection's webhook address is cut out: it is shown on the secure overlay only). */
     val sanitize: (JsonObject) -> JsonObject = { it },
+    /** The page's own line for a refusal whose code it knows (null: the app's wording for the failure). */
+    val refusal: (Throwable) -> String? = { null },
 )
 
 /** The record that is open in a form: its id (null for a new one), a generation (a late answer for an earlier one never seeds this one), and the record as it was when it was opened. */
@@ -138,7 +142,7 @@ class SpecListStore(
         val body = JsonObject(config.createExtra + diff.body)
         val result = sender.attempt { api.post<JsonObject>(config.listPath, body, bound.scope, idempotencyKey = createKey.forBody(body.toString())) }
         val failure = result.exceptionOrNull()
-        if (failure != null) { gate.refuseFrom(config.write, failure); return failure.userMessage }
+        if (failure != null) { gate.refuseFrom(config.write, failure); return config.refusal(failure) ?: failure.userMessage }
         createKey.reset()
         val saved = result.getOrNull()
         if (saved != null && bound.live() && saved.idOrNull()?.let(Ids::ok) == true) {
@@ -159,7 +163,7 @@ class SpecListStore(
         if (diff.body.isEmpty()) { if (open != null) closeIf(open); return null }
         val wholeKeys = diff.keys.filter { key -> config.page.edit.firstOrNull { it.key == key }?.whole == true }
         val path = config.itemPath(Ids.require(id))
-        val sent = JsonObject(diff.body + config.patchExtras(diff.body))
+        val sent = JsonObject(diff.body + config.patchExtras(diff.body) + config.patchFrom(base, diff.body))
         val call: suspend () -> JsonObject = {
             if (wholeKeys.isNotEmpty()) {
                 // The server replaces the whole list: if somebody changed it since this form was seeded, it is not overwritten.
@@ -202,7 +206,7 @@ class SpecListStore(
         if (!Ids.ok(id)) return SettingsText.GONE
         val result = sender.attempt { api.delete(config.itemPath(Ids.require(id)), workspace = bound.scope) }
         val failure = result.exceptionOrNull()
-        if (failure != null && failure.statusOrZero != 404) { gate.refuseFrom(config.write, failure); return failure.userMessage }
+        if (failure != null && failure.statusOrZero != 404) { gate.refuseFrom(config.write, failure); return config.refusal(failure) ?: failure.userMessage }
         remove(id)
         return null
     }
@@ -244,7 +248,7 @@ class SpecListStore(
     private fun failed(id: String, failure: Throwable, open: OpenRecord?): String {
         if (failure.statusOrZero == 404) { remove(id); return SettingsText.GONE }
         gate.refuseFrom(config.write, failure)
-        return failure.userMessage
+        return config.refusal(failure) ?: failure.userMessage
     }
 
     /** A record that is gone, or that a caller removed itself, leaves the list and closes its form (lesson 5). */

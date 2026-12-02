@@ -74,7 +74,7 @@ object InboxSpecs {
             },
             SpecRule { _, body -> if ((body["required_on_solve"] as? JsonPrimitive)?.content == "true" && entity != "ticket") "Required on solve is for ticket fields only." else null },
         )
-        val common = listOf(TextField("name", "Name", 60, min = 1), RecordsField("options", "Options", 200, ::optionProblem), FlagField("required_on_solve", "Required to solve"), TextField("description", "Description", 300))
+        val common = listOf(TextField("name", "Name", 60, min = 1), RecordsField("options", "Options", 200, check = ::optionProblem), FlagField("required_on_solve", "Required to solve"), TextField("description", "Description", 300))
         return SpecPage(
             create = common + listOf(PickField("type", "Type", fieldTypes, required = true), TextField("key", "Key", 40, pattern = Regex("^[a-z][a-z0-9_]{0,39}$"))),
             edit = common + listOf(FlagField("archived", "Archived"), ReadOnlyField("type", "Type"), ReadOnlyField("key", "Key")),
@@ -121,7 +121,7 @@ object InboxSpecs {
         edit = listOf(
             PickField("mode", "Default way to assign", assignModes), WholeField("auto_away_minutes", "Away after (minutes, 0 is off)", 0..1440),
             PickField("new_ticket_notify", "Who hears of a new ticket", notifyModes), FlagField("followup_keeps_assignee", "A follow-up goes to the closed ticket's assignee"),
-            PickField("chat_mode", "Way to assign chats", assignModes), ReadOnlyField("chat_skill_id", "Chat skill"), RecordsField("rules", "Rules", 200, ::ruleProblem),
+            PickField("chat_mode", "Way to assign chats", assignModes), ReadOnlyField("chat_skill_id", "Chat skill"), RecordsField("rules", "Rules", 200, check = ::ruleProblem),
         ),
         rules = listOf(
             SpecRule { _, body -> (body["auto_away_minutes"] as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it in 1..9 }?.let { "Away after is 0 (off) or 10 to 1440 minutes." } },

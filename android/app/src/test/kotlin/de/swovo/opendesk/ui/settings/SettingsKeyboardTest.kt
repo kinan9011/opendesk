@@ -133,6 +133,6 @@ class SettingsPaletteTest {
         assertNull("not a settings entry", SettingsPalette.pageFor("article:x", admin))
         assertNull("hostile", SettingsPalette.pageFor("settings:ws/../me/x", admin))
         assertNull("a page this role does not see", SettingsPalette.pageFor("settings:ws/api-keys", SettingsContext(Role.Viewer, ticketsOn = true)))
-        assertNull("a page that is not built", SettingsPalette.pageFor("settings:ws/ai/bots", admin))
+        assertNull("a page that is not built", SettingsPalette.pageFor("settings:ws/mail-accounts", SettingsContext(Role.Admin, ticketsOn = true, aiOn = true, collabOn = true)))
     }
 }

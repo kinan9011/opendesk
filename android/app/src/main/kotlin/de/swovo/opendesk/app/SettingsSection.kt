@@ -28,6 +28,19 @@ import de.swovo.opendesk.ui.settings.MailboxActions
 import de.swovo.opendesk.ui.settings.PhoneActions
 import de.swovo.opendesk.ui.settings.PhonePage
 import de.swovo.opendesk.ui.settings.RoutingRulesPage
+import de.swovo.opendesk.ui.settings.BehaviourPage
+import de.swovo.opendesk.ui.settings.BotActions
+import de.swovo.opendesk.ui.settings.ListActions
+import de.swovo.opendesk.ui.settings.BotsPage
+import de.swovo.opendesk.ui.settings.KnowledgeActions
+import de.swovo.opendesk.ui.settings.KnowledgePage
+import de.swovo.opendesk.ui.settings.PlayActions
+import de.swovo.opendesk.ui.settings.AgentTestsPage
+import de.swovo.opendesk.ui.settings.PlaygroundPage
+import de.swovo.opendesk.ui.settings.TestActions
+import de.swovo.opendesk.ui.settings.ProceduresPage
+import de.swovo.opendesk.ui.settings.ToolActions
+import de.swovo.opendesk.ui.settings.ToolsPage
 import de.swovo.opendesk.ui.settings.SupportChannelActions
 import de.swovo.opendesk.ui.settings.SupportChannelsPage
 import de.swovo.opendesk.ui.settings.MailboxesPage
@@ -129,7 +142,7 @@ fun SettingsSection(
     val escape = remember { de.swovo.opendesk.ui.settings.SettingsEscape() }
     de.swovo.opendesk.ui.settings.SettingsKeyScope(escape, onSection, modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize()) {
-        androidx.compose.runtime.CompositionLocalProvider(de.swovo.opendesk.ui.auth.LocalOpenSecurity provides { selected = PersonalPage.Security.path }) {
+        androidx.compose.runtime.CompositionLocalProvider(de.swovo.opendesk.ui.auth.LocalOpenSecurity provides { selected = PersonalPage.Security.path }, de.swovo.opendesk.ui.settings.LocalOpenSettingsPage provides { page -> selected = page }) {
         SettingsHost(ctx, selected, { selected = it }, escape = escape) { id, compact, close ->
             val back = if (compact) close else null
             if (id == PersonalPage.Account.path) accountPage()
@@ -470,6 +483,108 @@ internal fun SettingsPageContent(container: AppContainer, id: String, back: (() 
                 val lookups by container.lookups.state.collectAsState()
                 val refused by container.settings.gate.refused.collectAsState()
                 RoutingRulesPage(s, lookups.teams.map { it.id to it.name }, remember(refused, state.role) { store.canWrite() }, store.actions(inScope), { onWeb(WebTarget.settings(state.instance, SettingsPage.Routing)) }, formKey = store, onBack = back)
+            }
+            SettingsPage.Bots -> {
+                val store = remember(epoch) { container.botsStore() } ?: return Starting()
+                LaunchedEffect(store) { store.list.load() }
+                val s by store.list.state.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                BotsPage(
+                    s, remember(refused, state.role) { store.canWrite() },
+                    BotActions(
+                        ListActions(
+                            { store.list.open(it) }, store.list::close, { e -> inScope { store.list.save(e) } }, { i, e -> inScope { store.list.change(i, e) } },
+                            { i -> inScope { store.delete(i) } }, { i, by -> inScope { store.list.move(i, by) } }, { i, by, within -> inScope { store.list.move(i, by, within) } },
+                        ),
+                        { i -> inScope { store.duplicate(i) } }, { i -> inScope { store.makeDefault(i) } },
+                    ),
+                    { onWeb(WebTarget.settings(state.instance, SettingsPage.Bots)) }, formKey = store, onBack = back,
+                )
+            }
+            SettingsPage.Behaviour -> {
+                val store = remember(epoch) { container.agentConfigStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val s by store.behaviour.state.collectAsState()
+                val models by store.models.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                val openPage = de.swovo.opendesk.ui.settings.LocalOpenSettingsPage.current
+                BehaviourPage(
+                    s, models, store.page, remember(refused, state.role) { store.canWrite() }, { e, g -> inScope { store.save(e, g) } }, { container.scope.launch { store.load() } },
+                    if (state.workspace?.workspace?.ticketsOn != false) ({ openPage(SettingsPage.Mailboxes.id) }) else null, { openPage(SettingsPage.Ai.id) }, onBack = back,
+                )
+            }
+            SettingsPage.Knowledge -> {
+                val store = remember(epoch) { container.knowledgeStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val websites by store.websites.state.collectAsState()
+                val snippets by store.snippets.state.collectAsState()
+                val files by store.files.state.collectAsState()
+                val docs by store.docs.state.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                val closeAll = { store.websites.close(); store.snippets.close(); store.files.close() }
+                KnowledgePage(
+                    websites, snippets, files, docs, remember(refused, state.role) { store.canWrite() },
+                    KnowledgeActions(
+                        { kind, id -> closeAll(); store.listFor(kind)?.open(id) }, closeAll,
+                        { kind, e -> inScope { store.listFor(kind)?.save(e) ?: de.swovo.opendesk.core.stores.settings.SettingsText.GONE } },
+                        { kind, id -> inScope { store.listFor(kind)?.delete(id) ?: de.swovo.opendesk.core.stores.settings.SettingsText.GONE } },
+                        { kind, id -> inScope { store.sync(kind, id) } },
+                        { kind, id, e -> inScope { store.listFor(kind)?.change(id, e) ?: de.swovo.opendesk.core.stores.settings.SettingsText.GONE } },
+                        { id -> container.scope.launch { store.docs.open(id) }; Unit }, store.docs::close, { store.docs.more() }, { id -> inScope { store.docs.exclude(id) } },
+                        { onWeb(WebTarget.settings(state.instance, SettingsPage.Knowledge)) },
+                    ),
+                    formKey = store, onBack = back,
+                )
+            }
+            SettingsPage.Procedures -> {
+                val store = remember(epoch) { container.proceduresStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val s by store.list.state.collectAsState()
+                val botChoices by store.bots.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                ProceduresPage(s, botChoices, store.page, remember(refused, state.role) { store.canWrite() }, store.list.actions(inScope), formKey = store, onBack = back)
+            }
+            SettingsPage.Tools -> {
+                val store = remember(epoch) { container.toolsStore() } ?: return Starting()
+                LaunchedEffect(store) { store.list.load() }
+                val s by store.list.state.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                ToolsPage(
+                    s, remember(refused, state.role) { store.canWrite() },
+                    ToolActions(
+                        store.list.actions(inScope), { e -> inScope { store.create(e) } }, { id -> inScope { store.sync(id) } },
+                        { server, tool, enabled, policy, verified -> inScope { store.setTool(server, tool, enabled, policy, verified) } },
+                        { onWeb(WebTarget.settings(state.instance, SettingsPage.Tools)) },
+                    ),
+                    formKey = store, onBack = back,
+                )
+            }
+            SettingsPage.Playground -> {
+                val store = remember(epoch) { container.playgroundStore() } ?: return Starting()
+                LaunchedEffect(store) { store.loadBots() }
+                val s by store.state.collectAsState()
+                val botChoices by store.bots.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                PlaygroundPage(
+                    s, botChoices, remember(refused, state.role) { store.canWrite() },
+                    PlayActions({ text -> store.send(text) }, store::cancel, store::newConversation, store::chooseBot, store::setVisitor), formKey = store, onBack = back,
+                )
+            }
+            SettingsPage.Tests -> {
+                val store = remember(epoch) { container.agentTestsStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val tests by store.tests.state.collectAsState()
+                val runs by store.runs.state.collectAsState()
+                val choices by store.choices.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                AgentTestsPage(
+                    tests, runs, choices, remember(refused, state.role) { store.canWrite() },
+                    TestActions(
+                        store.tests.actions(inScope), { ids -> inScope { store.runs.start(ids) } }, { id -> inScope { store.runs.cancel(id) } },
+                        { id -> container.scope.launch { store.runs.open(id) }; Unit }, store.runs::closeDetail,
+                    ),
+                    formKey = store, onBack = back,
+                )
             }
             SettingsPage.Phone -> {
                 val store = remember(epoch) { container.phoneStore() } ?: return Starting()

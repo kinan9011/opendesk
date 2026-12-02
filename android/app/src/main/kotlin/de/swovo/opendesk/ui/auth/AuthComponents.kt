@@ -213,3 +213,13 @@ fun HumanCheckArea(siteKey: String?, appOrigin: String, check: HumanCheckState, 
         }
     }
 }
+
+/** A multi-line text box (a greeting, instructions): plain `remember` state of the caller, never saved; typing in it is never taken for a key where a keyboard scope listens. */
+@Composable
+fun OdTextArea(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, tag: String? = null, minLines: Int = 3, maxLines: Int = 10, enabled: Boolean = true) {
+    OutlinedTextField(
+        value = value, onValueChange = onChange, label = { Text(label) }, minLines = minLines, maxLines = maxLines, enabled = enabled,
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+        modifier = modifier.fillMaxWidth().then(if (tag != null) Modifier.testTag(tag) else Modifier).trackTyping(),
+    )
+}

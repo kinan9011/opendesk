@@ -22,6 +22,8 @@ sealed interface FieldValue {
     data class Multi(val values: List<String>) : FieldValue
     /** Rows the server stores whole (a custom field's options, assignment rules, holidays). */
     data class Records(val items: List<JsonObject>) : FieldValue
+    /** One JSON object the server replaces whole (a bot's look). */
+    data class Obj(val value: JsonObject) : FieldValue
 }
 
 /**
@@ -47,12 +49,18 @@ sealed class FieldSpec(val key: String, val label: String) {
      * A form for a new record starts from it and so draws what the server will do, and a create sends what is drawn.
      */
     open val createDefault: FieldValue? get() = null
+    /**
+     * A create must SEND this field's empty value, not leave the key out: the server's default for a missing key is not empty (a procedure's channels start as chat and email), so
+     * an empty choice that is left out becomes the default. True only for a list whose [createDefault] is not empty and for which `[]` and a missing key differ to the server;
+     * a `null` of a pick, a number or an object is the same as a missing key to the server, so it is never sent for this.
+     */
+    open val sendsEmptyOnCreate: Boolean get() = false
 }
 
 private fun JsonElement?.string(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 /** [bytes]: the bound counts UTF-8 bytes (Go's `len`), otherwise characters (Go's `utf8.RuneCountInString`: a code point is one, whatever its UTF-16 length). */
-class TextField(key: String, label: String, val max: Int, val min: Int = 0, val pattern: Regex? = null, val bytes: Boolean = false, val rule: ((String) -> String?)? = null) : FieldSpec(key, label) {
+class TextField(key: String, label: String, val max: Int, val min: Int = 0, val pattern: Regex? = null, val bytes: Boolean = false, val rule: ((String) -> String?)? = null, val multiline: Boolean = false) : FieldSpec(key, label) {
     override fun decode(json: JsonElement?) = FieldValue.Text(json.string() ?: "")
     override fun accepts(value: FieldValue) = value is FieldValue.Text
     override fun problem(value: FieldValue): String? {
@@ -75,10 +83,13 @@ class TextField(key: String, label: String, val max: Int, val min: Int = 0, val 
  * never seeds it; an untouched or emptied box equals what the record "holds" and so is never sent (a blank would clear the stored one); a typed value is sent as typed
  * (a password is not trimmed). The bound is in bytes, as Go's `maxLength` counts them.
  */
-class SecretField(key: String, label: String, val maxBytes: Int = 1024) : FieldSpec(key, label) {
+class SecretField(key: String, label: String, val maxBytes: Int = 1024, val rule: ((String) -> String?)? = null) : FieldSpec(key, label) {
     override fun decode(json: JsonElement?) = FieldValue.Text("")
     override fun accepts(value: FieldValue) = value is FieldValue.Text
-    override fun problem(value: FieldValue): String? = if ((value as FieldValue.Text).value.toByteArray(Charsets.UTF_8).size > maxBytes) "$label is too long." else null
+    override fun problem(value: FieldValue): String? {
+        val text = (value as FieldValue.Text).value
+        return if (text.toByteArray(Charsets.UTF_8).size > maxBytes) "$label is too long." else if (text.isEmpty()) null else rule?.invoke(text)
+    }
     override fun encode(value: FieldValue): JsonElement = JsonPrimitive((value as FieldValue.Text).value)
     override fun isEmpty(value: FieldValue) = (value as FieldValue.Text).value.isEmpty()
 }
@@ -91,7 +102,8 @@ class FlagField(key: String, label: String, val onByDefault: Boolean = false) : 
     override fun encode(value: FieldValue): JsonElement = JsonPrimitive((value as FieldValue.Flag).value)
 }
 
-class WholeField(key: String, label: String, val range: IntRange, val nullable: Boolean = false) : FieldSpec(key, label) {
+class WholeField(key: String, label: String, val range: IntRange, val nullable: Boolean = false, val default: Int? = null) : FieldSpec(key, label) {
+    override val createDefault get() = default?.let { FieldValue.Whole(it) }
     override fun decode(json: JsonElement?) = FieldValue.Whole((json as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull)
     override fun accepts(value: FieldValue) = value is FieldValue.Whole
     override fun problem(value: FieldValue): String? {
@@ -116,7 +128,8 @@ class RealField(key: String, label: String, val min: Double, val max: Double) : 
 }
 
 /** [autoLabel]: the name of the choice "leave it to the server" on a create (drawn first, selected while nothing is chosen), for a field the server fills when it is left out. */
-class PickField(key: String, label: String, val options: List<String>, val nullable: Boolean = false, val required: Boolean = false, val autoLabel: String? = null) : FieldSpec(key, label) {
+class PickField(key: String, label: String, val options: List<String>, val nullable: Boolean = false, val required: Boolean = false, val autoLabel: String? = null, val default: String? = null) : FieldSpec(key, label) {
+    override val createDefault get() = default?.let { FieldValue.Pick(it) }
     override fun decode(json: JsonElement?) = FieldValue.Pick(json.string())
     override fun accepts(value: FieldValue) = value is FieldValue.Pick
     override fun problem(value: FieldValue): String? {
@@ -131,8 +144,14 @@ class PickField(key: String, label: String, val options: List<String>, val nulla
 }
 
 /** Several of a fixed list. The server replaces the whole list, so it is sent whole. */
-class MultiField(key: String, label: String, val options: List<String>, val min: Int = 0, val max: Int = Int.MAX_VALUE, val byDefault: List<String>? = null) : FieldSpec(key, label) {
+class MultiField(
+    key: String, label: String, private val fixed: List<String>, val min: Int = 0, val max: Int = Int.MAX_VALUE, val byDefault: List<String>? = null,
+    /** The options when they are read later (the workspace's bots): asked for when the value is checked and drawn. */
+    private val source: (() -> List<String>)? = null,
+) : FieldSpec(key, label) {
+    val options: List<String> get() = source?.invoke() ?: fixed
     override val createDefault get() = byDefault?.let { FieldValue.Multi(it) }
+    override val sendsEmptyOnCreate get() = byDefault?.isNotEmpty() == true
     override fun decode(json: JsonElement?) = FieldValue.Multi((json as? JsonArray)?.mapNotNull { it.string() } ?: emptyList())
     override fun accepts(value: FieldValue) = value is FieldValue.Multi
     override fun problem(value: FieldValue): String? {
@@ -183,7 +202,9 @@ class StringListField(key: String, label: String, val maxItems: Int, val itemMax
 }
 
 /** Rows the server keeps whole. Each row is checked by [check] (a line, or null). */
-class RecordsField(key: String, label: String, val max: Int, val check: (JsonObject) -> String? = { null }) : FieldSpec(key, label) {
+class RecordsField(key: String, label: String, val max: Int, val default: List<JsonObject>? = null, val check: (JsonObject) -> String? = { null }) : FieldSpec(key, label) {
+    override val createDefault get() = default?.let { FieldValue.Records(it) }
+    override val sendsEmptyOnCreate get() = default?.isNotEmpty() == true
     override fun decode(json: JsonElement?) = FieldValue.Records((json as? JsonArray)?.filterIsInstance<JsonObject>() ?: emptyList())
     override fun accepts(value: FieldValue) = value is FieldValue.Records
     override fun problem(value: FieldValue): String? {
@@ -194,6 +215,32 @@ class RecordsField(key: String, label: String, val max: Int, val check: (JsonObj
     override fun encode(value: FieldValue): JsonElement = JsonArray((value as FieldValue.Records).items)
     override fun isEmpty(value: FieldValue) = (value as FieldValue.Records).items.isEmpty()
     override val whole get() = true
+}
+
+/** One JSON object the server replaces whole (a bot's look): sent complete or not at all. [check] says what is wrong with it (a line for a person), or null. */
+class ObjectField(key: String, label: String, val default: JsonObject? = null, val check: (JsonObject) -> String? = { null }) : FieldSpec(key, label) {
+    override val createDefault get() = default?.let { FieldValue.Obj(it) }
+    override fun decode(json: JsonElement?) = FieldValue.Obj(json as? JsonObject ?: JsonObject(emptyMap()))
+    override fun accepts(value: FieldValue) = value is FieldValue.Obj
+    override fun problem(value: FieldValue): String? = check((value as FieldValue.Obj).value)
+    override fun encode(value: FieldValue): JsonElement = (value as FieldValue.Obj).value
+    override fun isEmpty(value: FieldValue) = (value as FieldValue.Obj).value.isEmpty()
+    override val whole get() = true
+}
+
+/**
+ * One of a list that is read later (the models the instance offers): [options] is asked for when the value is checked and drawn. `""` is the server's own choice (the default) and is always allowed;
+ * a value that is not in the list is refused here, as the server would.
+ */
+class ChoiceField(key: String, label: String, val options: () -> List<String>) : FieldSpec(key, label) {
+    override fun decode(json: JsonElement?) = FieldValue.Pick(json.string() ?: "")
+    override fun accepts(value: FieldValue) = value is FieldValue.Pick
+    override fun problem(value: FieldValue): String? {
+        val v = (value as FieldValue.Pick).value ?: return "Choose $label."
+        return if (v != "" && v !in options()) "Choose $label from the list." else null
+    }
+    override fun encode(value: FieldValue): JsonElement = JsonPrimitive((value as FieldValue.Pick).value ?: error("$key is empty"))
+    override fun isEmpty(value: FieldValue) = false
 }
 
 /** Shown, never sent. */

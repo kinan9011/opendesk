@@ -102,3 +102,6 @@ fun ReadOnlyNote(text: String = "You can read this page. Changing it is for admi
 fun RefusedNote(modifier: Modifier = Modifier, text: String = RefusalText.Write) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.dangerFg, modifier = modifier.testTag("refused-note"))
 }
+
+/** Opens another settings page by its menu id (a link inside a page, such as Behaviour's "Email answers"); provided by the settings screen, a no-op where there is none. */
+val LocalOpenSettingsPage = androidx.compose.runtime.staticCompositionLocalOf<(String) -> Unit> { {} }

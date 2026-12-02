@@ -127,6 +127,7 @@ class SettingsInvariantsTest {
             "core/stores/settings/channels/BrandsAndWidgetsStore.kt" to mapOf("BrandsAndWidgetsStore" to listOf("rotateSecret")), // the widget secret (W5c)
             "core/stores/settings/channels/PhoneStore.kt" to mapOf("PhoneStore" to listOf("connect", "replaceCredentials")), // a phone provider's credentials (W5c)
             "core/stores/settings/channels/SupportChannelsStore.kt" to mapOf("SupportChannelsStore" to listOf("rename")), // a support channel's credentials (W5c)
+            "core/stores/settings/agent/ToolsStore.kt" to mapOf("ToolsStore" to listOf("create")), // a tool server's token or header value (W5d)
             "core/stores/settings/WorkspaceSettingsStore.kt" to mapOf("WorkspaceSettingsStore" to listOf("transfer", "deleteWorkspace")),
             "core/stores/settings/SecurityStore.kt" to mapOf("SecurityStore" to listOf("changePassword", "beginTotp", "enableTotp", "disableTotp", "addPasskey", "deletePasskey", "revokeOthers", "deleteAccount")),
         )
@@ -138,13 +139,13 @@ class SettingsInvariantsTest {
                 assertTrue("$cls.$fn does not go through stepUp.await", "stepUp.await(" in functionText(classText(code, cls), fn))
             }
         }
-        assertEquals(26, checked)
+        assertEquals(27, checked)
         // And every call names the binding it re-checks before a retry.
         val calls = storeFiles.flatMap { f -> Regex("""stepUp\.await\(([^)]*)\)""").findAll(text(f)).map { it.groupValues[1] } }
-        assertEquals("every step-up call was found", 26, calls.size)
+        assertEquals("every step-up call was found", 27, calls.size)
         assertEquals(emptyList<String>(), calls.filterNot { it.startsWith("bound.workspaceCheck") || it.startsWith("bound.accountCheck") })
         // A step-up write that carries an idempotency key hands its key to the wrapper, so a refusal that asked for a sign-in is never replayed.
-        for ((path, key) in listOf("core/stores/settings/DeveloperStores.kt" to "createKey", "core/stores/settings/WorkspaceSettingsStore.kt" to "transferKey")) {
+        for ((path, key) in listOf("core/stores/settings/DeveloperStores.kt" to "createKey", "core/stores/settings/WorkspaceSettingsStore.kt" to "transferKey", "core/stores/settings/agent/ToolsStore.kt" to "createKey")) {
             assertTrue("$key is reset by the wrapper in $path", Regex("""stepUp\.await\(bound\.workspaceCheck, $key\)""").containsMatchIn(file(path)))
         }
         assertEquals("both keyed creates in DeveloperStores", 2, Regex("""stepUp\.await\(bound\.workspaceCheck, createKey\)""").findAll(file("core/stores/settings/DeveloperStores.kt")).count())
@@ -187,9 +188,9 @@ class SettingsInvariantsTest {
     // W5b-0 keyboard: nothing typed is taken for a key, and a page with a record open lets Escape close it.
     @Test fun everySettingsTextInputTracksTypingAndEveryRecordPageRegistersEscape() {
         assertEquals("every input is the shared field, which tracks typing", emptyList<String>(), offenders(listOf("ui/settings")) { Regex("""\b(Outlined|Basic)?TextField\(""").containsMatchIn(it) })
-        assertTrue(".trackTyping()" in file("ui/auth/AuthComponents.kt"))
-        for (page in listOf("PeoplePages.kt", "LibraryPages.kt", "DeveloperPages.kt", "InboxPages.kt", "RoutingPages.kt", "AiPages.kt", "MailboxPages.kt", "BrandWidgetPages.kt", "RoutingRulePages.kt", "PhonePages.kt", "SupportChannelPages.kt")) assertTrue("$page registers its open records", "EscapeCloses(" in file("ui/settings/$page"))
-        assertEquals("one handler per record state of the pages that have one", 25, sources.filter { rel(it).startsWith("ui/settings/") && rel(it) != "ui/settings/SettingsEscape.kt" }.sumOf { Regex("""EscapeCloses\(""").findAll(text(it)).count() })
+        assertEquals("the one-line field and the text area both track typing", 2, Regex("""\.trackTyping\(\)""").findAll(file("ui/auth/AuthComponents.kt")).count())
+        for (page in listOf("PeoplePages.kt", "LibraryPages.kt", "DeveloperPages.kt", "InboxPages.kt", "RoutingPages.kt", "AiPages.kt", "MailboxPages.kt", "BrandWidgetPages.kt", "RoutingRulePages.kt", "PhonePages.kt", "SupportChannelPages.kt", "BotPages.kt", "KnowledgePages.kt", "ProcedurePages.kt", "ToolPages.kt", "PlaygroundPages.kt", "AgentTestPages.kt")) assertTrue("$page registers its open records", "EscapeCloses(" in file("ui/settings/$page"))
+        assertEquals("one handler per record state of the pages that have one", 33, sources.filter { rel(it).startsWith("ui/settings/") && rel(it) != "ui/settings/SettingsEscape.kt" }.sumOf { Regex("""EscapeCloses\(""").findAll(text(it)).count() })
     }
 
     @Test fun thePaletteAndALinkOpenOnlyWhatTheCatalogAllows() {

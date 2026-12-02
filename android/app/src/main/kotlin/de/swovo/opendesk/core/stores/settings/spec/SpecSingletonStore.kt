@@ -23,6 +23,8 @@ import kotlinx.serialization.json.JsonObject
 class SpecSingletonConfig(
     val path: String, val page: SpecPage, val write: Capability, val readPath: String = path, val select: (JsonObject) -> JsonObject = { it },
     val available: (JsonObject) -> Boolean? = { null },
+    /** The page's own line for a refusal whose code it knows (null: the app's wording for the failure). */
+    val refusal: (Throwable) -> String? = { null },
 )
 
 /** The one record and its [generation]: it moves whenever the record is replaced by what the server holds, so a form seeded from an earlier one is known to be stale. */
@@ -70,7 +72,7 @@ class SpecSingletonStore(private val api: ApiClient, private val bound: Bound, p
         }
         val failure = result.exceptionOrNull()
         if (failure is Changed) { replace(failure.fresh, failure.available); return SettingsText.CHANGED }
-        if (failure != null) { gate.refuseFrom(config.write, failure); return failure.userMessage }
+        if (failure != null) { gate.refuseFrom(config.write, failure); return config.refusal(failure) ?: failure.userMessage }
         result.getOrNull()?.let { replace(it) }
         return null
     }

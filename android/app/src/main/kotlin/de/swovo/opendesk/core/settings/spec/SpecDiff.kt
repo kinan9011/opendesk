@@ -81,7 +81,11 @@ object SpecDiff {
                 continue
             }
             if (!spec.accepts(value)) { problems += WRONG_KIND; continue }
-            if (spec.isEmpty(value) && (spec.problem(value) == null || spec.leftOutIsAuto)) continue
+            if (spec.isEmpty(value) && (spec.problem(value) == null || spec.leftOutIsAuto)) {
+                // A key that is left out is the server's default: a list whose default is not empty sends its empty value, or an empty choice would become the default.
+                if (spec.sendsEmptyOnCreate && spec.problem(value) == null) body[spec.key] = spec.encode(value)
+                continue
+            }
             spec.problem(value)?.let { problems += it; continue }
             body[spec.key] = spec.encode(value)
         }

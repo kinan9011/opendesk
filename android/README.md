@@ -103,7 +103,7 @@ every sensitive change goes through `StepUp` (the API's own sign-in answers); co
 payments and what the app does not edit open the web on the instance's own origin (`contracts/native.md` "Settings on Android"). The Inbox settings run on one typed form engine
 (`core/settings/spec`: a field has one type, an update carries only what changed). Escape closes a page's open record and the pages are in the command palette. The Channels pages (mailboxes, brands and widgets, routing, phone, support channels) are built on it;
 server passwords and provider credentials are write-only boxes that are blanked as they are sent, and the widget secret and a phone webhook address show only on the secure overlay.
-Mail accounts, mail categories, the Agent pages and the sidebar editor are not in this release.
+The Agent pages (Bots with the look editor, Behaviour, Knowledge, Procedures, Tools, Playground and Tests; `core/settings/agent`, `core/settings/botlook`, `core/stores/settings/agent`, `ui/settings`) are on the same engine; the bot look is drawn from a pure scene whose output matches the server's 64 fixtures. The Agent overview, agent-to-agent, mail accounts, mail categories and the sidebar editor are not in this release.
 
 ## What is here
 
