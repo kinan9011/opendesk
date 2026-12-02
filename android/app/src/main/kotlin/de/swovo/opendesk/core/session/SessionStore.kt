@@ -20,6 +20,8 @@ import de.swovo.opendesk.core.storage.Prefs
 import de.swovo.opendesk.core.storage.TokenVault
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -196,7 +198,8 @@ class SessionStore(
      * account already here ends its earlier session, as a browser does. More than five accounts
      * are refused and the new session is ended.
      */
-    suspend fun signedIn(client: ApiClient, config: AuthConfig?) = lock.withLock {
+    // ponytail: runs to the end whoever called it. The sign-in screen leaves composition when the phase turns Launching, which cancels its scope; a cancelled filing would leave the phase on Launching for good.
+    suspend fun signedIn(client: ApiClient, config: AuthConfig?) = withContext(NonCancellable) { lock.withLock {
         val me: Me = try {
             client.get("v1/me", workspace = WorkspaceScope.None)
         } catch (error: Exception) {
@@ -218,8 +221,16 @@ class SessionStore(
         client.setSignedOutHandler(::sessionExpired)
         onLeave?.invoke()
         mutableState.update { it.copy(phase = Phase.Launching) }
-        adoptLocked(client, me, config)
-    }
+        try {
+            adoptLocked(client, me, config)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            // The form is gone by now: the retry screen is where this failure shows, and its retry reopens whatever was filed.
+            mutableState.update { it.copy(phase = Phase.Unreachable(error.userMessage)) }
+            throw error
+        }
+    } }
 
     /** Files [client]'s account (its token sealed under its own record) without opening it. */
     private suspend fun fileLocked(client: ApiClient, me: Me): DeviceAccount {

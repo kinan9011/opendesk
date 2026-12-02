@@ -1,5 +1,8 @@
 package de.swovo.opendesk.core.session
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -41,6 +44,22 @@ class SessionStoreTest {
             assertFalse(name, text.contains("u1@acme.com"))
             assertFalse(name, text.contains("ref-"))
         }
+    }
+
+    // The sign-in form leaves the screen the moment the phase is Launching, which cancels the scope that called signedIn.
+    @Test fun aSignInStillOpensTheAccountWhenItsScreenGoesAway() = runBlocking {
+        f.store.bootstrap()
+        val caller = launch(Dispatchers.IO) { f.signIn("u1") }
+        val screenGone = launch(Dispatchers.Unconfined) {
+            f.store.state.first { it.phase == Phase.Launching }
+            caller.cancel()
+        }
+        screenGone.join()
+        val s = f.until { it.phase == Phase.Ready }
+        assertEquals("u1", s.user?.id)
+        assertEquals(1, s.accounts.size)
+        f.settle()
+        assertEquals(listOf("leave", "ready:w1"), f.events)
     }
 
     @Test fun twoWorkspacesAskWhichAndRememberTheChoice() = runBlocking {
