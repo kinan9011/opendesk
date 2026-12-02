@@ -31,10 +31,9 @@ val LocalHazeState = staticCompositionLocalOf<HazeState?> { null }
 fun Modifier.glassSource(state: HazeState): Modifier = hazeSource(state)
 
 @Composable
-fun Modifier.glass(shape: Shape, tinted: Boolean = true, blur: Dp = 24.dp): Modifier {
+fun Modifier.glass(shape: Shape, tinted: Boolean = true, blur: Dp = 24.dp, state: HazeState? = LocalHazeState.current): Modifier {
     val c = OpendeskTheme.colors
     val tint = if (tinted) OpendeskTheme.extras.glassTint else Color.Transparent
-    val state = LocalHazeState.current
     val base = this.clip(shape)
     val pane = if (state != null) {
         base.hazeEffect(state, HazeStyle(backgroundColor = c.surface, tint = HazeTint(tint), blurRadius = blur, noiseFactor = 0f, fallbackTint = HazeTint(c.surface.copy(alpha = 0.9f))))

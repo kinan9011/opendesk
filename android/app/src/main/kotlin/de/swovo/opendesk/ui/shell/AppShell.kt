@@ -37,7 +37,30 @@ import androidx.window.core.layout.WindowSizeClass
 import de.swovo.opendesk.R
 import de.swovo.opendesk.ui.theme.OpendeskTheme
 import de.swovo.opendesk.ui.theme.Pane
-import de.swovo.opendesk.ui.theme.Radius
+import de.swovo.opendesk.ui.theme.Edge
+import de.swovo.opendesk.ui.theme.OdRadius
+import de.swovo.opendesk.ui.theme.OdVisible
+import de.swovo.opendesk.ui.theme.glassSource
+import dev.chrisbanes.haze.rememberHazeState
+import de.swovo.opendesk.ui.components.LocalOpenScope
+import de.swovo.opendesk.ui.components.LocalShellInset
+import de.swovo.opendesk.ui.components.LocalTabBarHider
+import de.swovo.opendesk.ui.components.LocalTabBarInset
+import de.swovo.opendesk.ui.components.PanelSurface
+import de.swovo.opendesk.ui.components.TabBarHider
+import de.swovo.opendesk.ui.components.LocalToaster
+import de.swovo.opendesk.ui.components.ToastHost
+import de.swovo.opendesk.ui.components.Toaster
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 
 /**
  * The navigation a window gets, from its width class: the bottom bar on a phone (compact,
@@ -51,9 +74,9 @@ fun navLayoutFor(windowSizeClass: WindowSizeClass): NavigationSuiteType = when {
     else -> NavigationSuiteType.NavigationBar
 }
 
-/** The sections a layout shows: the phone's tabs (ending in More) in the bar, every section but More otherwise. */
+/** The sections a layout shows: the phone's three tabs in the bar, every section otherwise. */
 fun sectionsFor(layout: NavigationSuiteType, hidden: Set<Section> = emptySet()): List<Section> =
-    (if (layout == NavigationSuiteType.NavigationBar) Section.entries.filter { it.compact } else Section.entries.filter { !it.phoneOnly }).filter { it !in hidden }
+    (if (layout == NavigationSuiteType.NavigationBar) Section.entries.filter { it.compact } else Section.entries).filter { it !in hidden }
 
 /** Tags of the navigation component per layout, for tests and accessibility services. */
 fun navTagFor(layout: NavigationSuiteType): String = when (layout) {
@@ -62,11 +85,15 @@ fun navTagFor(layout: NavigationSuiteType): String = when (layout) {
     else -> "nav-bar"
 }
 
+/** The height the floating tab bar takes at the bottom of a phone, past the system's navigation bar: the capsule (60), its gap below (4) and a little air above (8). */
+private val BarHeight = 72.dp
+
 /**
- * The adaptive shell: navigation chosen by [navLayoutFor], the selected section on a panel
- * that sits inset in the grey frame beside a rail or drawer (the web's layered surfaces).
- * The selection is saved, so rotation, folding and split screen keep it.
+ * The adaptive shell: on a phone the iPhone's layers (a grey frame, the screen's white panel running under a floating glass tab
+ * bar with Ollie's button beside it); on a tablet a rail or a permanent drawer beside the content, the selected section on a
+ * panel inset in the frame. The selection is saved, so rotation, folding and split screen keep it.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppShell(
     modifier: Modifier = Modifier,
@@ -77,6 +104,12 @@ fun AppShell(
     hidden: Set<Section> = emptySet(),
     /** A pane beside the content on an expanded window (Ollie); ignored on narrower ones, where the owner shows a sheet. */
     endPane: (@Composable () -> Unit)? = null,
+    /** Counts on tabs (the unread notifications). */
+    badges: Map<Section, Int> = emptyMap(),
+    /** Ollie's round button: beside the tab bar on a phone, at the corner of the window otherwise. */
+    accessory: (@Composable () -> Unit)? = null,
+    /** What the scope sheet adds above the areas (the inbox's folders and views). */
+    scopeExtra: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
     sectionContent: @Composable (Section) -> Unit = { SectionPlaceholder(it) },
 ) {
     var selected by rememberSaveable { mutableStateOf(Section.Inbox) }
@@ -84,77 +117,111 @@ fun AppShell(
     androidx.compose.runtime.LaunchedEffect(requestedSection) { if (requestedSection != null) { if (requestedSection !in hidden) selected = requestedSection; onSectionRequestHandled() } }
     val layout = navLayoutFor(windowSizeClass)
     val phone = layout == NavigationSuiteType.NavigationBar
-    // More exists only on a phone: a window that grows into a rail or drawer (unfolding) shows the inbox instead of an empty slot.
-    val shown = if (selected.phoneOnly && !phone) Section.Inbox else selected
-    // A section the bar has no tab for was opened from More: Back goes there.
-    androidx.activity.compose.BackHandler(enabled = phone && !shown.compact) { selected = Section.More }
+    // A section the bar has no tab for was opened from the scope sheet: Back goes to the inbox.
+    androidx.activity.compose.BackHandler(enabled = phone && !selected.compact) { selected = Section.Inbox }
     val colors = OpendeskTheme.colors
     val chrome = colors.chrome
+    var scopeOpen by remember { mutableStateOf(false) }
+    val hider = remember { TabBarHider() }
+    val toaster = remember { Toaster() }
     Surface(modifier = modifier.fillMaxSize(), color = chrome, contentColor = colors.fg) {
-        NavigationSuiteScaffoldLayout(
-            navigationSuite = {
-                NavigationSuite(
-                    navigationSuiteType = layout,
-                    modifier = Modifier
-                        .testTag(navTagFor(layout))
-                        .then(if (layout == NavigationSuiteType.NavigationDrawer) Modifier.width(Pane.Nav) else Modifier),
-                    colors = NavigationSuiteDefaults.colors(
-                        navigationBarContainerColor = chrome,
-                        navigationRailContainerColor = chrome,
-                        navigationDrawerContainerColor = chrome,
-                    ),
-                ) {
-                    var lastGroup: SectionGroup? = null
-                    for (section in sectionsFor(layout, hidden)) {
-                        if (layout == NavigationSuiteType.NavigationDrawer && section.group != lastGroup && section.group == SectionGroup.Workspace) {
-                            Text(
-                                text = stringResource(R.string.nav_workspace),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.fg3,
-                                modifier = Modifier.padding(start = 28.dp, top = 16.dp, bottom = 4.dp),
+      CompositionLocalProvider(LocalToaster provides toaster) {
+        Box(Modifier.fillMaxSize()) {
+        if (phone) {
+            val haze = rememberHazeState()
+            val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            val barVisible = !hider.hidden && !keyboard
+            val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val inset = if (barVisible) BarHeight + navBottom else navBottom
+            CompositionLocalProvider(LocalTabBarHider provides hider, LocalTabBarInset provides inset, LocalOpenScope provides { scopeOpen = true }) {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().glassSource(haze)) {
+                        if (selected.ownsChrome) sectionContent(selected)
+                        else LegacyFrame(inset) { sectionContent(selected) }
+                    }
+                    OdVisible(barVisible, Modifier.align(Alignment.BottomCenter).padding(bottom = navBottom + 4.dp), from = Edge.Bottom) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OdTabBar(sectionsFor(layout, hidden), selected.phoneTab, onSelect = { selected = it }, badges = badges, haze = haze)
+                            accessory?.invoke()
+                        }
+                    }
+                }
+            }
+            if (scopeOpen) {
+                val close = { scopeOpen = false }
+                ScopeSheet(Section.entries.filter { it != Section.Notifications && it != Section.Settings && it !in hidden }, onOpen = { selected = it; close() }, onDismiss = close, extra = scopeExtra?.let { extra -> { extra(close) } })
+            }
+        } else {
+            NavigationSuiteScaffoldLayout(
+                navigationSuite = {
+                    NavigationSuite(
+                        navigationSuiteType = layout,
+                        modifier = Modifier
+                            .testTag(navTagFor(layout))
+                            .then(if (layout == NavigationSuiteType.NavigationDrawer) Modifier.width(Pane.Nav) else Modifier),
+                        colors = NavigationSuiteDefaults.colors(
+                            navigationRailContainerColor = chrome,
+                            navigationDrawerContainerColor = chrome,
+                        ),
+                    ) {
+                        var lastGroup: SectionGroup? = null
+                        for (section in sectionsFor(layout, hidden)) {
+                            if (layout == NavigationSuiteType.NavigationDrawer && section.group != lastGroup && section.group == SectionGroup.Workspace) {
+                                Text(
+                                    text = stringResource(R.string.nav_workspace),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.fg3,
+                                    modifier = Modifier.padding(start = 28.dp, top = 16.dp, bottom = 4.dp),
+                                )
+                            }
+                            lastGroup = section.group
+                            NavigationSuiteItem(
+                                selected = section == selected,
+                                onClick = { selected = section },
+                                icon = { Icon(section.icon, contentDescription = null) },
+                                label = { Text(stringResource(section.label)) },
+                                navigationSuiteType = layout,
+                                modifier = Modifier.testTag("nav-item-${section.name}"),
                             )
                         }
-                        lastGroup = section.group
-                        NavigationSuiteItem(
-                            selected = section == (if (phone) shown.phoneTab else shown),
-                            onClick = { selected = section },
-                            icon = { Icon(section.icon, contentDescription = null) },
-                            label = { Text(stringResource(section.label)) },
-                            navigationSuiteType = layout,
-                            modifier = Modifier.testTag("nav-item-${section.name}"),
-                        )
                     }
-                }
-            },
-            layoutType = layout,
-        ) {
-            // A phone's content runs edge to edge; beside a rail or drawer it is a white panel
-            // inset in the frame.
-            // Edge to edge: the system bars draw over the window, so the shell keeps content out of them. On a phone the
-            // panel itself runs under the status bar (it takes the panel's colour) and its content starts below it; beside
-            // a rail or drawer the inset frame is moved down by the status bar and cutout instead.
-            val inset = layout != NavigationSuiteType.NavigationBar
-            val safeTop = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-            Row(
-                Modifier.fillMaxSize().then(if (inset) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End)).padding(end = 8.dp, top = 8.dp, bottom = 8.dp) else Modifier),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                },
+                layoutType = layout,
             ) {
-                Surface(
-                    modifier = Modifier.weight(1f).fillMaxSize().testTag("panel"),
-                    color = colors.surface,
-                    shape = if (inset) RoundedCornerShape(Radius.Panel) else RoundedCornerShape(0.dp),
-                    border = if (inset) androidx.compose.foundation.BorderStroke(1.dp, colors.line) else null,
+                // Beside a rail or drawer the content is a white panel inset in the frame, moved down by the status bar and cutout.
+                Row(
+                    Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End)).padding(end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(Modifier.fillMaxSize().then(if (inset) Modifier else Modifier.windowInsetsPadding(safeTop))) {
-                        if (shown == Section.More) MoreScreen(hidden, onOpen = { selected = it }) else sectionContent(shown)
+                    Surface(
+                        modifier = Modifier.weight(1f).fillMaxSize().testTag("panel"),
+                        color = colors.surface,
+                        shape = RoundedCornerShape(OdRadius.Card),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.line),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            CompositionLocalProvider(LocalShellInset provides true) { sectionContent(selected) }
+                            if (accessory != null) Box(Modifier.align(Alignment.BottomEnd).padding(24.dp)) { accessory() }
+                        }
                     }
+                    if (endPane != null && layout == NavigationSuiteType.NavigationDrawer) Surface(
+                        modifier = Modifier.width(360.dp).fillMaxSize().testTag("end-pane"), color = colors.surface, shape = RoundedCornerShape(OdRadius.Card),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.line),
+                    ) { endPane() }
                 }
-                if (endPane != null && layout == NavigationSuiteType.NavigationDrawer) Surface(
-                    modifier = Modifier.width(360.dp).fillMaxSize().testTag("end-pane"), color = colors.surface, shape = RoundedCornerShape(Radius.Panel),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.line),
-                ) { endPane() }
             }
         }
+        ToastHost(toaster)
+        }
+      }
+    }
+}
+
+/** A phone section that has not been given the iPhone's layers yet: the shell sets it on the white panel under a grey status bar, clear of the tab bar. */
+@Composable
+private fun LegacyFrame(inset: Dp, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().background(OpendeskTheme.colors.chrome).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+        PanelSurface(Modifier.weight(1f)) { Box(Modifier.fillMaxSize().padding(bottom = inset)) { content() } }
     }
 }
 

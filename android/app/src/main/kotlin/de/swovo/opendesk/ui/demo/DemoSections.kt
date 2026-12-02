@@ -19,6 +19,5 @@ fun SignedOutContent(accounts: Int, inDemo: Boolean, enter: () -> Unit, signIn: 
  */
 object DemoSections {
     val complete: Set<Section> = setOf(Section.Inbox, Section.Notifications, Section.Contacts, Section.KnowledgeBase, Section.Wiki, Section.Reports, Section.Settings)
-    /** More is the phone's own tab (it lists whichever of the others a window shows), so it is neither complete nor hidden. */
-    val hidden: Set<Section> = Section.entries.filter { !it.phoneOnly }.toSet() - complete
+    val hidden: Set<Section> = Section.entries.toSet() - complete
 }

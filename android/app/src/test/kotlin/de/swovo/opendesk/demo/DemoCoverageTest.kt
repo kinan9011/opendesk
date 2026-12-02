@@ -4,7 +4,9 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import de.swovo.opendesk.core.model.Role
 import de.swovo.opendesk.core.settings.PersonalPage
 import de.swovo.opendesk.core.settings.SettingsCatalog
@@ -34,17 +36,17 @@ class DemoCoverageTest {
     @get:Rule val rule = createComposeRule()
     private val context: android.content.Context get() = androidx.test.core.app.ApplicationProvider.getApplicationContext()
     @Test fun everySectionIsCompleteOrHiddenNeverBothAndACompleteOneHasItsScreenInTheDriveTest() {
-        for (s in Section.entries.filter { !it.phoneOnly }) assertTrue("$s is exactly one of complete and hidden", (s in DemoSections.complete) != (s in DemoSections.hidden))
-        assertEquals(Section.entries.filter { !it.phoneOnly }.toSet(), DemoSections.complete + DemoSections.hidden)
+        for (s in Section.entries) assertTrue("$s is exactly one of complete and hidden", (s in DemoSections.complete) != (s in DemoSections.hidden))
+        assertEquals(Section.entries.toSet(), DemoSections.complete + DemoSections.hidden)
         assertEquals("DemoSectionDriveTest renders every complete section for real", DemoSections.complete, DemoSectionDriveTest.screens.keys)
     }
 
     @Test fun theShellDrawsTheCompleteSectionsAndNoHiddenOne() {
         rule.setContent { OpendeskTheme { AppShell(hidden = DemoSections.hidden, sectionContent = { Text("showing-${it.name}") }) } }
         rule.waitForIdle()
-        // The phone's bar carries the compact sections; the others are reached from the screens. None of the hidden ones is in it.
-        for (s in Section.entries.filter { it in DemoSections.hidden }) assertEquals("$s is hidden", 0, rule.onAllNodesWithText(context.getString(s.label)).fetchSemanticsNodes().size)
-        for (s in Section.entries.filter { it in DemoSections.complete && it.compact }) rule.onNodeWithText(context.getString(s.label)).assertIsDisplayed()
+        // The phone's bar carries the three tabs (named, not labelled); the others are reached from the scope sheet. None of the hidden ones is in the bar.
+        for (s in Section.entries.filter { it in DemoSections.hidden }) assertEquals("$s is hidden", 0, rule.onAllNodesWithTag("nav-item-${s.name}").fetchSemanticsNodes().size)
+        for (s in Section.entries.filter { it in DemoSections.complete && it.compact }) rule.onNodeWithContentDescription(context.getString(s.phoneLabel)).assertIsDisplayed()
     }
 
     @Test fun theDemoMenuIsTheRealMenuNarrowedToTheCatalogAndEveryPageOfItHasAWalk() {

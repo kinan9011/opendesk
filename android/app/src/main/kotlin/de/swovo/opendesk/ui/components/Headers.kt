@@ -59,7 +59,7 @@ fun GlassHeaderBar(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    onMenu: (() -> Unit)? = null,
+    onMenu: (() -> Unit)? = LocalOpenScope.current,
     search: HeaderSearch? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {

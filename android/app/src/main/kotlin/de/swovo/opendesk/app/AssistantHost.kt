@@ -1,6 +1,12 @@
 package de.swovo.opendesk.app
 
 import de.swovo.opendesk.ui.components.tap
+import de.swovo.opendesk.ui.components.tapPressed
+import de.swovo.opendesk.ui.theme.glass
+import de.swovo.opendesk.ui.theme.pressScale
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -96,14 +102,17 @@ fun AssistantHost(container: AppContainer, onNavigate: (RefTarget) -> Unit, onCl
     )
 }
 
-/** The round way into Ollie when its panel is closed. */
+/** The round way into Ollie when its panel is closed: a 56 dp glass circle with Ollie's mark, beside the tab bar. */
 @Composable
 fun OllieFab(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    androidx.compose.material3.Text(
-        androidx.compose.ui.res.stringResource(de.swovo.opendesk.R.string.ollie_open),
-        modifier = modifier.androidx_clip().androidx_bg().tap(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp).testTag("ollie-fab"),
-        color = de.swovo.opendesk.ui.theme.OpendeskTheme.colors.inverseFg, style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
-    )
+    val label = androidx.compose.ui.res.stringResource(de.swovo.opendesk.R.string.ollie_open)
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    androidx.compose.foundation.layout.Box(
+        modifier.pressScale(source, 0.9f).tapPressed(source, onClick = onClick).semantics { contentDescription = label }.testTag("ollie-fab"),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        androidx.compose.foundation.layout.Box(Modifier.size(56.dp).glass(androidx.compose.foundation.shape.CircleShape), contentAlignment = androidx.compose.ui.Alignment.Center) {
+            de.swovo.opendesk.ui.components.OllieMark(28.dp)
+        }
+    }
 }
-private fun Modifier.androidx_clip(): Modifier = this.clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
-@Composable private fun Modifier.androidx_bg(): Modifier = this.background(de.swovo.opendesk.ui.theme.OpendeskTheme.colors.violet)

@@ -128,7 +128,8 @@ class MainActivity : ComponentActivity() {
                             val input = event.toInput() ?: return@onPreviewKeyEvent false
                             if (features.assistantOn && ollieShortcuts.resolve(input, de.swovo.opendesk.ui.shortcuts.ShortcutContext.Typing) == de.swovo.opendesk.ui.shortcuts.ShortcutAction.Ollie) { container.ollieOpen.value = !container.ollieOpen.value; true } else false
                         }) {
-                        AppShell(endPane = if (features.assistantOn && ollieOpen) ({ de.swovo.opendesk.app.AssistantHost(container, navigateRef, { container.ollieOpen.value = false }) }) else null, hidden = hideInDemo + (if (features.collabOn) emptySet() else setOf(Section.Mail)), requestedSection = requested, onSectionRequestHandled = { requested = null }, sectionContent = { section ->
+                        val notificationState by container.notifications.state.collectAsState()
+                        AppShell(badges = mapOf(Section.Notifications to notificationState.unread), accessory = if (features.assistantOn && !(expanded && ollieOpen)) ({ de.swovo.opendesk.app.OllieFab({ container.ollieOpen.value = true }) }) else null, endPane = if (features.assistantOn && ollieOpen) ({ de.swovo.opendesk.app.AssistantHost(container, navigateRef, { container.ollieOpen.value = false }) }) else null, hidden = hideInDemo + (if (features.collabOn) emptySet() else setOf(Section.Mail)), requestedSection = requested, onSectionRequestHandled = { requested = null }, sectionContent = { section ->
                             if (section == Section.Inbox) {
                                 InboxSection(container, onSection = { requested = it })
                             } else if (section == Section.Notifications) {
@@ -154,7 +155,6 @@ class MainActivity : ComponentActivity() {
                             }
                             androidx.compose.runtime.LaunchedEffect(section) { container.currentSection.value = section }
                         })
-                        if (features.assistantOn && !(expanded && ollieOpen)) de.swovo.opendesk.app.OllieFab({ container.ollieOpen.value = true }, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 88.dp))
                         if (features.assistantOn && ollieOpen && !expanded) androidx.compose.material3.ModalBottomSheet(onDismissRequest = { container.ollieOpen.value = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                             de.swovo.opendesk.app.AssistantHost(container, navigateRef, { container.ollieOpen.value = false }, Modifier.height(640.dp))
                         }

@@ -378,7 +378,7 @@ Android phones use the same `/v1/me/devices`, the same session binding and delet
 ### Adaptive layout
 
 The window width class (not the device type) chooses the navigation, so folding, rotating and
-split screen follow it: under 600 dp a bottom bar with the iPhone's tabs, 600 to 839 dp a navigation
+split screen follow it: under 600 dp a floating glass tab bar with the iPhone's three tabs (Inbox, Notifications with its unread count, Account) and Ollie's button beside it, the other areas one tap away in the scope sheet a header's menu button opens, 600 to 839 dp a navigation
 rail with every section, 840 dp and up a permanent drawer 240 dp wide (the web's `--pane-nav`, 15rem)
 beside the work panel, the same sections as the web sidebar. Light and dark themes follow the system;
 colours are `brand/tokens.css` and the web theme tokens, type is Geist and Geist Mono.
