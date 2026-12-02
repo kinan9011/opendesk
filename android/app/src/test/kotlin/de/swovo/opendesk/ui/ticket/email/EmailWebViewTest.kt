@@ -23,11 +23,11 @@ class EmailWebViewTest {
     private val links = mutableListOf<LinkAction>()
     private var gone = 0
     private val fetcher = EmailImageFetcher(apiHttpClient(), EmailRequestPolicy("https://api.opendesk.sh".toHttpUrl(), ImageMode.OwnOnly))
-    private val client = EmailWebViewClient(fetcher, { links += it }, {}, { gone++ })
+    private val client = EmailWebViewClient(fetcher, { links += it }, {}, { gone++ }, baseUrl = "https://api.opendesk.sh/", document = { "<p>hello</p>" })
 
-    private class Req(val target: String, val gesture: Boolean) : WebResourceRequest {
+    private class Req(val target: String, val gesture: Boolean, val main: Boolean = true) : WebResourceRequest {
         override fun getUrl() = android.net.Uri.parse(target)
-        override fun isForMainFrame() = true
+        override fun isForMainFrame() = main
         override fun isRedirect() = false
         override fun hasGesture() = gesture
         override fun getMethod() = "GET"
@@ -60,9 +60,23 @@ class EmailWebViewTest {
 
     @Test fun everySubresourceIsAnsweredByTheFetcher() {
         val web = WebView(context)
-        val script = client.shouldInterceptRequest(web, Req("https://evil.example/x.js", gesture = false))
+        val script = client.shouldInterceptRequest(web, Req("https://evil.example/x.js", gesture = false))!!
         assertEquals(403, script.statusCode)
-        assertEquals(403, client.shouldInterceptRequest(web, Req("file:///etc/passwd", gesture = false)).statusCode)
+        assertEquals(403, client.shouldInterceptRequest(web, Req("file:///etc/passwd", gesture = false))!!.statusCode)
+    }
+
+    @Test fun theDocumentItselfIsNeverAnsweredWithTheFetchersEmpty403() {
+        val web = WebView(context)
+        // The data document is the engine's to render: no response of ours, no network.
+        assertEquals(null, client.shouldInterceptRequest(web, Req("data:text/html;charset=utf-8,%3Cp%3Ehi", gesture = false)))
+        assertEquals(null, client.shouldInterceptRequest(web, Req("about:blank", gesture = false)))
+        // A reload or restore asks for the base address: that is this same document, served from memory.
+        val page = client.shouldInterceptRequest(web, Req("https://api.opendesk.sh/", gesture = false))!!
+        assertEquals(200, page.statusCode); assertEquals("text/html", page.mimeType)
+        assertEquals("<p>hello</p>", page.data.readBytes().toString(Charsets.UTF_8))
+        // Any other page is still blocked, and so is a sub-resource under the base address.
+        assertEquals(403, client.shouldInterceptRequest(web, Req("https://api.opendesk.sh/v1/tickets", gesture = false))!!.statusCode)
+        assertEquals(403, client.shouldInterceptRequest(web, Req("https://api.opendesk.sh/", gesture = false, main = false))!!.statusCode)
     }
 
     @Test fun renderProcessGoneShowsAPlaceholder() {
