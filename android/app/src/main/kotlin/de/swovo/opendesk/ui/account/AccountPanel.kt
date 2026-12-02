@@ -1,5 +1,17 @@
 package de.swovo.opendesk.ui.account
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Workspaces
+import de.swovo.opendesk.ui.components.MenuDivider
+import de.swovo.opendesk.ui.components.MenuGroup
+import de.swovo.opendesk.ui.components.MenuItems
+import de.swovo.opendesk.ui.components.MenuRow
+import de.swovo.opendesk.ui.components.MenuTone
+import de.swovo.opendesk.ui.components.PageHeader
 import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -60,30 +72,35 @@ fun AccountPanel(
     val others = state.accounts.filter { it.id != state.activeAccountId }
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
-            Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(stringResource(R.string.account_title), style = MaterialTheme.typography.titleLarge)
-            if (active != null) AccountRow(active, selected = true, tag = "account-active", onClick = null)
-            if (others.isNotEmpty()) {
-                Text(stringResource(R.string.account_others), style = MaterialTheme.typography.labelMedium, color = colors.fg3, modifier = Modifier.padding(top = 12.dp))
-                for (account in others) {
+            PageHeader(stringResource(R.string.account_title))
+            if (active != null) MenuGroup(null) { AccountRow(active, selected = true, tag = "account-active", onClick = null) }
+            if (others.isNotEmpty()) MenuGroup(stringResource(R.string.account_others)) {
+                MenuItems(others) { account ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { AccountRow(account, selected = false, tag = "account-${account.userId}", onClick = { actions.onSwitch(account) }) }
-                        TextLink(stringResource(R.string.account_sign_out), { actions.onSignOut(account) }, tag = "sign-out-${account.userId}")
+                        TextLink(stringResource(R.string.account_sign_out), { actions.onSignOut(account) }, modifier = Modifier.padding(end = 8.dp), tag = "sign-out-${account.userId}")
                     }
                 }
             }
             val full = state.accounts.size >= AccountKeyring.MAX_ACCOUNTS
-            TextLink(stringResource(R.string.account_add), { if (!full) actions.onAdd() }, modifier = Modifier.padding(top = 12.dp), tag = "account-add")
-            if (full) Text(stringResource(R.string.account_add_full, AccountKeyring.MAX_ACCOUNTS), style = MaterialTheme.typography.bodySmall, color = colors.fg3, modifier = Modifier.testTag("account-full"))
-            actions.onSpaces?.let { TextLink(stringResource(R.string.nav_spaces), it, tag = "account-spaces") }
+            MenuGroup(null, footer = if (full) stringResource(R.string.account_add_full, AccountKeyring.MAX_ACCOUNTS) else null, footerTag = "account-full") {
+                MenuRow(stringResource(R.string.account_add), icon = Icons.Outlined.Add, tag = "account-add", onClick = { if (!full) actions.onAdd() })
+                actions.onSpaces?.let { MenuDivider(); MenuRow(stringResource(R.string.nav_spaces), icon = Icons.Outlined.Workspaces, chevron = true, tag = "account-spaces", onClick = it) }
+            }
             if (pushStatus != null) PushCard(pushStatus, onEnablePush)
-            TextLink(stringResource(R.string.account_change_password), actions.onChangePassword, tag = "account-change-password")
-            if (onAddPasskey != null) TextLink(stringResource(R.string.passkey_add), onAddPasskey, tag = "account-add-passkey")
-            if (message != null) Text(message, style = MaterialTheme.typography.bodyMedium, color = colors.fg3, modifier = Modifier.testTag("account-message"))
-            if (active != null) TextLink(stringResource(R.string.account_sign_out_of, active.displayName), { actions.onSignOut(active) }, tag = "account-sign-out")
-            if (state.accounts.size > 1) TextLink(stringResource(R.string.account_sign_out_all), actions.onSignOutAll, tag = "account-sign-out-all")
+            MenuGroup(null) {
+                MenuRow(stringResource(R.string.account_change_password), icon = Icons.Outlined.Lock, chevron = true, tag = "account-change-password", onClick = actions.onChangePassword)
+                if (onAddPasskey != null) { MenuDivider(); MenuRow(stringResource(R.string.passkey_add), icon = Icons.Outlined.Key, chevron = true, tag = "account-add-passkey", onClick = onAddPasskey) }
+            }
+            if (message != null) Text(message, style = MaterialTheme.typography.bodyMedium, color = colors.fg3, modifier = Modifier.padding(horizontal = 20.dp).testTag("account-message"))
+            MenuGroup(null) {
+                if (active != null) MenuRow(stringResource(R.string.account_sign_out_of, active.displayName), icon = Icons.AutoMirrored.Outlined.Logout, tone = MenuTone.Danger, tag = "account-sign-out", onClick = { actions.onSignOut(active) })
+                if (active != null && state.accounts.size > 1) MenuDivider()
+                if (state.accounts.size > 1) MenuRow(stringResource(R.string.account_sign_out_all), icon = Icons.AutoMirrored.Outlined.Logout, tone = MenuTone.Danger, tag = "account-sign-out-all", onClick = actions.onSignOutAll)
+            }
         }
     }
 }
@@ -92,8 +109,7 @@ fun AccountPanel(
 @Composable
 private fun PushCard(status: PushManager.Status, onEnable: () -> Unit) {
     val colors = OpendeskTheme.colors
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.push_card_title), style = MaterialTheme.typography.labelMedium, color = colors.fg3)
+    MenuGroup(stringResource(R.string.push_card_title)) { Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         when (status) {
             PushManager.Status.Enabled -> Text(stringResource(R.string.push_on), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("push-on"))
             PushManager.Status.NeedsPermission -> {
@@ -103,16 +119,16 @@ private fun PushCard(status: PushManager.Status, onEnable: () -> Unit) {
             PushManager.Status.Off -> Text(stringResource(R.string.push_off), style = MaterialTheme.typography.bodyMedium, color = colors.fg3, modifier = Modifier.testTag("push-off"))
             PushManager.Status.Unconfigured -> Text(stringResource(R.string.push_unconfigured), style = MaterialTheme.typography.bodyMedium, color = colors.fg3, modifier = Modifier.testTag("push-unconfigured"))
         }
-    }
+    } }
 }
 
 @Composable
 private fun AccountRow(account: DeviceAccount, selected: Boolean, tag: String, onClick: (() -> Unit)?) {
     val colors = OpendeskTheme.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(MaterialTheme.shapes.small)
+        Modifier.fillMaxWidth().heightIn(min = 64.dp)
             .then(if (onClick != null) Modifier.tap(onClick = onClick) else Modifier)
-            .padding(vertical = 8.dp).testTag(tag),
+            .padding(horizontal = 16.dp, vertical = 8.dp).testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

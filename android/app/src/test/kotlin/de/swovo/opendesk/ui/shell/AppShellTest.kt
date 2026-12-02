@@ -39,22 +39,23 @@ class AppShellTest {
     fun compactShowsTheBottomBarWithTheDailyTabs() {
         show(400f)
         only("nav-bar")
-        for (s in listOf(Section.Inbox, Section.Notifications, Section.Mail, Section.Contacts, Section.Settings)) rule.onNodeWithTag("nav-item-${s.name}").assertExists()
-        for (s in listOf(Section.Spaces, Section.KnowledgeBase, Section.Wiki, Section.Reports)) rule.onAllNodesWithTag("nav-item-${s.name}").assertCountEquals(0)
+        for (s in listOf(Section.Inbox, Section.Notifications, Section.Mail, Section.Contacts, Section.More)) rule.onNodeWithTag("nav-item-${s.name}").assertExists()
+        for (s in listOf(Section.Spaces, Section.KnowledgeBase, Section.Wiki, Section.Reports, Section.Settings)) rule.onAllNodesWithTag("nav-item-${s.name}").assertCountEquals(0)
     }
 
     @Test
     fun mediumShowsTheRailWithEverySection() {
         show(700f)
         only("nav-rail")
-        for (s in Section.entries) rule.onNodeWithTag("nav-item-${s.name}").assertExists()
+        for (s in Section.entries.filter { !it.phoneOnly }) rule.onNodeWithTag("nav-item-${s.name}").assertExists()
+        rule.onAllNodesWithTag("nav-item-More").assertCountEquals(0)
     }
 
     @Test
     fun expandedShowsTheDrawerAtThePaneWidth() {
         show(1000f)
         only("nav-drawer")
-        for (s in Section.entries) rule.onNodeWithTag("nav-item-${s.name}").assertExists()
+        for (s in Section.entries.filter { !it.phoneOnly }) rule.onNodeWithTag("nav-item-${s.name}").assertExists()
         rule.onNodeWithTag("nav-drawer").assertWidthIsEqualTo(240.dp) // --pane-nav: 15rem
     }
 
@@ -64,5 +65,16 @@ class AppShellTest {
         rule.onNodeWithTag("nav-item-Inbox").assertIsSelected()
         rule.onNodeWithTag("nav-item-Wiki").performClick()
         rule.onNodeWithTag("nav-item-Wiki").assertIsSelected()
+    }
+
+    @Test
+    fun moreOnAPhoneListsTheOtherSectionsAndOpeningOneKeepsMoreLit() {
+        show(400f)
+        rule.onNodeWithTag("nav-item-More").performClick()
+        rule.onNodeWithTag("more-screen").assertExists()
+        for (s in listOf(Section.Spaces, Section.KnowledgeBase, Section.Wiki, Section.Reports, Section.Settings)) rule.onNodeWithTag("more-${s.name}").assertExists()
+        rule.onNodeWithTag("more-Wiki").performClick()
+        rule.onAllNodesWithTag("more-screen").assertCountEquals(0)
+        rule.onNodeWithTag("nav-item-More").assertIsSelected()
     }
 }

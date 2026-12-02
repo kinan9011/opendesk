@@ -4,9 +4,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,9 +51,9 @@ fun navLayoutFor(windowSizeClass: WindowSizeClass): NavigationSuiteType = when {
     else -> NavigationSuiteType.NavigationBar
 }
 
-/** The sections a layout shows: the phone's tabs in the bar, every section otherwise. */
+/** The sections a layout shows: the phone's tabs (ending in More) in the bar, every section but More otherwise. */
 fun sectionsFor(layout: NavigationSuiteType, hidden: Set<Section> = emptySet()): List<Section> =
-    (if (layout == NavigationSuiteType.NavigationBar) Section.entries.filter { it.compact } else Section.entries).filter { it !in hidden }
+    (if (layout == NavigationSuiteType.NavigationBar) Section.entries.filter { it.compact } else Section.entries.filter { !it.phoneOnly }).filter { it !in hidden }
 
 /** Tags of the navigation component per layout, for tests and accessibility services. */
 fun navTagFor(layout: NavigationSuiteType): String = when (layout) {
@@ -78,6 +83,11 @@ fun AppShell(
     // A section the window hides (the demo's unfinished ones, Mail without Collab) is never opened by a link, a key or a push: the request is used up.
     androidx.compose.runtime.LaunchedEffect(requestedSection) { if (requestedSection != null) { if (requestedSection !in hidden) selected = requestedSection; onSectionRequestHandled() } }
     val layout = navLayoutFor(windowSizeClass)
+    val phone = layout == NavigationSuiteType.NavigationBar
+    // More exists only on a phone: a window that grows into a rail or drawer (unfolding) shows the inbox instead of an empty slot.
+    val shown = if (selected.phoneOnly && !phone) Section.Inbox else selected
+    // A section the bar has no tab for was opened from More: Back goes there.
+    androidx.activity.compose.BackHandler(enabled = phone && !shown.compact) { selected = Section.More }
     val colors = OpendeskTheme.colors
     val chrome = colors.chrome
     Surface(modifier = modifier.fillMaxSize(), color = chrome, contentColor = colors.fg) {
@@ -106,7 +116,7 @@ fun AppShell(
                         }
                         lastGroup = section.group
                         NavigationSuiteItem(
-                            selected = section == selected,
+                            selected = section == (if (phone) shown.phoneTab else shown),
                             onClick = { selected = section },
                             icon = { Icon(section.icon, contentDescription = null) },
                             label = { Text(stringResource(section.label)) },
@@ -120,15 +130,24 @@ fun AppShell(
         ) {
             // A phone's content runs edge to edge; beside a rail or drawer it is a white panel
             // inset in the frame.
+            // Edge to edge: the system bars draw over the window, so the shell keeps content out of them. On a phone the
+            // panel itself runs under the status bar (it takes the panel's colour) and its content starts below it; beside
+            // a rail or drawer the inset frame is moved down by the status bar and cutout instead.
             val inset = layout != NavigationSuiteType.NavigationBar
-            Row(Modifier.fillMaxSize().then(if (inset) Modifier.padding(end = 8.dp, top = 8.dp, bottom = 8.dp) else Modifier), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val safeTop = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+            Row(
+                Modifier.fillMaxSize().then(if (inset) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End)).padding(end = 8.dp, top = 8.dp, bottom = 8.dp) else Modifier),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Surface(
                     modifier = Modifier.weight(1f).fillMaxSize().testTag("panel"),
                     color = colors.surface,
                     shape = if (inset) RoundedCornerShape(Radius.Panel) else RoundedCornerShape(0.dp),
                     border = if (inset) androidx.compose.foundation.BorderStroke(1.dp, colors.line) else null,
                 ) {
-                    sectionContent(selected)
+                    Box(Modifier.fillMaxSize().then(if (inset) Modifier else Modifier.windowInsetsPadding(safeTop))) {
+                        if (shown == Section.More) MoreScreen(hidden, onOpen = { selected = it }) else sectionContent(shown)
+                    }
                 }
                 if (endPane != null && layout == NavigationSuiteType.NavigationDrawer) Surface(
                     modifier = Modifier.width(360.dp).fillMaxSize().testTag("end-pane"), color = colors.surface, shape = RoundedCornerShape(Radius.Panel),

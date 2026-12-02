@@ -28,13 +28,10 @@ data class PickerOption(val id: String, val label: String, val selected: Boolean
 fun PickerContent(title: String, options: List<PickerOption>, onPick: (PickerOption) -> Unit) {
     Surface(shape = RoundedCornerShape(Radius.Panel), color = OpendeskTheme.colors.raised, modifier = Modifier.testTag("picker")) {
         androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             LazyColumn(Modifier.heightIn(max = 420.dp)) {
                 items(options, key = { it.id }) { o ->
-                    Row(Modifier.fillMaxWidth().tap { onPick(o) }.padding(horizontal = 20.dp, vertical = 12.dp).testTag("pick-${o.id}"), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        Text(o.label, style = MaterialTheme.typography.bodyMedium, color = if (o.selected) OpendeskTheme.colors.fg else OpendeskTheme.colors.fg2)
-                        if (o.selected) Text("✓", color = OpendeskTheme.colors.fg)
-                    }
+                    MenuRow(o.label, checked = o.selected, selected = o.selected, tag = "pick-${o.id}", onClick = { onPick(o) })
                 }
             }
         }

@@ -34,8 +34,8 @@ class DemoCoverageTest {
     @get:Rule val rule = createComposeRule()
     private val context: android.content.Context get() = androidx.test.core.app.ApplicationProvider.getApplicationContext()
     @Test fun everySectionIsCompleteOrHiddenNeverBothAndACompleteOneHasItsScreenInTheDriveTest() {
-        for (s in Section.entries) assertTrue("$s is exactly one of complete and hidden", (s in DemoSections.complete) != (s in DemoSections.hidden))
-        assertEquals(Section.entries.toSet(), DemoSections.complete + DemoSections.hidden)
+        for (s in Section.entries.filter { !it.phoneOnly }) assertTrue("$s is exactly one of complete and hidden", (s in DemoSections.complete) != (s in DemoSections.hidden))
+        assertEquals(Section.entries.filter { !it.phoneOnly }.toSet(), DemoSections.complete + DemoSections.hidden)
         assertEquals("DemoSectionDriveTest renders every complete section for real", DemoSections.complete, DemoSectionDriveTest.screens.keys)
     }
 

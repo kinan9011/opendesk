@@ -78,7 +78,7 @@ class DemoFrameTest {
     }
 
     @Test fun theSectionsTheDemoHasNotFinishedAreHiddenAndNothingElseIs() {
-        assertEquals(Section.entries.toSet(), DemoSections.hidden + DemoSections.complete)
+        assertEquals(Section.entries.filter { !it.phoneOnly }.toSet(), DemoSections.hidden + DemoSections.complete)
         assertTrue(DemoSections.hidden.intersect(DemoSections.complete).isEmpty())
         assertFalse(Section.Inbox in DemoSections.hidden)
         assertEquals(setOf(Section.Spaces, Section.Mail), DemoSections.hidden)

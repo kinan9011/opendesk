@@ -1,5 +1,14 @@
 package de.swovo.opendesk.ui.spaces
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Business
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.Mail
+import androidx.compose.material.icons.outlined.Workspaces
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import de.swovo.opendesk.ui.components.MenuRow
 import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -86,17 +95,17 @@ fun SpaceSwitcherContent(spaces: List<Space>, activeId: String?, workspaces: Lis
     val c = OpendeskTheme.colors
     Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(Radius.Panel), color = c.raised, modifier = Modifier.testTag("space-switcher")) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
-            Text(stringResource(R.string.spaces_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            spaces.forEach { s -> Text((if (s.id == activeId) "✓ " else "") + s.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().tap { onSpace(s.id) }.padding(horizontal = 20.dp, vertical = 12.dp).testTag("switch-space-${s.id}")) }
-            Text(stringResource(R.string.spaces_new), style = MaterialTheme.typography.bodyMedium, color = c.info, modifier = Modifier.fillMaxWidth().tap(onClick = onNew).padding(horizontal = 20.dp, vertical = 12.dp).testTag("switch-new"))
+            Text(stringResource(R.string.spaces_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            spaces.forEach { s -> MenuRow(s.name, icon = Icons.Outlined.Workspaces, checked = s.id == activeId, selected = s.id == activeId, tag = "switch-space-${s.id}", onClick = { onSpace(s.id) }) }
+            MenuRow(stringResource(R.string.spaces_new), icon = Icons.Outlined.Add, tag = "switch-new", onClick = onNew)
             if (workspaces.size > 1) {
-                Text(stringResource(R.string.spaces_workspaces), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                workspaces.forEach { (id, name) -> Text((if (id == currentWorkspaceId) "✓ " else "") + name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().tap { onWorkspace(id) }.padding(horizontal = 20.dp, vertical = 12.dp).testTag("switch-workspace-$id")) }
+                Text(stringResource(R.string.spaces_workspaces), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp).semantics { heading() })
+                workspaces.forEach { (id, name) -> MenuRow(name, icon = Icons.Outlined.Business, checked = id == currentWorkspaceId, selected = id == currentWorkspaceId, tag = "switch-workspace-$id", onClick = { onWorkspace(id) }) }
             }
             if (showEverywhere) {
-                Text(stringResource(R.string.spaces_everywhere), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                Text(stringResource(R.string.spaces_everywhere_mine), modifier = Modifier.fillMaxWidth().tap { onEverywhere(EverywhereList.Mine) }.padding(horizontal = 20.dp, vertical = 12.dp).testTag("switch-everywhere-mine"))
-                Text(stringResource(R.string.spaces_everywhere_mail), modifier = Modifier.fillMaxWidth().tap { onEverywhere(EverywhereList.Mail) }.padding(horizontal = 20.dp, vertical = 12.dp).testTag("switch-everywhere-mail"))
+                Text(stringResource(R.string.spaces_everywhere), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp).semantics { heading() })
+                MenuRow(stringResource(R.string.spaces_everywhere_mine), icon = Icons.Outlined.Inbox, tag = "switch-everywhere-mine", onClick = { onEverywhere(EverywhereList.Mine) })
+                MenuRow(stringResource(R.string.spaces_everywhere_mail), icon = Icons.Outlined.Mail, tag = "switch-everywhere-mail", onClick = { onEverywhere(EverywhereList.Mail) })
             }
         }
     }

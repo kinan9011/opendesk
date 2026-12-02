@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -43,11 +44,11 @@ fun AppRoot(
     val colors = OpendeskTheme.colors
     Surface(modifier = Modifier.fillMaxSize(), color = colors.surface, contentColor = colors.fg) {
         when (val phase = state.phase) {
-            Phase.Launching -> Column(Modifier.fillMaxSize().testTag("phase-launching"), Arrangement.Center, Alignment.CenterHorizontally) {
+            Phase.Launching -> Column(Modifier.fillMaxSize().safeDrawingPadding().testTag("phase-launching"), Arrangement.Center, Alignment.CenterHorizontally) {
                 de.swovo.opendesk.ui.components.Busy(color = colors.fg3)
             }
             Phase.SignedOut -> signedOut()
-            is Phase.Unreachable -> Column(Modifier.fillMaxSize().padding(24.dp).testTag("phase-unreachable"), Arrangement.Center, Alignment.CenterHorizontally) {
+            is Phase.Unreachable -> Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp).testTag("phase-unreachable"), Arrangement.Center, Alignment.CenterHorizontally) {
                 Text(stringResource(R.string.unreachable_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
                 Text(phase.message, style = MaterialTheme.typography.bodyMedium, color = colors.fg3, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
                 Button(onClick = onRetry, colors = ButtonDefaults.buttonColors(containerColor = colors.inverse, contentColor = colors.inverseFg)) {
@@ -63,7 +64,7 @@ fun AppRoot(
 @Composable
 private fun WorkspacePicker(memberships: List<Membership>, onSelect: (Membership) -> Unit) {
     val colors = OpendeskTheme.colors
-    Column(Modifier.fillMaxSize().padding(24.dp).testTag("phase-workspaces"), Arrangement.Center) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp).testTag("phase-workspaces"), Arrangement.Center) {
         Text(stringResource(R.string.workspace_pick_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         Text(stringResource(R.string.workspace_pick_body), style = MaterialTheme.typography.bodyMedium, color = colors.fg3, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
         LazyColumn {

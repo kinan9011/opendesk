@@ -4,6 +4,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.computeWindowSizeClass
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class NavLayoutTest {
@@ -38,13 +39,16 @@ class NavLayoutTest {
     }
 
     @Test
-    fun theBarCarriesThePhoneTabsAndTheRestEverySection() {
+    fun theBarCarriesThePhoneTabsAndTheRestEverySectionButMore() {
         assertEquals(
-            listOf(Section.Inbox, Section.Notifications, Section.Mail, Section.Contacts, Section.Settings),
+            listOf(Section.Inbox, Section.Notifications, Section.Mail, Section.Contacts, Section.More),
             sectionsFor(NavigationSuiteType.NavigationBar),
         )
-        assertEquals("mail is hidden while the workspace has no Collab", listOf(Section.Inbox, Section.Notifications, Section.Contacts, Section.Settings), sectionsFor(NavigationSuiteType.NavigationBar, setOf(Section.Mail)))
+        assertEquals("mail is hidden while the workspace has no Collab", listOf(Section.Inbox, Section.Notifications, Section.Contacts, Section.More), sectionsFor(NavigationSuiteType.NavigationBar, setOf(Section.Mail)))
         assertEquals(9, sectionsFor(NavigationSuiteType.NavigationRail).size)
         assertEquals(9, sectionsFor(NavigationSuiteType.NavigationDrawer).size)
+        assertFalse("More is the phone's tab only", Section.More in sectionsFor(NavigationSuiteType.NavigationRail))
+        assertEquals("a section the bar has no tab for lights More", Section.More, Section.Wiki.phoneTab)
+        assertEquals(Section.Inbox, Section.Inbox.phoneTab)
     }
 }

@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -31,8 +32,13 @@ import de.swovo.opendesk.core.settings.SettingsCatalog
 import de.swovo.opendesk.core.settings.SettingsContext
 import de.swovo.opendesk.core.settings.SettingsGroup
 import de.swovo.opendesk.core.settings.SettingsPage
+import de.swovo.opendesk.R
 import de.swovo.opendesk.ui.components.EmptyState
 import de.swovo.opendesk.ui.components.ListDetailHost
+import de.swovo.opendesk.ui.components.MenuGroup
+import de.swovo.opendesk.ui.components.MenuItems
+import de.swovo.opendesk.ui.components.MenuRow
+import de.swovo.opendesk.ui.components.PageHeader
 import de.swovo.opendesk.ui.theme.OpendeskTheme
 
 /** One row of the settings menu: a heading or a page. The id of a page is its catalog id (`me/profile`, `ws/members`). */
@@ -54,23 +60,29 @@ fun menuEntries(ctx: SettingsContext): List<MenuEntry> = buildList {
     }
 }
 
-/** The menu on its own (tested directly). Rows are keyed by page id, headings by their title. */
+/** The menu on its own (tested directly). A group per heading: a card of rows with hairlines, each row an icon tile, the page's title and a chevron. Rows are tagged by page id. */
 @Composable
 fun SettingsMenu(entries: List<MenuEntry>, selected: String?, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
-    val colors = OpendeskTheme.colors
-    LazyColumn(modifier.fillMaxSize().testTag("settings-menu"), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
-        items(entries, key = { e -> when (e) { is MenuEntry.Heading -> "h:${e.title}"; is MenuEntry.Page -> "p:${e.id}" } }) { e ->
-            when (e) {
-                is MenuEntry.Heading -> Text(e.title, style = MaterialTheme.typography.labelMedium, color = colors.fg3, modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp).semantics { heading() })
-                is MenuEntry.Page -> Text(
-                    e.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (e.id == selected) colors.fg else colors.fg2,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .tap(role = Role.Button) { onOpen(e.id) }
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
-                        .testTag("settings-menu-${e.id.replace('/', '-')}"),
-                )
+    val groups = remember(entries) {
+        buildList<Pair<String?, List<MenuEntry.Page>>> {
+            var title: String? = null
+            var rows = mutableListOf<MenuEntry.Page>()
+            fun flush() { if (rows.isNotEmpty() || title != null) add(title to rows.toList()) }
+            for (e in entries) when (e) {
+                is MenuEntry.Heading -> { flush(); title = e.title; rows = mutableListOf() }
+                is MenuEntry.Page -> rows += e
+            }
+            flush()
+        }
+    }
+    LazyColumn(modifier.fillMaxSize().testTag("settings-menu"), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item(key = "title") { PageHeader(stringResource(R.string.nav_settings)) }
+        items(groups, key = { (title, rows) -> "h:${title ?: rows.firstOrNull()?.id}" }) { (title, rows) ->
+            MenuGroup(title) {
+                MenuItems(rows) { e ->
+                    val (icon, tone) = settingsIcon(e.id)
+                    MenuRow(e.title, icon = icon, tone = tone, chevron = true, selected = e.id == selected, tag = "settings-menu-${e.id.replace('/', '-')}", onClick = { onOpen(e.id) })
+                }
             }
         }
     }

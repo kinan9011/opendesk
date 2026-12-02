@@ -1,5 +1,6 @@
 package de.swovo.opendesk.ui.inbox
 
+import de.swovo.opendesk.ui.components.MenuRow
 import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -65,17 +66,11 @@ fun ScopePickerContent(current: InboxScope, counts: TicketCounts?, lookups: Work
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp).padding(vertical = 8.dp)) {
             items(entries) { entry ->
                 when (entry) {
-                    is Entry.Header -> Text(entry.text, style = MaterialTheme.typography.labelSmall, color = OpendeskTheme.colors.fg3, modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp))
-                    is Entry.Item -> {
-                        val here = sameList(entry.scope, current)
-                        Row(
-                            Modifier.fillMaxWidth().tap { onPick(entry.scope) }.padding(horizontal = 20.dp, vertical = 12.dp).testTag("scope-${entry.scope.key}"),
-                            Arrangement.SpaceBetween, Alignment.CenterVertically,
-                        ) {
-                            Text(entry.title, style = MaterialTheme.typography.bodyMedium, color = if (here) OpendeskTheme.colors.fg else OpendeskTheme.colors.fg2)
-                            if (entry.count != null && entry.count > 0) Text(entry.count.toString(), style = MaterialTheme.typography.labelMedium, color = OpendeskTheme.colors.fg3)
-                        }
-                    }
+                    is Entry.Header -> Text(entry.text, style = MaterialTheme.typography.labelSmall, color = OpendeskTheme.colors.fg3, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
+                    is Entry.Item -> MenuRow(
+                        entry.title, trailing = entry.count?.takeIf { it > 0 }?.toString(), selected = sameList(entry.scope, current),
+                        tag = "scope-${entry.scope.key}", onClick = { onPick(entry.scope) },
+                    )
                 }
             }
         }
