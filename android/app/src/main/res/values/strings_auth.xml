@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">
+    <string name="auth_hero_title">Every conversation, shared with your team.</string>
+    <string name="auth_all_options">All sign-in options</string>
+    <string name="auth_continue_email">Continue with email</string>
+    <string name="auth_server_cloud">Cloud</string>
+    <string name="auth_server_self_hosted">Self-hosted</string>
+    <string name="auth_server_chip_description">Server: %1$s. Change server</string>
+    <string name="notifications_all">All</string>
+    <string name="notifications_all_caught_up">All caught up</string>
+    <string name="notifications_unread_count">%1$d unread</string>
+    <string name="notifications_unread_with_count">Unread %1$d</string>
+    <string name="notifications_mark_read">Mark read</string>
+    <string name="notifications_settings">Notification settings</string>
+    <string name="notifications_today">Today</string>
+    <string name="notifications_yesterday">Yesterday</string>
+    <string name="notifications_empty_unread_body">Nothing unread. New assignments, mentions and replies show up here.</string>
+    <string name="notifications_show_all">Show all</string>
+    <string name="notifications_choose">Choose what you hear about</string>
+    <string name="account_accounts">Accounts</string>
+    <string name="account_add_subtitle">Stay signed in to both and switch here</string>
+    <string name="account_switcher_subtitle">Every account stays signed in. Switching opens its workspace and notifications.</string>
+    <string name="account_availability_online">Online</string>
+    <string name="account_availability_away">Away</string>
+    <string name="account_availability_offline">Offline</string>
+    <string name="account_delete">Delete account</string>
+    <string name="account_version">opendesk %1$s · %2$s</string>
+</resources>

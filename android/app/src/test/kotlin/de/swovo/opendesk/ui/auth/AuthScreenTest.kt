@@ -172,7 +172,6 @@ class AuthScreenTest {
         val opened = mutableListOf<String>()
         rule.setContent { OpendeskTheme { AuthHost(actions, FakeCheck, onOpenBrowser = { opened += it }) } }
         rule.onNodeWithText("Continue with Google").assertIsDisplayed()
-        rule.onNodeWithTag("or-divider").assertIsDisplayed()
         click("provider-github")
         assertEquals(listOf("https://api.example/v1/auth/oauth/github/start"), opened)
         assertTrue(actions.calls.contains("oauthStart:github"))
@@ -364,7 +363,7 @@ class AuthScreenTest {
     @Test fun addingAnAccountHasItsOwnTitleAndAClose() {
         var closed = false
         show(FakeActions(AuthConfig()), adding = true, onClose = { closed = true })
-        rule.onNodeWithTag("auth-title").assertTextEquals("Add another account")
+        rule.onNodeWithTag("hero-title").assertTextEquals("Add another account")
         click("close")
         assertTrue(closed)
     }
