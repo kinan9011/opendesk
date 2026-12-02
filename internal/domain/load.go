@@ -82,7 +82,7 @@ var TicketSelect = `SELECT t.id, t.number, t.alias, t.subject, t.status, t.prior
 	t.sla_policy_id, t.first_response_due_at, t.resolution_due_at, t.first_responded_at, t.solved_at, t.snoozed_until,
 	t.last_message_at, t.last_customer_message_at, t.waiting_since, t.unanswered_count, t.last_message_preview, t.message_count, t.spam,
 	t.csat_score, t.csat_comment, t.custom, t.fields, t.created_at, t.updated_at,
-	t.brand_id, t.widget_id, t.origin_mailbox_id, t.received_at, t.page_url, t.routed, t.visitor_read_at,
+	t.brand_id, t.widget_id, t.origin_mailbox_id, t.received_at, t.reply_alias, t.page_url, t.routed, t.visitor_read_at,
 	c.id, c.email, c.name, c.avatar_url,
 	u.id, u.name, u.email, u.avatar_url,
 	` + TagRefsSQL("ticket_tags", "lt.ticket_id = t.id") + `,
@@ -156,7 +156,7 @@ func ScanTicket(row pgx.Row) (Ticket, error) {
 		&slaID, &frDue, &resDue, &t.FirstRespondedAt, &t.SolvedAt, &t.SnoozedUntil,
 		&t.LastMessageAt, &t.LastCustomerMessageAt, &t.WaitingSince, &t.UnansweredCount, &t.LastMessagePreview, &t.MessageCount, &t.Spam,
 		&csatScore, &csatComment, &t.Custom, &t.Fields, &t.CreatedAt, &t.UpdatedAt,
-		&t.BrandID, &t.WidgetID, &t.OriginMailboxID, &t.ReceivedAt, &t.PageURL, &t.Routed, &t.VisitorReadAt,
+		&t.BrandID, &t.WidgetID, &t.OriginMailboxID, &t.ReceivedAt, &t.ReplyAlias, &t.PageURL, &t.Routed, &t.VisitorReadAt,
 		&cID, &cEmail, &cName, &cAvatar, &uID, &uName, &uEmail, &uAvatar, &tags, &skills, &lastNote)
 	if err != nil {
 		return t, err

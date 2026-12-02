@@ -92,7 +92,7 @@ func Load(ctx context.Context, q db.Querier, cfg *config.Config, ref Ref) (*Cont
 		var fields []byte
 		var tBrand uuid.UUID
 		var tTeam, tMailbox *uuid.UUID
-		err := q.QueryRow(ctx, `SELECT number, subject, status, priority, channel, created_at, fields, brand_id, team_id, mailbox_id, contact_id, received_at
+		err := q.QueryRow(ctx, `SELECT number, subject, status, priority, channel, created_at, fields, brand_id, team_id, mailbox_id, contact_id, COALESCE(reply_alias, received_at)
 			FROM tickets WHERE workspace_id = $1 AND id = $2`, ref.WorkspaceID, *ref.TicketID).
 			Scan(&number, &subject, &status, &priority, &channel, &created, &fields, &tBrand, &tTeam, &tMailbox, &contactID, &receivedAt)
 		if err != nil {

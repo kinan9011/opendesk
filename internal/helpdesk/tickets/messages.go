@@ -38,6 +38,7 @@ type MessageInput struct {
 	AttachmentIDs []string          `json:"attachment_ids,omitempty" maxItems:"20"`
 	Status        *string           `json:"status,omitempty" enum:"open,pending,on_hold,solved,closed" doc:"Applied after the message is added"`
 	MailboxID     string            `json:"mailbox_id,omitempty" doc:"Replies: send from this address of the ticket's brand (the caller must be allowed to send from it); it becomes the ticket's reply address"`
+	FromAlias     string            `json:"from_alias,omitempty" maxLength:"254" doc:"Email replies: answer as this address, the reply address's own or one of its aliases; the ticket keeps it for its next replies"`
 	FromNoteID    string            `json:"from_note_id,omitempty" doc:"Replies: an internal note of yours, without files, this reply is written from. The note stays as a marker pointing at the reply; only admins read what it said"`
 	FromAccount   *FromAccountInput `json:"from_account,omitempty" doc:"Email replies: send from one of your own Collab addresses instead of the ticket's reply address, which stays as it is"`
 	SavedReplyIDs []string          `json:"saved_reply_ids,omitempty" maxItems:"10" doc:"Saved replies used in this message: their actions apply to the ticket once it is added"`
@@ -245,8 +246,8 @@ func PostMessage(ctx context.Context, tx pgx.Tx, d *deps.Deps, p *auth.Principal
 		switch {
 		case b.Kind != "reply":
 			return domain.Message{}, httpx.Validation("from_account applies to replies")
-		case strings.TrimSpace(b.MailboxID) != "":
-			return domain.Message{}, httpx.Validation("send from mailbox_id or from_account, not both")
+		case strings.TrimSpace(b.MailboxID) != "" || strings.TrimSpace(b.FromAlias) != "":
+			return domain.Message{}, httpx.Validation("send from mailbox_id, from_alias or from_account, not together")
 		case channel != domain.ChannelEmail:
 			return domain.Message{}, httpx.Validation("from_account applies to email tickets")
 		}
@@ -316,6 +317,29 @@ func PostMessage(ctx context.Context, tx pgx.Tx, d *deps.Deps, p *auth.Principal
 		mailboxID = reply
 		if err := tx.QueryRow(ctx, `SELECT email, display_name FROM mailboxes WHERE workspace_id = $1 AND id = $2`, wid, *reply).
 			Scan(&mailboxEmail, &mailboxName); err != nil {
+			return domain.Message{}, err
+		}
+	}
+	if fa := strings.ToLower(strings.TrimSpace(b.FromAlias)); fa != "" {
+		if b.Kind != "reply" || channel != domain.ChannelEmail || mailboxID == nil {
+			return domain.Message{}, httpx.Validation("from_alias applies to email replies")
+		}
+		// "" is the address itself; anything else must be one of its aliases.
+		var ok bool
+		if err := tx.QueryRow(ctx, `SELECT lower(email) = $3 OR $3 = ANY(aliases) FROM mailboxes WHERE workspace_id = $1 AND id = $2`,
+			wid, *mailboxID, fa).Scan(&ok); err != nil {
+			return domain.Message{}, err
+		}
+		if !ok {
+			return domain.Message{}, httpx.Validation("from_alias must be the reply address or one of its aliases")
+		}
+		if strings.EqualFold(fa, str(mailboxEmail)) {
+			fa = ""
+		}
+		if _, err := tx.Exec(ctx, `UPDATE tickets SET reply_alias = $3, updated_at = now() WHERE workspace_id = $1 AND id = $2`, wid, tid, fa); err != nil {
+			return domain.Message{}, err
+		}
+		if err := domain.PublishTicketUpdated(ctx, tx, wid, tid, []string{"reply_alias"}); err != nil {
 			return domain.Message{}, err
 		}
 	}

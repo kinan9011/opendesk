@@ -144,7 +144,10 @@ type Ticket struct {
 	// exact address, which may be an alias). MailboxID is the address replies go out from.
 	OriginMailboxID *uuid.UUID `json:"origin_mailbox_id"`
 	ReceivedAt      string     `json:"received_at"`
-	PageURL         string     `json:"page_url"`
+	// ReplyAlias is the address an agent chose to answer from: one of MailboxID's aliases, or
+	// "" for the address itself. Nil follows ReceivedAt.
+	ReplyAlias *string `json:"reply_alias" nullable:"true"`
+	PageURL    string  `json:"page_url"`
 	// VisitorReadAt is when a chat's visitor last read it in the widget; nil until they do.
 	VisitorReadAt         *time.Time     `json:"visitor_read_at"`
 	Routed                *TicketRouted  `json:"routed"`

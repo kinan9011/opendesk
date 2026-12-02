@@ -32,6 +32,7 @@ func registerTemplates(d *deps.Deps, api huma.API) {
 		func(ctx context.Context, in *struct {
 			ID        string `path:"id"`
 			MailboxID string `query:"mailbox_id" doc:"The address the reply goes out from; default: the ticket's"`
+			Alias     string `query:"alias" maxLength:"254" doc:"One of that address's aliases the reply answers as; default: the ticket's"`
 		}) (*struct{ Body TicketVariables }, error) {
 			p, err := auth.RequireWorkspace(ctx, auth.RoleAgent, auth.ScopeTicketsRead)
 			if err != nil {
@@ -59,6 +60,19 @@ func registerTemplates(d *deps.Deps, api huma.API) {
 					return nil, httpx.NotFound("Mailbox")
 				}
 				ref.MailboxID = &mb
+			}
+			// The mailbox reads as the alias only when it is the address itself or one of its
+			// aliases: mailbox.email is filled with this text as given.
+			if a := strings.ToLower(strings.TrimSpace(in.Alias)); a != "" {
+				var ok bool
+				if err := d.DB.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM mailboxes m WHERE m.workspace_id = $1
+					AND m.id = COALESCE($2::uuid, (SELECT mailbox_id FROM tickets WHERE workspace_id = $1 AND id = $3))
+					AND (lower(m.email) = $4 OR $4 = ANY(m.aliases)))`, p.WorkspaceID, ref.MailboxID, id, a).Scan(&ok); err != nil {
+					return nil, httpx.Wrap(err)
+				}
+				if ok {
+					ref.MailboxEmail = a
+				}
 			}
 			c, err := templates.Load(ctx, d.DB.Pool, d.Cfg, ref)
 			if err != nil {

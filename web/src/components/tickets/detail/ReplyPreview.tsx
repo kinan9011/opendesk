@@ -25,6 +25,7 @@ export function ReplyPreview({
   bcc,
   files,
   mailboxId,
+  alias,
   personalSignature,
   canSend,
   onSend,
@@ -42,6 +43,8 @@ export function ReplyPreview({
   files: string[];
   /** The team address it goes from. */
   mailboxId: string | null;
+  /** The alias it answers as, when picked for this reply. */
+  alias?: string;
   /** Set when it goes from one of my own addresses: that address's signature. */
   personalSignature?: string;
   canSend: boolean;
@@ -52,8 +55,8 @@ export function ReplyPreview({
   const personal = personalSignature !== undefined;
 
   const team = useQuery({
-    queryKey: qk.of("tickets", "reply-preview", ticket.id, mailboxId, html),
-    queryFn: () => api.templates.preview({ kind: "reply", body_html: html, ticket_id: ticket.id, mailbox_id: mailboxId ?? undefined }),
+    queryKey: qk.of("tickets", "reply-preview", ticket.id, mailboxId, alias, html),
+    queryFn: () => api.templates.preview({ kind: "reply", body_html: html, ticket_id: ticket.id, mailbox_id: mailboxId ?? undefined, alias }),
     enabled: open && !personal,
     placeholderData: keepPreviousData,
     staleTime: 30_000,

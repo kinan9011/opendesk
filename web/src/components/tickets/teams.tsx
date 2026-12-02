@@ -170,9 +170,9 @@ export function fillFromName(format: string, v: { agent?: string | null; team?: 
   return fillFormat(format.trim() || "{agent} at {mailbox}", { agent: v.agent ?? "", team: v.team ?? "", brand: v.brand ?? "", mailbox: v.mailbox }, HELPDESK_FROM_VARS);
 }
 
-/** The alias of the reply mailbox the customer wrote to, or null. */
-export function ticketAlias(m: Mailbox, t: Pick<Ticket, "received_at">): string | null {
-  const r = t.received_at?.toLowerCase();
+/** The alias of the reply mailbox replies answer as (the one an agent chose, else the one the customer wrote to), or null. */
+export function ticketAlias(m: Mailbox, t: Pick<Ticket, "received_at"> & { reply_alias?: string | null }): string | null {
+  const r = (t.reply_alias ?? t.received_at)?.toLowerCase();
   return r && m.aliases?.some((a) => a.toLowerCase() === r) ? r : null;
 }
 
@@ -189,7 +189,7 @@ export function sendsAsAlias(m: Mailbox, alias: string): boolean {
 }
 
 /** The address a ticket's replies answer as: the alias the customer wrote to when it belongs to the reply mailbox. */
-export function sendingAddress(m: Mailbox, t: Pick<Ticket, "received_at" | "origin_mailbox_id">) {
+export function sendingAddress(m: Mailbox, t: Pick<Ticket, "received_at" | "origin_mailbox_id"> & { reply_alias?: string | null }) {
   return ticketAlias(m, t) ?? m.email;
 }
 
