@@ -2,9 +2,9 @@ package de.swovo.opendesk.ui.demo
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,10 +13,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,13 +24,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import de.swovo.opendesk.R
 import de.swovo.opendesk.ui.components.ConfirmDialog
+import de.swovo.opendesk.ui.components.ChipButton
+import de.swovo.opendesk.ui.components.Hairline
+import de.swovo.opendesk.ui.theme.Hue
+import de.swovo.opendesk.ui.theme.OdType
 import de.swovo.opendesk.ui.theme.OpendeskTheme
 
 /**
@@ -51,18 +51,19 @@ fun DemoFrame(active: Boolean, onExit: () -> Unit, content: @Composable () -> Un
     val ask = remember { { asking = true } }
     var exited by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().background(colors.inverse).windowInsetsPadding(WindowInsets.statusBars).padding(start = 16.dp, end = 8.dp).heightIn(min = 48.dp).testTag("demo-marker"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                stringResource(R.string.demo_marker), style = MaterialTheme.typography.labelLarge, color = colors.inverseFg,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
-            TextButton(onClick = { asking = true }, colors = ButtonDefaults.textButtonColors(contentColor = colors.inverseFg), modifier = Modifier.heightIn(min = 48.dp).semantics { role = Role.Button }.testTag("demo-exit")) {
-                Text(stringResource(R.string.demo_exit))
+        Column(Modifier.fillMaxWidth().background(colors.surface).background(Hue.Amber.soft).windowInsetsPadding(WindowInsets.statusBars).testTag("demo-marker")) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp).heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    stringResource(R.string.demo_marker), style = OdType.text(13.5f, FontWeight.Medium), color = Hue.Amber.text,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+                ChipButton(stringResource(R.string.demo_exit), { asking = true }, hue = Hue.Amber, tag = "demo-exit")
             }
+            Hairline()
         }
         Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars)) { androidx.compose.runtime.CompositionLocalProvider(LocalDemoExit provides ask) { content() } }
     }

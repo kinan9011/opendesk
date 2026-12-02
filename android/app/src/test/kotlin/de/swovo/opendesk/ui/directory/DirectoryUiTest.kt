@@ -57,7 +57,7 @@ class ContactsListTest {
 
     @Test fun searchTypesThrough() {
         var q = ""; rule.setContent { OpendeskTheme { DirectoryListPane(DirectoryTab.People, {}, DirectoryListState<Contact>(loadedOnce = true), { q = it }, {}, {}, null, { it.id }) { } } }
-        rule.onNodeWithTag("directory-search").performTextInput("ada"); assertEquals("ada", q)
+        rule.onNodeWithTag("header-search-open").performClick(); rule.onNodeWithTag("header-search").performTextInput("ada"); assertEquals("ada", q)
     }
 
     @Test fun initialsAreTheFirstAndLastWord() {

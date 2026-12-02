@@ -1,5 +1,21 @@
 package de.swovo.opendesk.ui.reports
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import de.swovo.opendesk.ui.components.ChromeScreen
+import de.swovo.opendesk.ui.components.GlassHeaderBar
+import de.swovo.opendesk.ui.components.LocalTabBarInset
+import de.swovo.opendesk.ui.components.Notice
+import de.swovo.opendesk.ui.components.OutlineButton
+import de.swovo.opendesk.ui.components.Segment
+import de.swovo.opendesk.ui.components.Segmented
+import de.swovo.opendesk.ui.components.SkeletonRows
+import de.swovo.opendesk.ui.directory.PullRefresh
+import de.swovo.opendesk.ui.theme.Hue
+import de.swovo.opendesk.ui.theme.OdType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.horizontalScroll
@@ -28,13 +44,12 @@ import de.swovo.opendesk.core.model.ReportRange
 import de.swovo.opendesk.core.model.ReportTeamFilter
 import de.swovo.opendesk.core.stores.ReportKey
 import de.swovo.opendesk.core.stores.ReportsState
-import de.swovo.opendesk.ui.auth.SecondaryButton
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.EmptyState
 import de.swovo.opendesk.ui.theme.OpendeskTheme
 import java.time.LocalDate
 
-class ReportsActions(val onRange: (ReportRange.Preset) -> Unit, val onTeam: (ReportTeamFilter) -> Unit, val onRetry: () -> Unit, val onRetryAgents: () -> Unit)
+class ReportsActions(val onRange: (ReportRange.Preset) -> Unit, val onTeam: (ReportTeamFilter) -> Unit, val onRetry: () -> Unit, val onRetryAgents: () -> Unit, val onRefresh: (suspend () -> Unit)? = null)
 
 /**
  * The reports screen: the period and team pickers, then cards of figures, charts with their data tables, and each agent's work, in a grid of
@@ -43,26 +58,31 @@ class ReportsActions(val onRange: (ReportRange.Preset) -> Unit, val onTeam: (Rep
  */
 @Composable
 fun ReportsContent(state: ReportsState, teams: List<Pair<String, String>>, today: LocalDate, columns: Int, actions: ReportsActions, modifier: Modifier = Modifier) {
-    val c = OpendeskTheme.colors
-    Column(modifier.fillMaxSize().testTag("reports")) {
-        Text(stringResource(R.string.nav_reports), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 10.dp).semantics { heading() })
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
-            ReportRange.Preset.entries.forEach { p ->
-                Chip(stringResource(when (p) { ReportRange.Preset.Week -> R.string.reports_range_week; ReportRange.Preset.Fortnight -> R.string.reports_range_fortnight; ReportRange.Preset.Month -> R.string.reports_range_month; ReportRange.Preset.Quarter -> R.string.reports_range_quarter }), state.range == ReportRange.preset(p, today), { actions.onRange(p) }, tag = "reports-range-${p.name.lowercase()}")
+    val presets = ReportRange.Preset.entries
+    val current = ReportKey(state.range, state.team)
+    val overview = state.overview?.takeIf { state.overviewFor == current }
+    ChromeScreen(
+        modifier = modifier.testTag("reports"),
+        header = {
+            Column {
+                GlassHeaderBar(title = stringResource(R.string.nav_reports), subtitle = "${state.range.from} to ${state.range.to}")
+                Segmented(
+                    presets.map { p -> Segment(stringResource(when (p) { ReportRange.Preset.Week -> R.string.reports_range_week; ReportRange.Preset.Fortnight -> R.string.reports_range_fortnight; ReportRange.Preset.Month -> R.string.reports_range_month; ReportRange.Preset.Quarter -> R.string.reports_range_quarter }), tag = "reports-range-${p.name.lowercase()}") },
+                    presets.indexOfFirst { state.range == ReportRange.preset(it, today) }.coerceAtLeast(0), { actions.onRange(presets[it]) }, Modifier.padding(horizontal = 16.dp),
+                )
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 2.dp), Arrangement.spacedBy(6.dp)) {
+                    Chip(stringResource(R.string.reports_all_teams), state.team == ReportTeamFilter.All, { actions.onTeam(ReportTeamFilter.All) }, tag = "reports-team-all")
+                    teams.forEach { (id, name) -> Chip(name, state.team == ReportTeamFilter.Team(id), { actions.onTeam(ReportTeamFilter.Team(id)) }, tag = "reports-team-$id") }
+                    Chip(stringResource(R.string.reports_no_team), state.team == ReportTeamFilter.None, { actions.onTeam(ReportTeamFilter.None) }, tag = "reports-team-none")
+                }
             }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp)) {
-            Chip(stringResource(R.string.reports_all_teams), state.team == ReportTeamFilter.All, { actions.onTeam(ReportTeamFilter.All) }, tag = "reports-team-all")
-            teams.forEach { (id, name) -> Chip(name, state.team == ReportTeamFilter.Team(id), { actions.onTeam(ReportTeamFilter.Team(id)) }, tag = "reports-team-$id") }
-            Chip(stringResource(R.string.reports_no_team), state.team == ReportTeamFilter.None, { actions.onTeam(ReportTeamFilter.None) }, tag = "reports-team-none")
-        }
-        val current = ReportKey(state.range, state.team)
-        val overview = state.overview?.takeIf { state.overviewFor == current }
+        },
+    ) {
         when {
-            overview == null && state.error != null -> EmptyState(state.error, "", action = { SecondaryButton(stringResource(R.string.action_try_again), actions.onRetry, tag = "reports-retry") })
-            overview == null -> Text(if (state.loading) stringResource(R.string.reports_loading) else "", Modifier.padding(16.dp).testTag("reports-loading"))
-            overview.isEmpty && overview.byDay.isEmpty() -> EmptyState(stringResource(R.string.reports_empty_title), stringResource(R.string.reports_empty_body))
-            else -> ReportGrid(state, overview, teams, columns, actions)
+            overview == null && state.error != null -> EmptyState(state.error, "", icon = Icons.Outlined.BarChart, action = { OutlineButton(stringResource(R.string.action_try_again), actions.onRetry, fullWidth = false, height = 38.dp, tag = "reports-retry") })
+            overview == null -> if (state.loading) Box(Modifier.testTag("reports-loading").semantics { contentDescription = "Loading" }) { SkeletonRows(rows = 4) }
+            overview.isEmpty && overview.byDay.isEmpty() -> EmptyState(stringResource(R.string.reports_empty_title), stringResource(R.string.reports_empty_body), icon = Icons.Outlined.BarChart)
+            else -> PullRefresh(actions.onRefresh) { ReportGrid(state, overview, teams, columns, actions) }
         }
     }
 }
@@ -72,7 +92,7 @@ private fun ReportGrid(state: ReportsState, o: ReportOverview, teams: List<Pair<
     // The change is computed only when both periods belong to the current range and team.
     val prev = state.previous?.takeIf { state.previousFor == ReportKey(state.range.previous, state.team) }
     val teamNames = teams.toMap()
-    LazyVerticalGrid(GridCells.Fixed(columns.coerceAtLeast(1)), Modifier.fillMaxSize().testTag("reports-grid"), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyVerticalGrid(GridCells.Fixed(columns.coerceAtLeast(1)), Modifier.fillMaxSize().testTag("reports-grid"), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = LocalTabBarInset.current + 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) { ReportFigures(o, prev) }
         item { DayChart(o) }
         if (o.byChannel.isNotEmpty()) item { CountChart(stringResource(R.string.reports_by_channel), stringResource(R.string.reports_col_channel), o.byChannel.entries.sortedByDescending { it.value }.map { ReportFormat.label(it.key) to it.value }, "reports-channels") }
@@ -108,10 +128,10 @@ private fun Box(modifier: Modifier, content: @Composable () -> Unit) = androidx.
 @Composable
 fun FigureCard(title: String, value: String, delta: String?, tag: String, modifier: Modifier = Modifier) {
     val c = OpendeskTheme.colors
-    Column(modifier.fillMaxWidth().padding(vertical = 4.dp).testTag(tag), Arrangement.spacedBy(2.dp)) {
-        Text(title, style = MaterialTheme.typography.labelSmall, color = c.fg3)
-        Text(value, style = MaterialTheme.typography.titleLarge)
-        if (delta != null) Text(stringResource(R.string.reports_vs_previous, delta), style = MaterialTheme.typography.labelSmall, color = c.fg3, modifier = Modifier.testTag("$tag-delta"))
+    Column(modifier.fillMaxWidth().reportCard().testTag(tag), Arrangement.spacedBy(2.dp)) {
+        Text(title, style = OdType.footnote, color = c.fg3)
+        Text(value, style = OdType.mono(24f, FontWeight.Medium), color = c.fg)
+        if (delta != null) Text(stringResource(R.string.reports_vs_previous, delta), style = OdType.mono(11.5f), color = c.fg3, modifier = Modifier.testTag("$tag-delta"))
     }
 }
 
@@ -121,9 +141,9 @@ private fun DayChart(o: ReportOverview) {
     val title = stringResource(R.string.reports_by_day)
     val created = stringResource(R.string.reports_created); val solved = stringResource(R.string.reports_solved)
     val labels = o.byDay.map { it.date }
-    val series = listOf(ChartSeries(created, o.byDay.map { it.created }, c.info), ChartSeries(solved, o.byDay.map { it.solved }, c.ok))
+    val series = listOf(ChartSeries(created, o.byDay.map { it.created }, Hue.Blue.solid), ChartSeries(solved, o.byDay.map { it.solved }, Hue.Green.solid))
     ChartCard(title, ChartText.series(title, labels, series), listOf(stringResource(R.string.reports_col_day), created, solved), o.byDay.map { listOf(it.date, "${it.created}", "${it.solved}") }, tag = "reports-days") {
-        if (labels.isEmpty()) Text(stringResource(R.string.reports_chart_empty), style = MaterialTheme.typography.bodySmall, color = c.fg3) else LineChart(labels, series)
+        if (labels.isEmpty()) Text(stringResource(R.string.reports_chart_empty), style = OdType.footnote, color = c.fg3) else LineChart(labels, series)
     }
 }
 
@@ -131,7 +151,7 @@ private fun DayChart(o: ReportOverview) {
 private fun CountChart(title: String, header: String, rows: List<Pair<String, Int>>, tag: String) {
     val c = OpendeskTheme.colors
     ChartCard(title, ChartText.bars(title, rows.map { it.first }, rows.map { it.second }), listOf(header, stringResource(R.string.reports_col_count)), rows.map { listOf(it.first, "${it.second}") }, tag = tag) {
-        BarChart(rows.map { it.first }, rows.map { it.second }, c.fg2)
+        BarChart(rows.map { it.first }, rows.map { it.second }, Hue.Blue.solid)
     }
 }
 
@@ -139,8 +159,8 @@ private fun CountChart(title: String, header: String, rows: List<Pair<String, In
 private fun TeamTable(rows: List<de.swovo.opendesk.core.model.ReportTeamRow>, names: Map<String, String>) {
     val none = stringResource(R.string.reports_no_team)
     val title = stringResource(R.string.reports_by_team)
-    Column(Modifier.testTag("reports-teams"), Arrangement.spacedBy(6.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall)
+    Column(Modifier.reportCard().testTag("reports-teams"), Arrangement.spacedBy(6.dp)) {
+        Text(title, style = OdType.text(15f, FontWeight.SemiBold), color = OpendeskTheme.colors.fg)
         ChartTable(
             listOf(stringResource(R.string.reports_col_team), stringResource(R.string.reports_created), stringResource(R.string.reports_solved), stringResource(R.string.reports_open_now), stringResource(R.string.reports_first_response)),
             rows.map { r -> listOf(r.teamId?.let { names[it] } ?: if (r.teamId == null) none else "…", "${r.created}", "${r.solved}", "${r.openNow}", ReportFormat.minutes(r.firstResponseP50)) },
@@ -151,13 +171,13 @@ private fun TeamTable(rows: List<de.swovo.opendesk.core.model.ReportTeamRow>, na
 @Composable
 private fun AgentWork(state: ReportsState, o: ReportOverview, actions: ReportsActions) {
     val c = OpendeskTheme.colors
-    Column(Modifier.testTag("reports-agents"), Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(R.string.reports_agent_work), style = MaterialTheme.typography.titleSmall)
+    Column(Modifier.reportCard().testTag("reports-agents"), Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.reports_agent_work), style = OdType.text(15f, FontWeight.SemiBold), color = c.fg)
         val agents = state.agents
         when {
-            state.agentsError != null -> { Text(state.agentsError, color = c.dangerFg, style = MaterialTheme.typography.bodySmall); SecondaryButton(stringResource(R.string.action_try_again), actions.onRetryAgents, tag = "reports-agents-retry") }
+            state.agentsError != null -> { Text(state.agentsError, color = c.dangerFg, style = OdType.footnote); OutlineButton(stringResource(R.string.action_try_again), actions.onRetryAgents, fullWidth = false, height = 38.dp, tag = "reports-agents-retry") }
             state.agentsUnavailable -> {
-                Text(stringResource(R.string.reports_agents_unavailable), style = MaterialTheme.typography.bodySmall, color = c.fg3)
+                Notice(stringResource(R.string.reports_agents_unavailable))
                 ChartTable(listOf(stringResource(R.string.reports_col_agent), stringResource(R.string.reports_solved), stringResource(R.string.reports_first_response)), o.byAgent.map { listOf(it.user.displayName, "${it.solved}", ReportFormat.minutes(it.firstResponseP50)) })
             }
             agents != null -> AgentWorkTable(agents.data, agents.onlineTime.shown)

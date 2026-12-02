@@ -127,7 +127,7 @@ fun MailSection(container: AppContainer, modifier: Modifier = Modifier) {
             MailListPane(state, selected, null, me?.id, MailListCallbacks(
                 onBox = container.mail::setBox, onAccount = container.mail::setAccount, onSearch = container.mail::setSearch, onFolder = container.mail::setFolder, onCategory = container.mail::setCategory,
                 onLoadMore = { scope.launch { container.mail.loadMore() } }, onRetry = container.mail::reload, onConnect = connect, onCompose = if (me != null && state.accounts.isNotEmpty()) ({ container.openMailCompose(MailComposeMode.New, null, null, mailSenders(state.accounts)) }) else null, onOpen = open,
-            ))
+            ), onRefresh = { container.mail.refresh() })
         },
         detail = { id, _, close ->
             LaunchedEffect(id) { keys.opened(id) }
@@ -161,7 +161,7 @@ fun MailSection(container: AppContainer, modifier: Modifier = Modifier) {
             val thread = t.thread
             val handles = state.account(t.detail?.account?.id)?.handles == true
             when (over) {
-                MailOver.More -> if (thread != null) Dialog(onDismissRequest = { over = null }) {
+                MailOver.More -> if (thread != null) de.swovo.opendesk.ui.components.OdSheet(onDismiss = { over = null }) {
                     val opts = buildList {
                         add(PickerOption("move", resources.getString(R.string.mail_move))); add(PickerOption("label", resources.getString(R.string.mail_label)))
                         if (handles) { add(PickerOption("done", resources.getString(R.string.mail_done))); add(PickerOption("needs", resources.getString(R.string.mail_needs_action))); add(PickerOption("snooze", resources.getString(R.string.mail_snooze))) }
@@ -179,21 +179,21 @@ fun MailSection(container: AppContainer, modifier: Modifier = Modifier) {
                         }
                     }
                 }
-                MailOver.Move -> if (thread != null) Dialog(onDismissRequest = { over = null }) {
+                MailOver.Move -> if (thread != null) de.swovo.opendesk.ui.components.OdSheet(onDismiss = { over = null }) {
                     val folders = state.foldersOf(thread.accountId).filter { !it.isLabel }
                     PickerContent(stringResource(R.string.mail_move), folders.map { PickerOption(it.id, it.name) }) { o -> over = null; run { store.act(MailAction.Move, folderId = o.id) } }
                 }
-                MailOver.Label -> if (thread != null) Dialog(onDismissRequest = { over = null }) {
+                MailOver.Label -> if (thread != null) de.swovo.opendesk.ui.components.OdSheet(onDismiss = { over = null }) {
                     val labels = state.foldersOf(thread.accountId).filter { it.isLabel }
                     PickerContent(stringResource(R.string.mail_label), labels.map { PickerOption(it.id, it.name, it.id in thread.folderIds) }) { o -> over = null; run { store.act(if (o.selected) MailAction.Unlabel else MailAction.Label, folderId = o.id) } }
                 }
-                MailOver.Snooze -> Dialog(onDismissRequest = { over = null }) {
+                MailOver.Snooze -> de.swovo.opendesk.ui.components.OdSheet(onDismiss = { over = null }) {
                     val presets = SnoozePresets.options(Instant.now(), ZoneId.systemDefault())
                     PickerContent(stringResource(R.string.mail_snooze), presets.map { PickerOption(it.id, resources.getString(when (it.id) { "later" -> R.string.snooze_later; "tomorrow" -> R.string.snooze_tomorrow; else -> R.string.snooze_monday })) }) { o ->
                         over = null; presets.firstOrNull { it.id == o.id }?.let { p -> run { store.act(MailAction.Snooze, until = p.until.toString()) } }
                     }
                 }
-                MailOver.Assign -> if (thread != null) Dialog(onDismissRequest = { over = null }) {
+                MailOver.Assign -> if (thread != null) de.swovo.opendesk.ui.components.OdSheet(onDismiss = { over = null }) {
                     val mine = thread.assignees.map { it.id }
                     PickerContent(stringResource(R.string.mail_assign), lookups.members.filter { it.role.canWrite }.map { PickerOption(it.id, it.user.name.ifEmpty { it.user.email ?: it.id }, it.id in mine) }) { o ->
                         over = null; run { store.assign(if (o.selected) mine - o.id else mine + o.id, lookups.members) }
@@ -213,7 +213,7 @@ fun MailSection(container: AppContainer, modifier: Modifier = Modifier) {
             store.attach(uris.map { it.toString() }) { uri -> source.name(uri) to source.size(uri) }
         }
         var confirmDiscard by remember(store) { mutableStateOf(false) }
-        Dialog(onDismissRequest = { container.closeMailCompose() }) {
+        de.swovo.opendesk.ui.components.OdSheet(onDismiss = { container.closeMailCompose() }, full = true) {
             de.swovo.opendesk.ui.mail.MailComposeContent(store.mode, cs, de.swovo.opendesk.ui.mail.ComposeCallbacks(
                 onTo = store::setTo, onCc = store::setCc, onBcc = store::setBcc, onSubject = store::setSubject, onBody = store::setBody,
                 onSender = { id -> cs.senders.firstOrNull { it.id == id }?.let(store::setSender) }, onRemoveSignature = store::removeSignature, onAttach = { picker.launch("*/*") },
@@ -223,5 +223,5 @@ fun MailSection(container: AppContainer, modifier: Modifier = Modifier) {
         }
         if (confirmDiscard) de.swovo.opendesk.ui.components.ConfirmDialog(stringResource(R.string.mail_compose_discard_title), stringResource(R.string.mail_compose_discard_body), stringResource(R.string.mail_compose_discard), { confirmDiscard = false; container.closeMailCompose(discard = true) }, { confirmDiscard = false }, destructive = true)
     }
-    notice?.let { n -> Dialog(onDismissRequest = { notice = null }) { de.swovo.opendesk.ui.components.ConfirmContent(stringResource(R.string.nav_mail), n, stringResource(R.string.action_close), { notice = null }, { notice = null }) } }
+    notice?.let { n -> de.swovo.opendesk.ui.components.OdSheet(onDismiss = { notice = null }) { de.swovo.opendesk.ui.components.ConfirmContent(stringResource(R.string.nav_mail), n, stringResource(R.string.action_close), { notice = null }, { notice = null }) } }
 }

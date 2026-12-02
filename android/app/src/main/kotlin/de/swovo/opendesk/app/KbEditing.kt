@@ -142,7 +142,7 @@ private fun DraftDialog(container: AppContainer, onDone: (de.swovo.opendesk.core
     var query by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { found = hub.kb.searchTickets("") }
     LaunchedEffect(query) { if (query.isNotBlank()) { kotlinx.coroutines.delay(250); found = hub.kb.searchTickets(query) } }
-    Dialog(onDismissRequest = onCancel) {
+    de.swovo.opendesk.ui.components.OdSheet(onDismiss = onCancel, full = true) {
         KbDraftContent(
             topic, { topic = it }, found, picked, { query = it }, { id -> picked = if (id in picked) picked - id else picked + id }, busy, notice,
             onMake = {

@@ -1,5 +1,11 @@
 package de.swovo.opendesk.ui.wiki
 
+import androidx.compose.ui.text.font.FontWeight
+import de.swovo.opendesk.ui.components.Hairline
+import de.swovo.opendesk.ui.components.Notice
+import de.swovo.opendesk.ui.components.Panel
+import de.swovo.opendesk.ui.components.SectionLabel
+import de.swovo.opendesk.ui.theme.OdType
 import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,16 +39,19 @@ fun DatabaseRowsContent(
 ) {
     val c = OpendeskTheme.colors
     Column(modifier.fillMaxWidth().testTag("wiki-database"), Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.wiki_database_rows), style = MaterialTheme.typography.labelMedium, color = c.fg3)
+        SectionLabel(stringResource(R.string.wiki_database_rows))
         onNewRow?.let { ActionChip(stringResource(R.string.wiki_row_new), it, tag = "wiki-new-row") }
-        if (rows.isEmpty() && !state.loading) Text(stringResource(R.string.wiki_database_empty), style = MaterialTheme.typography.bodySmall, color = c.fg3, modifier = Modifier.testTag("wiki-database-empty"))
-        rows.forEach { row ->
-            Column(Modifier.fillMaxWidth().tap { onOpenRow(row.id) }.padding(vertical = 6.dp).testTag("wiki-row-item-${row.id}"), Arrangement.spacedBy(2.dp)) {
-                Text(row.displayTitle, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val chips = database.properties.filter { it.type != "title" }.mapNotNull { p -> DbValues.text(p, row.props[p.id], people)?.let { "${p.name}: $it" } }.take(3)
-                if (chips.isNotEmpty()) Text(chips.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = c.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (rows.isEmpty() && !state.loading) Notice(stringResource(R.string.wiki_database_empty), Modifier.testTag("wiki-database-empty"))
+        if (rows.isNotEmpty()) Panel {
+            rows.forEachIndexed { i, row ->
+                if (i > 0) Hairline(inset = 14.dp)
+                Column(Modifier.fillMaxWidth().tap { onOpenRow(row.id) }.padding(horizontal = 14.dp, vertical = 10.dp).testTag("wiki-row-item-${row.id}"), Arrangement.spacedBy(2.dp)) {
+                    Text(row.displayTitle, style = OdType.text(15f, FontWeight.SemiBold, -0.01f), color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val chips = database.properties.filter { it.type != "title" }.mapNotNull { p -> DbValues.text(p, row.props[p.id], people)?.let { "${p.name}: $it" } }.take(3)
+                    if (chips.isNotEmpty()) Text(chips.joinToString("  ·  "), style = OdType.footnote, color = c.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
-        state.error?.let { Text(it, color = c.dangerFg, style = MaterialTheme.typography.bodySmall) }
+        state.error?.let { Text(it, color = c.dangerFg, style = OdType.footnote) }
     }
 }

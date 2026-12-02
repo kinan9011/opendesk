@@ -1,5 +1,27 @@
 package de.swovo.opendesk.ui.wiki
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Article
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material3.Icon
+import androidx.compose.ui.text.font.FontWeight
+import de.swovo.opendesk.ui.components.Hairline
+import de.swovo.opendesk.ui.components.LocalTabBarInset
+import de.swovo.opendesk.ui.components.Notice
+import de.swovo.opendesk.ui.components.OutlineButton
+import de.swovo.opendesk.ui.components.Panel
+import de.swovo.opendesk.ui.components.SectionLabel
+import de.swovo.opendesk.ui.components.SkeletonRows
+import de.swovo.opendesk.ui.components.TonePill
+import de.swovo.opendesk.ui.directory.DetailFrame
+import de.swovo.opendesk.ui.directory.DetailScreen
+import de.swovo.opendesk.ui.theme.Hue
+import de.swovo.opendesk.ui.theme.OdType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import de.swovo.opendesk.ui.components.tap
@@ -68,42 +90,54 @@ fun WikiPageContent(
 ) {
     val c = OpendeskTheme.colors
     when {
-        state.gone -> Column(modifier.fillMaxSize().testTag("wiki-gone")) {
-            EmptyState(stringResource(R.string.wiki_gone_title), stringResource(R.string.wiki_gone_body))
-            state.typedCopy?.let { typed -> actions.onCopyTyped?.let { copy -> SecondaryButton(stringResource(R.string.wiki_copy_my_text), { copy(typed) }, Modifier.padding(horizontal = 24.dp), tag = "wiki-copy-typed") } }
+        state.gone -> DetailFrame(stringResource(R.string.wiki_title_wiki), actions.onClose, modifier) {
+            Column(Modifier.fillMaxSize().testTag("wiki-gone")) {
+                EmptyState(stringResource(R.string.wiki_gone_title), stringResource(R.string.wiki_gone_body), icon = Icons.Outlined.Article)
+                state.typedCopy?.let { typed -> actions.onCopyTyped?.let { copy -> OutlineButton(stringResource(R.string.wiki_copy_my_text), { copy(typed) }, Modifier.padding(horizontal = 24.dp), tag = "wiki-copy-typed") } }
+            }
         }
-        state.page == null && state.error != null -> EmptyState(state.error, "", action = { SecondaryButton(stringResource(R.string.action_try_again), actions.onRetry, tag = "wiki-detail-retry") })
-        state.page == null -> Text(if (state.loading) "…" else "", Modifier.padding(16.dp))
+        state.page == null && state.error != null -> DetailScreen(stringResource(R.string.wiki_title_wiki), actions.onClose, modifier) { EmptyState(state.error, "", icon = Icons.Outlined.Article, action = { OutlineButton(stringResource(R.string.action_try_again), actions.onRetry, fullWidth = false, height = 38.dp, tag = "wiki-detail-retry") }) }
+        state.page == null -> DetailScreen(stringResource(R.string.wiki_title_wiki), actions.onClose, modifier) { if (state.loading) SkeletonRows(rows = 3) }
         else -> {
             val page = state.page
-            BoxWithConstraints(modifier.fillMaxSize()) {
-                val wide = maxWidth >= WIKI_SIDE_BY_SIDE_DP.dp
-                Row(Modifier.fillMaxSize()) {
-                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp).testTag("wiki-page"), Arrangement.spacedBy(10.dp)) {
-                        Breadcrumbs(page.breadcrumbs.filter { Ids.ok(it.id) }, actions.onOpen)
-                        if (editor != null) editor() else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            PageIcon(page.icon)
-                            Text(page.displayTitle, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() }.testTag("wiki-title"))
-                            header()
+            DetailFrame(stringResource(R.string.wiki_title_wiki), actions.onClose, modifier) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val wide = maxWidth >= WIKI_SIDE_BY_SIDE_DP.dp
+                    Row(Modifier.fillMaxSize()) {
+                        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = LocalTabBarInset.current + 16.dp).testTag("wiki-page"), Arrangement.spacedBy(12.dp)) {
+                            Breadcrumbs(page.breadcrumbs.filter { Ids.ok(it.id) }, actions.onOpen)
+                            Panel {
+                                Column(Modifier.fillMaxWidth().padding(14.dp), Arrangement.spacedBy(10.dp)) {
+                                    if (editor != null) editor() else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        PageIcon(page.icon)
+                                        Text(page.displayTitle, style = OdType.text(24f, FontWeight.SemiBold, -0.02f), color = c.fg, modifier = Modifier.weight(1f).semantics { heading() }.testTag("wiki-title"))
+                                        header()
+                                    }
+                                    VerifiedLine(page)
+                                    if (page.inTrash) Notice(stringResource(R.string.wiki_in_trash), Modifier.testTag("wiki-trash-note"), hue = Hue.Amber, icon = Icons.Outlined.Delete)
+                                    if (page.locked) Notice(stringResource(R.string.wiki_locked), Modifier.testTag("wiki-locked-note"), icon = Icons.Outlined.Lock)
+                                    if (editor == null && page.bodyHtml.isNotBlank()) RichHtml(page.bodyHtml, "wiki:${page.id}", env, RichKind.Wiki, titles = titles)
+                                }
+                            }
+                            if (canWrite && !page.locked && !page.inTrash && page.bodyHtml.isNotBlank() && KbMarkdown.toMarkdown(page.bodyHtml) == null) {
+                                Notice(stringResource(R.string.wiki_read_only_blocks), Modifier.testTag("wiki-web-note"))
+                                actions.onEditOnWeb?.let { OutlineButton(stringResource(R.string.wiki_edit_on_web), it, icon = Icons.Outlined.OpenInNew, tag = "wiki-edit-web") }
+                            }
+                            kindContent(page)
+                            val kids = page.children.filter { Ids.ok(it.id) }
+                            if (kids.isNotEmpty()) {
+                                SectionLabel(stringResource(R.string.wiki_subpages))
+                                Panel {
+                                    kids.forEachIndexed { i, child ->
+                                        if (i > 0) Hairline(inset = 48.dp)
+                                        Row(Modifier.fillMaxWidth().tap { actions.onOpen(child.id) }.padding(horizontal = 14.dp, vertical = 10.dp).testTag("wiki-child-${child.id}"), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { PageIcon(child.icon); Text(child.displayTitle, style = OdType.body, color = c.fg) }
+                                    }
+                                }
+                            }
+                            if (!wide) comments()
                         }
-                        VerifiedLine(page)
-                        if (page.inTrash) Text(stringResource(R.string.wiki_in_trash), color = c.warnText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("wiki-trash-note"))
-                        if (page.locked) Text(stringResource(R.string.wiki_locked), color = c.fg3, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("wiki-locked-note"))
-                        if (editor == null && page.bodyHtml.isNotBlank()) RichHtml(page.bodyHtml, "wiki:${page.id}", env, RichKind.Wiki, titles = titles)
-                        if (canWrite && !page.locked && !page.inTrash && page.bodyHtml.isNotBlank() && KbMarkdown.toMarkdown(page.bodyHtml) == null) {
-                            Text(stringResource(R.string.wiki_read_only_blocks), style = MaterialTheme.typography.bodySmall, color = c.fg3, modifier = Modifier.testTag("wiki-web-note"))
-                            actions.onEditOnWeb?.let { SecondaryButton(stringResource(R.string.wiki_edit_on_web), it, tag = "wiki-edit-web") }
-                        }
-                        kindContent(page)
-                        val kids = page.children.filter { Ids.ok(it.id) }
-                        if (kids.isNotEmpty()) {
-                            Text(stringResource(R.string.wiki_subpages), style = MaterialTheme.typography.labelMedium, color = c.fg3)
-                            kids.forEach { child -> Row(Modifier.fillMaxWidth().tap { actions.onOpen(child.id) }.padding(vertical = 6.dp).testTag("wiki-child-${child.id}"), Arrangement.spacedBy(6.dp)) { PageIcon(child.icon); Text(child.displayTitle, style = MaterialTheme.typography.bodyMedium) } }
-                        }
-                        if (!wide) comments()
-                        actions.onClose?.let { SecondaryButton(stringResource(R.string.action_close), it, tag = "wiki-close") }
+                        if (wide) Column(Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(12.dp).testTag("wiki-side")) { comments() }
                     }
-                    if (wide) Column(Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(12.dp).testTag("wiki-side")) { comments() }
                 }
             }
         }
@@ -113,10 +147,10 @@ fun WikiPageContent(
 @Composable
 private fun Breadcrumbs(crumbs: List<WikiRef>, onOpen: (String) -> Unit) {
     if (crumbs.isEmpty()) return
-    Row(Modifier.testTag("wiki-breadcrumbs"), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.testTag("wiki-breadcrumbs"), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         crumbs.forEachIndexed { i, ref ->
-            Text(ref.displayTitle, style = MaterialTheme.typography.labelSmall, color = OpendeskTheme.colors.fg3, modifier = Modifier.tap { onOpen(ref.id) }.testTag("wiki-crumb-${ref.id}"))
-            if (i < crumbs.lastIndex) Text("/", style = MaterialTheme.typography.labelSmall, color = OpendeskTheme.colors.fg3)
+            Text(ref.displayTitle, style = OdType.footnote, color = OpendeskTheme.colors.fg3, modifier = Modifier.tap { onOpen(ref.id) }.testTag("wiki-crumb-${ref.id}"))
+            if (i < crumbs.lastIndex) Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = OpendeskTheme.colors.fg3, modifier = Modifier.size(12.dp))
         }
     }
 }
@@ -125,6 +159,6 @@ private fun Breadcrumbs(crumbs: List<WikiRef>, onOpen: (String) -> Unit) {
 private fun VerifiedLine(page: WikiPage) {
     val v = page.verification ?: return
     val who = v.by?.displayName ?: stringResource(R.string.kb_untitled)
-    if (v.expired) Pill(stringResource(R.string.wiki_verified_expired), Tone.Warn)
-    else Text(if (v.until != null) stringResource(R.string.wiki_verified_until, who, v.until.take(10)) else stringResource(R.string.wiki_verified_by, who), style = MaterialTheme.typography.labelSmall, color = OpendeskTheme.colors.okText, modifier = Modifier.testTag("wiki-verified"))
+    if (v.expired) TonePill(stringResource(R.string.wiki_verified_expired), Hue.Amber)
+    else TonePill(if (v.until != null) stringResource(R.string.wiki_verified_until, who, v.until.take(10)) else stringResource(R.string.wiki_verified_by, who), Hue.Green, Modifier.testTag("wiki-verified"), icon = Icons.Outlined.CheckCircle)
 }

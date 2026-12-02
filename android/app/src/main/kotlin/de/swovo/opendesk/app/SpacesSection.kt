@@ -129,7 +129,7 @@ fun SpacesSection(container: AppContainer, onLink: (DeepLink) -> Unit, modifier:
         ),
         modifier,
     )
-    if (dialog == "switch") Dialog(onDismissRequest = { dialog = null }) {
+    if (dialog == "switch") de.swovo.opendesk.ui.components.OdSheet(onDismiss = { dialog = null }) {
         SpaceSwitcherContent(
             spaces.spaces, spaces.activeId, workspaces, current, several,
             onSpace = { container.spaces.pick(it); dialog = null }, onWorkspace = { id -> dialog = null; session.memberships.firstOrNull { it.id == id }?.let { m -> scope.launch { container.session.select(m) } } },
@@ -138,7 +138,7 @@ fun SpacesSection(container: AppContainer, onLink: (DeepLink) -> Unit, modifier:
     }
     editing?.let { sp ->
         val isNew = spaces.spaces.none { it.id == sp.id }
-        Dialog(onDismissRequest = { editing = null }) {
+        de.swovo.opendesk.ui.components.OdSheet(onDismiss = { editing = null }, full = true) {
             SpaceEditorContent(sp, addable(), error, SpaceEditorCallbacks(
                 onSave = { edited -> scope.launch { val failure = container.spaces.upsert(edited); if (failure == null) { editing = null; if (isNew) container.spaces.pick(edited.id) } else error = failure } },
                 onCancel = { editing = null },
