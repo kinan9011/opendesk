@@ -278,10 +278,11 @@ class WikiStoreTest {
     }
 
     @Test fun twoTapsTrashOnce() {
-        trashRig { rig.desk.on("POST /v1/wiki/pages/p1/trash") { Thread.sleep(300); json(body = KnowledgeRig.page("p1")) } }
+        lateinit var held: Desk.Hold
+        trashRig { held = rig.desk.hold("POST /v1/wiki/pages/p1/trash") { json(body = KnowledgeRig.page("p1")) } }
         val results = java.util.concurrent.CopyOnWriteArrayList<TrashResult>()
-        val a = kotlin.concurrent.thread { results += runIo { wiki.trash("p1") } }; Thread.sleep(80); val b = kotlin.concurrent.thread { results += runIo { wiki.trash("p1") } }
-        a.join(); b.join()
+        val a = kotlin.concurrent.thread { results += runIo { wiki.trash("p1") } }; held.awaitArrived(); val b = kotlin.concurrent.thread { results += runIo { wiki.trash("p1") } }
+        b.join(); held.release(); a.join()
         assertEquals(1, rig.requests("POST /v1/wiki/pages/p1/trash").size); assertTrue(results.any { it is TrashResult.Ignored })
     }
 

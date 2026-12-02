@@ -113,13 +113,14 @@ class InboxStoreTest {
     @Test fun anOlderAnswerNeverReplacesANewerOne() {
         start(ticketJson("t1"))
         val slow = AtomicInteger()
+        val first = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
         desk.on("GET /v1/tickets") { r ->
-            if (slow.incrementAndGet() == 1) { Thread.sleep(300); json(body = """{"data":[${ticketJson("old")}],"next_cursor":null}""") }
+            if (slow.incrementAndGet() == 1) { first.countDown(); release.await(15, java.util.concurrent.TimeUnit.SECONDS); json(body = """{"data":[${ticketJson("old")}],"next_cursor":null}""") }
             else json(body = """{"data":[${ticketJson("new")}],"next_cursor":null}""")
         }
-        store.reload(); Thread.sleep(80); store.reload()
+        store.reload(); assertTrue(first.await(5, java.util.concurrent.TimeUnit.SECONDS)); store.reload()
         desk.await { ids == listOf("new") }
-        desk.settle(500)
+        release.countDown(); desk.settle(500)
         assertEquals(listOf("new"), ids)
     }
 
@@ -127,15 +128,16 @@ class InboxStoreTest {
         // Two loads in flight at once (neither cancelled): the answer of the older one never replaces the newer one's.
         start(ticketJson("t1"))
         val slow = AtomicInteger()
+        val firstAt = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
         desk.on("GET /v1/tickets") {
-            if (slow.incrementAndGet() == 1) { Thread.sleep(300); json(body = """{"data":[${ticketJson("old")}],"next_cursor":null}""") }
+            if (slow.incrementAndGet() == 1) { firstAt.countDown(); release.await(15, java.util.concurrent.TimeUnit.SECONDS); json(body = """{"data":[${ticketJson("old")}],"next_cursor":null}""") }
             else json(body = """{"data":[${ticketJson("new")}],"next_cursor":null}""")
         }
         runBlocking {
             val first = async { store.refresh() }
-            kotlinx.coroutines.delay(80)
+            kotlinx.coroutines.withTimeout(5000) { while (firstAt.count > 0L) kotlinx.coroutines.delay(10) } // the first read is at the server (a yield, not a block: this runs on the test's own event loop)
             val second = async { store.refresh() }
-            first.await(); second.await()
+            second.await(); release.countDown(); first.await()
         }
         assertEquals(listOf("new"), ids)
     }

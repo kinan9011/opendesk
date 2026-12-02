@@ -161,4 +161,14 @@ class DemoBackendTest {
         )
         for ((method, path) in routes) rig.raw(method, path, if (method == "GET" || method == "DELETE") null else "{}").use { assertEquals("$method $path", 404, it.code) }
     }
+
+    /** The channel items of W6c (support channel destinations, brand pictures and the custom help center address, a new mailbox) are not in the demo: the backend serves none of their routes, with any method. */
+    @Test fun noRouteOfTheChannelItemsIsServedWithAnyMethod() {
+        val routes = listOf(
+            "GET" to "support-channels/destinations", "POST" to "support-channels/destinations", "PATCH" to "support-channels/destinations/d1", "DELETE" to "support-channels/destinations/d1", "GET" to "support-channels/connections/c1/destinations",
+            "PUT" to "brands/b1/images/logo", "DELETE" to "brands/b1/images/logo", "PUT" to "brands/b1/help-domain", "POST" to "brands/b1/help-domain/check", "DELETE" to "brands/b1/help-domain",
+            "POST" to "mailboxes", "GET" to "mailboxes/connect-options",
+        )
+        for ((method, path) in routes) rig.raw(method, path, if (method == "GET" || method == "DELETE") null else "{}").use { assertEquals("$method $path", 404, it.code) }
+    }
 }

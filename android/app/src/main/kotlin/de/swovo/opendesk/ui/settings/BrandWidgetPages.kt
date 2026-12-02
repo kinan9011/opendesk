@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.core.settings.ConfirmPlan
 import de.swovo.opendesk.core.settings.PlainText
+import de.swovo.opendesk.core.stores.settings.channels.BrandPicturesState
 import de.swovo.opendesk.core.stores.settings.channels.ChannelSpecs
 import de.swovo.opendesk.core.stores.settings.spec.SpecListState
 import de.swovo.opendesk.ui.auth.ErrorText
@@ -61,7 +62,7 @@ private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
 private fun JsonObject.count(key: String): Int = number(key) ?: 0
 
 /**
- * Brands and their chat widgets. A brand's name, address, colour, language and help center switch are here; its images, custom domain and portal sign-in are on the web.
+ * Brands and their chat widgets. A brand's name, address, colour, language and help center switch, its three pictures and its custom help center address are here; the portal sign-in is on the web.
  * A widget is made from a name, a brand and a team; its settings are edited after, and its install snippet is the server's own text. Rotating its secret asks
  * first (the old one stops working at once) and shows the new one once, on the secure overlay. [formKey] is the store: a form is dropped when the store is another one.
  */
@@ -76,9 +77,14 @@ fun BrandsPage(
     formKey: Any,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    pictures: BrandPictureActions? = null,
+    imageState: BrandPicturesState = BrandPicturesState(),
+    domainState: BrandPicturesState = BrandPicturesState(),
 ) {
     val scope = rememberCoroutineScope()
     var notice by remember(formKey) { mutableStateOf<String?>(null) }
+    var picturesFor by remember(formKey) { mutableStateOf<String?>(null) }
+    EscapeCloses(picturesFor != null) { picturesFor = null }
     var asking by remember(formKey) { mutableStateOf<Ask?>(null) }
     var newWidgetFor by remember(formKey) { mutableStateOf<String?>(null) }
     EscapeCloses(brands.open != null) { actions.brands.close() }
@@ -90,7 +96,7 @@ fun BrandsPage(
         (notice ?: brands.error ?: widgets.error)?.let { ErrorText(it) }
         if (!canWrite) ReadOnlyNote("You can see the brands and widgets. Changing them is for admins.")
         if (canWrite && brands.open == null) SecondaryButton("New brand", { actions.brands.open(null) }, tag = "brand-new")
-        if (canWrite) SettingsRow("Images, custom domain and sign-in", subtitle = "Set these for a brand on the web.", tag = "brands-web", onClick = actions.onWeb)
+        if (canWrite) SettingsRow("Portal sign-in", subtitle = "Set the sign-in of a brand's help center on the web.", tag = "brands-web", onClick = actions.onWeb)
         brands.open?.let { open ->
             key(formKey) { SpecForm(ChannelSpecs.brandPage, open, canWrite, if (open.id == null) "New brand" else "Edit brand", "brand-form", actions.brands.save, actions.brands.close) }
         }
@@ -124,7 +130,9 @@ fun BrandsPage(
                     if (!isDefault) TextLink("Make default", { run { actions.makeDefault(id) } }, tag = "brand-default-$id")
                     TextLink("New widget", { newWidgetFor = id }, tag = "brand-widget-new-$id")
                     if (!isDefault && b.count("mailbox_count") == 0) TextLink("Delete", { asking = Ask.DeleteBrand(b) }, tag = "brand-delete-$id")
+                    if (pictures != null) TextLink(if (picturesFor == id) "Hide pictures and address" else "Pictures and address", { picturesFor = if (picturesFor == id) null else id }, tag = "brand-pictures-$id")
                 }
+                if (canWrite && pictures != null && picturesFor == id) BrandPicturesSection(b, imageState, domainState, pictures, formKey)
                 if (canWrite && !isDefault && b.count("mailbox_count") > 0) Text("Move its mailboxes to another brand first to delete it.", style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.fg3, modifier = Modifier.testTag("brand-inuse-$id"))
                 for (w in mine) {
                     val wid = w.text("id")

@@ -37,6 +37,9 @@ class BrandsAndWidgetsStore(
 ) : SettingsStore {
     val brands = SpecListStore(api, bound, gate, scope, ChannelSpecs.brands)
     val widgets = SpecListStore(api, bound, gate, scope, ChannelSpecs.widgets)
+    /** A brand's three pictures and its custom help center address: each answer replaces that brand's record in [brands]. */
+    val images = BrandImagesStore(api, bound, gate, brands)
+    val domain = HelpDomainStore(api, bound, gate, brands)
     private val sender = Sender(bound)
     private val createKey = AttemptKey()
     private val rotateKey = AttemptKey()

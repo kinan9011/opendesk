@@ -40,6 +40,8 @@ data class MailboxUsage(val tickets: Int, val open: Int)
  */
 class MailboxesStore(private val api: ApiClient, private val bound: Bound, private val gate: Gate, stepUp: StepUp, scope: CoroutineScope) : SettingsStore {
     val list = SpecListStore(api, bound, gate, scope, ChannelSpecs.mailboxes, stepUp, onSaved = { id -> clearCheck(id) })
+    /** A new mailbox from the app (forwarding or IMAP in, SMTP or opendesk out): what is offered is the server's answer, the passwords are write-only. */
+    val create = MailboxCreateStore(api, bound, gate, stepUp, list)
     private val mutableBrands = MutableStateFlow(BrandChoices())
     val brands: StateFlow<BrandChoices> = mutableBrands.asStateFlow()
     private val mutableCheck = MutableStateFlow(MailboxCheckState())
@@ -69,7 +71,7 @@ class MailboxesStore(private val api: ApiClient, private val bound: Bound, priva
     private fun clearCheck(id: String) { if (mutableCheck.value.id == id) mutableCheck.value = MailboxCheckState() }
 
     override fun handle(update: RealtimeUpdate) = list.handle(update)
-    override fun stop() { list.stop(); run++; brandGeneration++ }
+    override fun stop() { list.stop(); create.stop(); run++; brandGeneration++ }
 
     /** Tests the connection of one mailbox. The lines are fixed text for each leg and the server's own named cause; the server's free text of a leg is never shown. */
     suspend fun check(id: String): String? {

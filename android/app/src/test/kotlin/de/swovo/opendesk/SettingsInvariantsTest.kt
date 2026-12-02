@@ -128,6 +128,7 @@ class SettingsInvariantsTest {
             "core/stores/settings/channels/PhoneStore.kt" to mapOf("PhoneStore" to listOf("connect", "replaceCredentials")), // a phone provider's credentials (W5c)
             "core/stores/settings/channels/SupportChannelsStore.kt" to mapOf("SupportChannelsStore" to listOf("rename")), // a support channel's credentials (W5c)
             "core/stores/settings/agent/ToolsStore.kt" to mapOf("ToolsStore" to listOf("create")), // a tool server's token or header value (W5d)
+            "core/stores/settings/channels/MailboxCreateStore.kt" to mapOf("MailboxCreateStore" to listOf("submit")), // a new mailbox's IMAP and SMTP passwords (W6c)
             "core/stores/settings/WorkspaceSettingsStore.kt" to mapOf("WorkspaceSettingsStore" to listOf("transfer", "deleteWorkspace")),
             "core/stores/settings/SecurityStore.kt" to mapOf("SecurityStore" to listOf("changePassword", "beginTotp", "enableTotp", "disableTotp", "addPasskey", "deletePasskey", "revokeOthers", "deleteAccount")),
         )
@@ -139,13 +140,13 @@ class SettingsInvariantsTest {
                 assertTrue("$cls.$fn does not go through stepUp.await", "stepUp.await(" in functionText(classText(code, cls), fn))
             }
         }
-        assertEquals(27, checked)
+        assertEquals(28, checked)
         // And every call names the binding it re-checks before a retry.
         val calls = storeFiles.flatMap { f -> Regex("""stepUp\.await\(([^)]*)\)""").findAll(text(f)).map { it.groupValues[1] } }
-        assertEquals("every step-up call was found", 27, calls.size)
+        assertEquals("every step-up call was found", 28, calls.size)
         assertEquals(emptyList<String>(), calls.filterNot { it.startsWith("bound.workspaceCheck") || it.startsWith("bound.accountCheck") })
         // A step-up write that carries an idempotency key hands its key to the wrapper, so a refusal that asked for a sign-in is never replayed.
-        for ((path, key) in listOf("core/stores/settings/DeveloperStores.kt" to "createKey", "core/stores/settings/WorkspaceSettingsStore.kt" to "transferKey", "core/stores/settings/agent/ToolsStore.kt" to "createKey")) {
+        for ((path, key) in listOf("core/stores/settings/DeveloperStores.kt" to "createKey", "core/stores/settings/WorkspaceSettingsStore.kt" to "transferKey", "core/stores/settings/agent/ToolsStore.kt" to "createKey", "core/stores/settings/channels/MailboxCreateStore.kt" to "createKey")) {
             assertTrue("$key is reset by the wrapper in $path", Regex("""stepUp\.await\(bound\.workspaceCheck, $key\)""").containsMatchIn(file(path)))
         }
         assertEquals("both keyed creates in DeveloperStores", 2, Regex("""stepUp\.await\(bound\.workspaceCheck, createKey\)""").findAll(file("core/stores/settings/DeveloperStores.kt")).count())
@@ -190,7 +191,7 @@ class SettingsInvariantsTest {
         assertEquals("every input is the shared field, which tracks typing", emptyList<String>(), offenders(listOf("ui/settings")) { Regex("""\b(Outlined|Basic)?TextField\(""").containsMatchIn(it) })
         assertEquals("the one-line field and the text area both track typing", 2, Regex("""\.trackTyping\(\)""").findAll(file("ui/auth/AuthComponents.kt")).count())
         for (page in listOf("PeoplePages.kt", "LibraryPages.kt", "DeveloperPages.kt", "InboxPages.kt", "RoutingPages.kt", "AiPages.kt", "MailboxPages.kt", "BrandWidgetPages.kt", "RoutingRulePages.kt", "PhonePages.kt", "SupportChannelPages.kt", "BotPages.kt", "KnowledgePages.kt", "ProcedurePages.kt", "ToolPages.kt", "PlaygroundPages.kt", "AgentTestPages.kt", "AgentOverviewPages.kt", "PeerPages.kt", "MailAccountPages.kt", "CategoryPages.kt")) assertTrue("$page registers its open records", "EscapeCloses(" in file("ui/settings/$page"))
-        assertEquals("one handler per record state of the pages that have one", 37, sources.filter { rel(it).startsWith("ui/settings/") && rel(it) != "ui/settings/SettingsEscape.kt" }.sumOf { Regex("""EscapeCloses\(""").findAll(text(it)).count() })
+        assertEquals("one handler per record state of the pages that have one", 41, sources.filter { rel(it).startsWith("ui/settings/") && rel(it) != "ui/settings/SettingsEscape.kt" }.sumOf { Regex("""EscapeCloses\(""").findAll(text(it)).count() })
     }
 
     @Test fun thePaletteAndALinkOpenOnlyWhatTheCatalogAllows() {
@@ -337,11 +338,12 @@ class SettingsInvariantsTest {
     @Test fun theProfilePhotoAndLogoPickersAreBoundWhereTheyOpen() {
         // Round 2 B: the account (and, for the logo, the workspace) is taken when the picker opens and checked before and after the image is prepared (`PickedImage.deliver`).
         val glue = file("app/SettingsSection.kt")
-        assertEquals("both pickers deliver through the one helper", 2, Regex("""PickedImage\.deliver\(""").findAll(glue).count())
+        assertEquals("the three pickers (photo, logo, a brand picture) deliver through the one helper", 3, Regex("""PickedImage\.deliver\(""").findAll(glue).count())
         assertTrue("the profile photo is bound to the account", Regex("""photoFor = container\.session\.state\.value\.let \{ de\.swovo\.opendesk\.core\.stores\.PhotoTarget\(it\.activeAccountId, null""").containsMatchIn(glue))
         assertTrue("the logo is bound to the account and the workspace", Regex("""logoFor = container\.session\.state\.value\.let \{ de\.swovo\.opendesk\.core\.stores\.PhotoTarget\(it\.activeAccountId, it\.workspace\?\.id""").containsMatchIn(glue))
         assertTrue(Regex("""t\.stillOpenAccount\(container\.session\.state\.value\.activeAccountId\)""").containsMatchIn(glue))
         assertTrue(Regex("""t\.stillOpen\(it\.activeAccountId, it\.workspace\?\.id\)""").containsMatchIn(glue))
+        assertTrue("a brand picture is bound to the account, the workspace, the brand and the slot", Regex("""brandImageFor = container\.session\.state\.value\.let \{ de\.swovo\.opendesk\.core\.stores\.PhotoTarget\(it\.activeAccountId, it\.workspace\?\.id, "\${'$'}brandId:\${'$'}slot"\)""").containsMatchIn(glue))
         assertEquals("neither picker resolves its store after the image came back", 0, Regex("""container\.(profileStore|workspaceStore)\(\)\?\.let""").findAll(glue).count())
         val helper = file("core/stores/DirectoryDetails.kt")
         assertTrue("the launch is undispatched", Regex("""start = kotlinx\.coroutines\.CoroutineStart\.UNDISPATCHED""").containsMatchIn(helper))
@@ -355,5 +357,12 @@ class SettingsInvariantsTest {
         val branch = Regex("""SettingsPage\.Ai -> \{[\s\S]*?SettingsPage\.Integrations -> \{""").find(glue)?.value ?: ""
         assertTrue(branch.contains("aiSettingsStore()"))
         assertEquals("the AI branch never reads the features store", 0, Regex("""container\.features""").findAll(branch).count())
+    }
+
+    /** The brand picture is read and decoded off the main thread: the picker's callback runs there, and `PickedImage.deliver` starts undispatched. */
+    @Test fun aBrandPictureIsPreparedOffTheMainThread() {
+        val glue = file("app/SettingsSection.kt")
+        assertTrue(Regex("""ImageUpload\.prepareAsync\(context\.contentResolver, uri\)""").containsMatchIn(glue))
+        assertTrue(!Regex("""ImageUpload\.prepare\(context""").containsMatchIn(glue))
     }
 }

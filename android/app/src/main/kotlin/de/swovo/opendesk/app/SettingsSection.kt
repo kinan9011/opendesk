@@ -148,10 +148,25 @@ fun SettingsSection(
             { de.swovo.opendesk.core.images.AvatarImage.prepare(context.contentResolver, uri) }, { it.reportLogoRefused() }, { store, bytes -> store.uploadLogo(bytes) },
         )
     }
+    // A brand's picture is chosen for (account, workspace, brand, slot), all captured when the picker opens; an answer that comes back after any of them changed is dropped.
+    var brandImageFor by remember { mutableStateOf<de.swovo.opendesk.core.stores.PhotoTarget?>(null) }
+    val pickBrandImage = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        val target = brandImageFor; brandImageFor = null
+        if (uri != null && target != null) {
+            val brandId = target.record.substringBefore(':'); val slot = target.record.substringAfter(':')
+            var outcome: de.swovo.opendesk.core.images.ImageUpload.Outcome? = null
+            de.swovo.opendesk.core.stores.PickedImage.deliver(
+                container.scope, target, { t -> container.session.state.value.let { t.stillOpen(it.activeAccountId, it.workspace?.id) } }, { container.brandsStore() },
+                { de.swovo.opendesk.core.images.ImageUpload.prepareAsync(context.contentResolver, uri).also { outcome = it }.let { (it as? de.swovo.opendesk.core.images.ImageUpload.Outcome.Ready)?.bytes } },
+                { store -> (outcome as? de.swovo.opendesk.core.images.ImageUpload.Outcome.Refused)?.let { store.images.refused(brandId, slot, it.reason) } },
+                { store, bytes -> store.images.upload(brandId, slot, bytes, (outcome as de.swovo.opendesk.core.images.ImageUpload.Outcome.Ready).png) },
+            )
+        }
+    }
     val escape = remember { de.swovo.opendesk.ui.settings.SettingsEscape() }
     de.swovo.opendesk.ui.settings.SettingsKeyScope(escape, onSection, modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize()) {
-        androidx.compose.runtime.CompositionLocalProvider(de.swovo.opendesk.ui.auth.LocalOpenSecurity provides { selected = PersonalPage.Security.path }, de.swovo.opendesk.ui.settings.LocalOpenSettingsPage provides { page -> selected = page }) {
+        androidx.compose.runtime.CompositionLocalProvider(de.swovo.opendesk.ui.auth.LocalOpenSecurity provides { selected = PersonalPage.Security.path }, de.swovo.opendesk.ui.settings.LocalOpenSettingsPage provides { page -> selected = page }, de.swovo.opendesk.ui.settings.LocalChooseBrandImage provides { brandId, slot -> brandImageFor = container.session.state.value.let { de.swovo.opendesk.core.stores.PhotoTarget(it.activeAccountId, it.workspace?.id, "$brandId:$slot") }; pickBrandImage.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
         SettingsHost(ctx, selected, { selected = it }, escape = escape) { id, compact, close ->
             val back = if (compact) close else null
             if (id == PersonalPage.Account.path) accountPage()
@@ -459,12 +474,18 @@ internal fun SettingsPageContent(container: AppContainer, id: String, back: (() 
                 val s by store.list.state.collectAsState()
                 val brands by store.brands.collectAsState()
                 val check by store.check.collectAsState()
+                val createState by store.create.state.collectAsState()
                 val lookups by container.lookups.state.collectAsState()
                 val refused by container.settings.gate.refused.collectAsState()
+                val context = androidx.compose.ui.platform.LocalContext.current
                 MailboxesPage(
                     s, brands, lookups.teams.map { it.id to it.name }, check, remember(refused, state.role) { store.list.canWrite() },
                     MailboxActions(store.list.actions(inScope), { i -> inScope { store.check(i) } }, { i -> store.usage(i) }, { onWeb(WebTarget.settings(state.instance, SettingsPage.Mailboxes)) }),
-                    formKey = store, onBack = back,
+                    formKey = store, onBack = back, createState = createState,
+                    create = de.swovo.opendesk.ui.settings.MailboxCreateActions(
+                        { container.scope.launch { store.create.loadOptions() }; Unit }, { d, p -> inScope { store.create.submit(d, p) } }, { store.create.dismissCreated() },
+                        { text -> de.swovo.opendesk.ui.components.copySensitive(context, text) },
+                    ),
                 )
             }
             SettingsPage.Brands -> {
@@ -472,6 +493,9 @@ internal fun SettingsPageContent(container: AppContainer, id: String, back: (() 
                 LaunchedEffect(store) { store.load() }
                 val brands by store.brands.state.collectAsState()
                 val widgets by store.widgets.state.collectAsState()
+                val imageState by store.images.state.collectAsState()
+                val domainState by store.domain.state.collectAsState()
+                val chooseImage = de.swovo.opendesk.ui.settings.LocalChooseBrandImage.current
                 val lookups by container.lookups.state.collectAsState()
                 val refused by container.settings.gate.refused.collectAsState()
                 val context = androidx.compose.ui.platform.LocalContext.current
@@ -483,6 +507,11 @@ internal fun SettingsPageContent(container: AppContainer, id: String, back: (() 
                         { onWeb(WebTarget.settings(state.instance, SettingsPage.Brands)) },
                     ),
                     formKey = store, onBack = back,
+                    pictures = de.swovo.opendesk.ui.settings.BrandPictureActions(
+                        { b, sl -> chooseImage(b, sl) }, { b, sl -> inScope { store.images.remove(b, sl) } }, { b, t -> inScope { store.domain.set(b, t) } }, { b -> inScope { store.domain.check(b) } },
+                        { b -> inScope { store.domain.remove(b) } }, { text -> de.swovo.opendesk.ui.components.copySensitive(context, text) },
+                    ),
+                    imageState = imageState, domainState = domainState,
                 )
             }
             SettingsPage.Routing -> {
@@ -682,6 +711,7 @@ internal fun SettingsPageContent(container: AppContainer, id: String, back: (() 
                 LaunchedEffect(store) { store.load() }
                 val s by store.list.state.collectAsState()
                 val providers by store.providers.collectAsState()
+                val destinations by store.destinations.state.collectAsState()
                 val refused by container.settings.gate.refused.collectAsState()
                 val context = androidx.compose.ui.platform.LocalContext.current
                 SupportChannelsPage(
@@ -690,7 +720,12 @@ internal fun SettingsPageContent(container: AppContainer, id: String, back: (() 
                         { i, n, v -> inScope { store.rename(i, n, v) } }, { i -> inScope { store.test(i) } }, { i -> inScope { store.list.delete(i) } },
                         { text -> de.swovo.opendesk.ui.components.copyPlain(context, text) }, { onWeb(WebTarget.settings(state.instance, SettingsPage.SupportChannels)) },
                     ),
-                    formKey = store, onBack = back,
+                    formKey = store, onBack = back, destinations = destinations,
+                    destinationActions = de.swovo.opendesk.ui.settings.DestinationActions(
+                        { id -> store.destinations.open(id) }, { c -> container.scope.launch { store.destinations.discover(c) }; Unit }, { container.scope.launch { store.destinations.loadPeople() }; Unit },
+                        { d -> inScope { store.destinations.create(d) } }, { id, e, b -> inScope { store.destinations.save(id, e, b) } }, { id -> inScope { store.destinations.delete(id) } },
+                        { container.scope.launch { store.destinations.load() }; Unit }, { onWeb(WebTarget.settings(state.instance, SettingsPage.SupportChannels)) },
+                    ),
                 )
             }
             SettingsPage.EmailDesign, SettingsPage.Import -> {

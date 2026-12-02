@@ -98,12 +98,12 @@ class KeyedRefusalTest : ChannelRig() {
     }
 
     @Test fun theServerModelRefusesAReusedKeyWithAnotherBodyAndAnswersInProgress() {
-        desk.on("POST /v1/things") { Thread.sleep(400); json(201, """{"id":"a1"}""") }
+        val held = desk.hold("POST /v1/things") { json(201, """{"id":"a1"}""") }
         val first = Thread { runCatching { runBlocking { desk.client.post<JsonObject>("v1/things", buildJsonObject { put("n", 1) }, idempotencyKey = "k-live") } } }
-        first.start(); Thread.sleep(120)
+        first.start(); held.awaitArrived()
         val clash = runCatching { runBlocking { desk.client.post<JsonObject>("v1/things", buildJsonObject { put("n", 1) }, idempotencyKey = "k-live") } }.exceptionOrNull() as de.swovo.opendesk.core.net.ApiError.Problem
         assertEquals("idempotency_in_progress", clash.code); assertEquals(409, clash.status)
-        first.join()
+        held.release(); first.join()
         val reused = runCatching { runBlocking { desk.client.post<JsonObject>("v1/things", buildJsonObject { put("n", 2) }, idempotencyKey = "k-live") } }.exceptionOrNull() as de.swovo.opendesk.core.net.ApiError.Problem
         assertEquals("idempotency_key_reused", reused.code); assertEquals(422, reused.status)
     }

@@ -42,14 +42,16 @@ data class SupportProviders(val items: List<SupportProvider> = emptyList(), val 
  */
 class SupportChannelsStore(private val api: ApiClient, private val bound: Bound, private val gate: Gate, private val stepUp: StepUp, scope: CoroutineScope) : SettingsStore {
     val list = SpecListStore(api, bound, gate, scope, ChannelSpecs.supportChannels)
+    /** The channels each connection's tickets are mirrored to (list, create, change, delete; discovery is the server's call with the stored credentials). */
+    val destinations = SupportDestinationsStore(api, bound, gate, scope)
     private val mutableProviders = MutableStateFlow(SupportProviders())
     val providers: StateFlow<SupportProviders> = mutableProviders.asStateFlow()
     private val sender = Sender(bound)
     @Volatile private var providerGeneration = 0
 
-    suspend fun load() { list.load(); loadProviders() }
-    override fun handle(update: RealtimeUpdate) = list.handle(update)
-    override fun stop() { list.stop(); providerGeneration++ }
+    suspend fun load() { list.load(); loadProviders(); destinations.load() }
+    override fun handle(update: RealtimeUpdate) { list.handle(update); destinations.handle(update) }
+    override fun stop() { list.stop(); providerGeneration++; destinations.stop() }
 
     private suspend fun loadProviders() {
         val gen = ++providerGeneration

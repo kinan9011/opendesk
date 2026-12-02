@@ -22,6 +22,7 @@ import de.swovo.opendesk.core.settings.spec.FieldValue
 import de.swovo.opendesk.core.stores.settings.channels.BrandChoices
 import de.swovo.opendesk.core.stores.settings.channels.ChannelSpecs
 import de.swovo.opendesk.core.stores.settings.channels.MailboxCheckState
+import de.swovo.opendesk.core.stores.settings.channels.MailboxCreateState
 import de.swovo.opendesk.core.stores.settings.channels.MailboxUsage
 import de.swovo.opendesk.core.stores.settings.spec.SpecListState
 import de.swovo.opendesk.ui.auth.ErrorText
@@ -51,7 +52,7 @@ private fun statusLine(m: JsonObject): String? = buildList {
 }.joinToString(" · ").ifEmpty { null }
 
 /**
- * The workspace's mailboxes. Adding one, connecting Google or Microsoft, and the signature and auto-reply are on the web (a row says so); a mailbox's sender name and format, team,
+ * The workspace's mailboxes. Connecting Google or Microsoft and the signature and auto-reply are on the web (a row says so); a mailbox that receives by forwarding or IMAP is added here; a mailbox's sender name and format, team,
  * brand and on/off, and the servers and passwords of an IMAP or SMTP mailbox are here. [formKey] is the store: the form (and any password typed into it) is dropped when the store
  * is another one (a switch of workspace), never carried over.
  */
@@ -67,6 +68,8 @@ fun MailboxesPage(
     formKey: Any,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    createState: MailboxCreateState = MailboxCreateState(),
+    create: MailboxCreateActions? = null,
 ) {
     val scope = rememberCoroutineScope()
     var notice by remember(formKey) { mutableStateOf<String?>(null) }
@@ -78,7 +81,8 @@ fun MailboxesPage(
     SettingsPageScaffold("Mailboxes", modifier, onBack) {
         (notice ?: state.error ?: brands.error)?.let { ErrorText(it) }
         if (!canWrite) ReadOnlyNote("You can see the mailboxes. Changing them is for admins.")
-        if (canWrite) SecondaryButton("Add or connect a mailbox on the web", actions.onWeb, tag = "mailbox-add-web")
+        if (canWrite && create != null) NewMailboxSection(createState, brands, teams, create, formKey)
+        if (canWrite) SecondaryButton(if (create != null) "Connect Google or Microsoft on the web" else "Add or connect a mailbox on the web", actions.onWeb, tag = "mailbox-add-web")
         state.open?.let { open ->
             // Keyed by the store: a password typed in one workspace's form never reaches another's.
             key(formKey) {

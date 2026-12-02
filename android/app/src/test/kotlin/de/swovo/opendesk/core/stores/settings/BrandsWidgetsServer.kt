@@ -3,6 +3,7 @@ package de.swovo.opendesk.core.stores.settings
 import de.swovo.opendesk.core.net.bodyText
 import de.swovo.opendesk.core.net.json
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -151,6 +152,9 @@ class BrandsWidgetsServer(private val server: ChannelsServer) {
             parts == listOf("brands") -> if (r.method == "GET") brandList() else if (r.method == "POST") createBrand(parse(r)) else null
             parts.firstOrNull() == "brands" && parts.size == 2 -> when (r.method) { "PATCH" -> updateBrand(parts[1], parse(r)); "DELETE" -> deleteBrand(parts[1]); "GET" -> brands[parts[1]]?.let { one(200, it) } ?: notFound("Brand"); else -> null }
             parts.firstOrNull() == "brands" && parts.size == 3 && parts[2] == "default" && r.method == "POST" -> makeDefault(parts[1])
+            parts.firstOrNull() == "brands" && parts.size == 4 && parts[2] == "images" && (r.method == "PUT" || r.method == "DELETE") -> image(parts[1], parts[3], r)
+            parts.firstOrNull() == "brands" && parts.size == 3 && parts[2] == "help-domain" -> domain(parts[1], null, r)
+            parts.firstOrNull() == "brands" && parts.size == 4 && parts[2] == "help-domain" && parts[3] == "check" -> domain(parts[1], "check", r)
             parts == listOf("widgets") -> if (r.method == "GET") widgetList(r) else if (r.method == "POST") createWidget(parse(r)) else null
             parts.firstOrNull() == "widgets" && parts.size == 2 -> when (r.method) { "GET" -> if (!admin) forbidden() else widgets[parts[1]]?.let { one(200, it) } ?: notFound("Widget"); "PATCH" -> updateWidget(parts[1], parse(r)); "DELETE" -> deleteWidget(parts[1]); else -> null }
             parts.firstOrNull() == "widgets" && parts.size == 4 && parts[2] == "secret" && parts[3] == "rotate" && r.method == "POST" -> rotate(parts[1])
@@ -165,7 +169,9 @@ class BrandsWidgetsServer(private val server: ChannelsServer) {
         val id = str(b, "id")!!
         val boxes = server.mailboxes.values.count { str(it, "brand_id") == id }
         val ws = widgets.values.count { str(it, "brand_id") == id }
-        return JsonObject(b + ("mailbox_count" to JsonPrimitive(boxes)) + ("widget_count" to JsonPrimitive(ws)))
+        val base = JsonObject(b + ("mailbox_count" to JsonPrimitive(boxes)) + ("widget_count" to JsonPrimitive(ws)))
+        val hc = (base["help_center"] as JsonObject).toMutableMap(); hc["domain"] = domainJson(id)
+        return JsonObject(base + ("help_center" to JsonObject(hc)))
     }
 
     private fun brandList() = one(200, buildJsonObject { put("data", JsonArray(brands.values.map { counted(it) })); put("next_cursor", JsonNull) })
@@ -359,6 +365,137 @@ class BrandsWidgetsServer(private val server: ChannelsServer) {
         widgetSecrets[id] = secret
         writes += "POST widgets/$id/secret/rotate"
         return one(200, buildJsonObject { put("secret", secret) }, "Cache-Control" to "no-store")
+    }
+
+
+    // ---- pictures and address: `brands/api.go` upload 436 (admin; slot enum; 60 an hour; multipart `file`; `images.ReadUpload` `http.go` 50: over 5 MB is `413 too_large`, not a PNG/JPEG/GIF/WebP is
+    // `422 unsupported_image`, a side under 16 or over 4096 or over 16 megapixels is `422 image_too_large` (`process.go` 134-146, read from the header); the answer is the whole brand) and delete 468 (the whole brand, 200);
+    // `helpdomains/api.go` set 37 (admin; `CleanHostname` `hostname.go` 29: lowercase, a URL's host, no port, ASCII labels, a subdomain of a registrable domain and not the instance's own host: `422 hostname_invalid`;
+    // 30 an hour; the same host again changes nothing; another brand's verified host is `409 domain_taken`; a new one starts `pending` and is checked right away), check 74 (6 a minute; `404` without a domain),
+    // remove 95 (204; nothing to remove is the same). `domain.go` `HelpDomain`/`Records`: a TXT `_opendesk-verify.<host>` = `opendesk-verify=<token>` and a CNAME to the instance's target.
+    class Upload(val brand: String, val slot: String, val filename: String, val bytes: ByteArray)
+    val uploads = mutableListOf<Upload>()
+    /** What DNS holds per hostname: whether the TXT and the CNAME record are found (the model's DNS, set by a test). */
+    val dns = HashMap<String, Pair<Boolean, Boolean>>()
+    @Volatile var imageLimit = 60
+    @Volatile var domainSetLimit = 30
+    @Volatile var checkLimit = 6
+    private var imagesDone = 0; private var domainSets = 0; private var checks = 0
+    /** A check waits on this latch before answering (the server's live DNS check takes seconds). */
+    @Volatile var checkHold: java.util.concurrent.CountDownLatch? = null
+    private val domains = HashMap<String, String>() // brand -> hostname
+    private val ownHosts = setOf("app.test", "api.test", "gateway.test")
+
+    private fun slotOk(s: String) = s in listOf("logo", "help_center_logo", "help_center_favicon")
+    private fun setImage(id: String, slot: String, url: String?) {
+        val cur = brands[id]!!
+        val images = (cur["images"] as JsonObject).toMutableMap()
+        for (s in listOf("logo", "help_center_logo", "help_center_favicon")) if (s !in images) images[s] = JsonNull
+        images[slot] = url?.let { JsonPrimitive(it) } ?: JsonNull
+        brands[id] = JsonObject(cur + ("images" to JsonObject(images)))
+    }
+
+    /** The bytes of the multipart part named `file`, read as Latin-1 so binary is lossless; null when there is none. */
+    private fun filePart(r: RecordedRequest): Pair<String, ByteArray>? {
+        val boundary = r.headers["Content-Type"]?.substringAfter("boundary=", "")?.trim('"')?.takeIf { it.isNotEmpty() } ?: return null
+        val raw = String(r.body!!.toByteArray(), Charsets.ISO_8859_1)
+        for (part in raw.split("--$boundary").drop(1)) {
+            val head = part.substringBefore("\r\n\r\n", "")
+            if (!head.contains("name=\"file\"")) continue
+            val name = Regex("filename=\"([^\"]*)\"").find(head)?.groupValues?.get(1).orEmpty()
+            val body = part.substringAfter("\r\n\r\n").removeSuffix("\r\n")
+            return name to body.toByteArray(Charsets.ISO_8859_1)
+        }
+        return null
+    }
+
+    /** The width and height a PNG or JPEG header claims (the server reads the same from its decoder's config before it decodes); null for anything else. */
+    private fun dims(b: ByteArray): Pair<Int, Int>? {
+        fun u16(i: Int) = ((b[i].toInt() and 0xFF) shl 8) or (b[i + 1].toInt() and 0xFF)
+        fun u32(i: Int) = (u16(i) shl 16) or u16(i + 2)
+        if (b.size > 24 && b[0] == 0x89.toByte() && b[1] == 0x50.toByte() && b[2] == 0x4E.toByte() && b[3] == 0x47.toByte()) return u32(16) to u32(20)
+        if (b.size > 4 && b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte()) {
+            var i = 2
+            while (i + 9 < b.size) {
+                if (b[i] != 0xFF.toByte()) return null
+                val m = b[i + 1].toInt() and 0xFF
+                if (m in 0xC0..0xCF && m != 0xC4 && m != 0xC8 && m != 0xCC) return u16(i + 7) to u16(i + 5)
+                i += 2 + u16(i + 2)
+            }
+        }
+        return null
+    }
+
+    private fun image(id: String, slot: String, r: RecordedRequest): MockResponse {
+        if (!admin) return forbidden()
+        if (!slotOk(slot)) return invalid("expected value to be one of logo, help_center_logo, help_center_favicon")
+        failNext?.let { failNext = null; return problem(it.first, it.second, "failed") }
+        brands[id] ?: return notFound("Brand")
+        if (r.method == "DELETE") { setImage(id, slot, null); writes += "DELETE images $id/$slot"; return one(200, counted(brands[id]!!)) }
+        if (++imagesDone > imageLimit) return problem(429, "rate_limited", "Too many requests. Wait a moment and try again.")
+        val (name, file) = filePart(r) ?: return invalid("file is required")
+        if (file.size > 5 shl 20) return problem(413, "too_large", "Pictures can be at most 5 MB.")
+        val (w, h) = dims(file) ?: return problem(422, "unsupported_image", "Use a PNG, JPEG, GIF or WebP picture.")
+        if (w < 16 || h < 16 || w > 4096 || h > 4096 || w.toLong() * h > (16L shl 20)) return problem(422, "image_too_large", "Pictures must be 16 to 4096 pixels on each side, 16 megapixels at most.")
+        uploads += Upload(id, slot, name, file)
+        setImage(id, slot, "https://api.test/v1/images/${java.util.UUID.nameUUIDFromBytes(file)}")
+        writes += "PUT images $id/$slot"
+        return one(200, counted(brands[id]!!))
+    }
+
+    // Letters of any script are taken as they are: the real server maps them with UTS46 non-transitional processing (a sharp s stays one), never with IDNA2003 ("ss"), and this model applies no mapping at all.
+    private val hostLabels = Regex("^([\\p{L}\\p{N}]([\\p{L}\\p{N}-]{0,61}[\\p{L}\\p{N}])?\\.)+\\p{L}([\\p{L}\\p{N}-]{0,61}[\\p{L}\\p{N}])?$")
+    /** `CleanHostname` as far as a model can: this is its own copy of the rules, with a bare two-label domain standing for the public-suffix rule. */
+    private fun cleanHost(raw: String): String? {
+        var s = raw.trim().lowercase()
+        if ("://" in s) s = s.substringAfter("://").substringBefore('/') else s = s.substringBefore('/').substringBefore('?').substringBefore('#')
+        s = s.trimEnd('.')
+        if (':' in s || !hostLabels.matches(s) || s.length > 253) return null
+        if (s.split('.').size < 3 || s in ownHosts) return null
+        return s
+    }
+
+    private fun domainJson(brand: String): JsonElement {
+        val host = domains[brand] ?: return JsonNull
+        val (txt, cname) = dns[host] ?: (false to false)
+        val active = txt && cname
+        return buildJsonObject {
+            put("hostname", host); put("status", if (active) "active" else "pending"); put("problem", if (active) "" else if (!txt) "txt_missing" else "cname_missing")
+            put("records", JsonArray(listOf(
+                buildJsonObject { put("type", "TXT"); put("name", "_opendesk-verify.$host"); put("value", "opendesk-verify=tok-$brand"); put("ok", txt) },
+                buildJsonObject { put("type", "CNAME"); put("name", host); put("value", "cname.help.test"); put("ok", cname) },
+            )))
+            put("checked_at", "2026-01-02T00:00:00Z"); put("verified_at", if (active) JsonPrimitive("2026-01-02T00:00:00Z") else JsonNull); put("created_at", "2026-01-01T00:00:00Z")
+        }
+    }
+
+    private fun domain(id: String, sub: String?, r: RecordedRequest): MockResponse {
+        if (!admin) return forbidden()
+        failNext?.let { failNext = null; return problem(it.first, it.second, "failed") }
+        brands[id] ?: return notFound("Brand")
+        return when {
+            r.method == "PUT" && sub == null -> {
+                val body = parse(r)
+                Huma.problem(body, mapOf("hostname" to K.Str(max = 300)))?.let { return invalid(it) }
+                val host = cleanHost(str(body, "hostname").orEmpty()) ?: return problem(422, "hostname_invalid", "Enter a hostname such as help.example.com.")
+                if (++domainSets > domainSetLimit) return problem(429, "rate_limited", "Too many requests. Wait a moment and try again.")
+                if (domains[id] != host) {
+                    if (domains.any { (b, h) -> b != id && h == host && (dns[h] == (true to true)) }) return problem(409, "domain_taken", "Another help center already uses this domain.")
+                    domains[id] = host
+                }
+                writes += "PUT help-domain $id ${r.bodyText}"
+                one(200, counted(brands[id]!!))
+            }
+            r.method == "POST" && sub == "check" -> {
+                if (++checks > checkLimit) return problem(429, "rate_limited", "Too many requests. Wait a moment and try again.")
+                if (domains[id] == null) return notFound("Help center domain")
+                checkHold?.await(15, java.util.concurrent.TimeUnit.SECONDS)
+                writes += "POST help-domain/check $id"
+                one(200, counted(brands[id]!!))
+            }
+            r.method == "DELETE" && sub == null -> { domains.remove(id); writes += "DELETE help-domain $id"; json(204, "") }
+            else -> notFound("Route")
+        }
     }
 
     fun bodyOf(prefix: String): JsonObject = Json.parseToJsonElement(writes.last { it.startsWith(prefix) }.removePrefix(prefix).trim()).jsonObject

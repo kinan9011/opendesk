@@ -45,17 +45,17 @@ class KnowledgeRecordStoreTest {
     }
 
     @Test fun twoTapsOnSaveSendExactlyOnce() {
-        ready(); rig.desk.on("POST /v1/kb/articles") { Thread.sleep(300); json(body = KnowledgeRig.article("a1")) }
+        ready(); val held = rig.desk.hold("POST /v1/kb/articles") { json(body = KnowledgeRig.article("a1")) }
         val store = rig.hub.article("new")!!
-        val a = kotlin.concurrent.thread { runIo { store.save(body("A")) } }; Thread.sleep(80); val second = runIo { store.save(body("A")) }; a.join()
+        val a = kotlin.concurrent.thread { runIo { store.save(body("A")) } }; held.awaitArrived(); val second = runIo { store.save(body("A")) }; held.release(); a.join()
         assertNull(second); assertEquals(1, rig.requests("POST /v1/kb/articles").size)
     }
 
     @Test fun aSaveForAnotherAccountIsDroppedAndWritesNothing() {
-        ready(); rig.desk.on("POST /v1/kb/articles") { Thread.sleep(250); json(body = KnowledgeRig.article("a9")) }
+        ready(); val held = rig.desk.hold("POST /v1/kb/articles") { json(body = KnowledgeRig.article("a9")) }
         val store = rig.hub.article("new")!!
         val t = kotlin.concurrent.thread { assertNull(runIo { store.save(body("A")) }) }
-        Thread.sleep(80); rig.account = rig.bo; t.join()
+        held.awaitArrived(); rig.account = rig.bo; held.release(); t.join()
         assertTrue(rig.hub.kb.state.value.articles.none { it.id == "a9" }); assertNull(runIo { rig.drafts.load(rig.ada, KnowledgeRecordStore.draftId("new", "w1"), DraftKind.KbArticle) })
         rig.account = rig.ada
         val before = rig.requests("POST /v1/kb/articles").size
@@ -90,11 +90,11 @@ class KnowledgeRecordStoreTest {
     }
 
     @Test fun leavingTheFormDoesNotCancelTheSave() {
-        ready(); rig.desk.on("POST /v1/kb/articles") { Thread.sleep(300); json(body = KnowledgeRig.article("a7")) }
+        ready(); val held = rig.desk.hold("POST /v1/kb/articles") { json(body = KnowledgeRig.article("a7")) }
         rig.desk.on("GET /v1/kb/articles") { json(body = """{"data":[${KnowledgeRig.article("a7")}],"next_cursor":null}""") }
         val store = rig.hub.article("new")!!
         val t = kotlin.concurrent.thread { runIo { store.save(body("A")) } }
-        Thread.sleep(80); rig.hub.closeArticle("new", store); t.join()
+        held.awaitArrived(); rig.hub.closeArticle("new", store); held.release(); t.join()
         rig.desk.await { rig.hub.kb.state.value.articles.any { it.id == "a7" } }
     }
 
@@ -157,9 +157,9 @@ class WikiSaverTest {
     }
 
     @Test fun onlyOneRequestIsInFlight() {
-        rig.desk.on("PATCH /v1/wiki/pages/p1") { Thread.sleep(300); json(body = KnowledgeRig.page("p1", version = 4, title = "New")) }
+        val held = rig.desk.hold("PATCH /v1/wiki/pages/p1") { json(body = KnowledgeRig.page("p1", version = 4, title = "New")) }
         val s = saver(); s.edit(title = "New")
-        val a = kotlin.concurrent.thread { runIo { s.flush() } }; Thread.sleep(60); runIo { s.flush() }; a.join()
+        val a = kotlin.concurrent.thread { runIo { s.flush() } }; held.awaitArrived(); runIo { s.flush() }; held.release(); a.join()
         assertEquals(1, rig.requests("PATCH /v1/wiki/pages/p1").size)
     }
 

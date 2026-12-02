@@ -13,7 +13,7 @@ The app talks only to the opendesk server the person chose, so what it collects 
 | User IDs | yes | no | account management, app functionality | no | `app/src/main/kotlin/de/swovo/opendesk/core/session/DeviceAccount.kt` |
 | Emails and other messages (tickets, replies, notes, chat) | yes | no | app functionality | no (it is the product) | `app/src/main/kotlin/de/swovo/opendesk/core/stores/TicketStore.kt` |
 | Files and docs (attachments the person adds) | yes | no | app functionality | yes | `app/src/main/kotlin/de/swovo/opendesk/core/files/` |
-| Photos (a profile photo or a workspace logo the person picks and uploads) | yes | no | account management, app functionality | yes | `app/src/main/kotlin/de/swovo/opendesk/app/SettingsSection.kt` |
+| Photos (a profile photo, a workspace logo or a brand's logo or icon the person picks and uploads; a brand picture is a workspace image an admin picks, it is bounded, written again so no location or camera data goes with it, sent to the server and not kept on the phone beyond the request, `ImageUploadTest`) | yes | no | account management, app functionality | yes | `app/src/main/kotlin/de/swovo/opendesk/app/SettingsSection.kt`, `app/src/main/kotlin/de/swovo/opendesk/core/images/ImageUpload.kt` |
 | Device or other IDs (the push registration token) | yes | yes, with Google as the push service provider | app functionality (notifications) | yes (push can be off) | `app/src/main/kotlin/de/swovo/opendesk/core/push/PushManager.kt` |
 
 ## Data not collected

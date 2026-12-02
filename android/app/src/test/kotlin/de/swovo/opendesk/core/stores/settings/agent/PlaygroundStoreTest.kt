@@ -7,6 +7,7 @@ import de.swovo.opendesk.core.stores.settings.SettingsText
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -33,6 +34,8 @@ class PlaygroundStoreTest : AgentRig() {
     }
     private fun delta(t: String) = "delta" to buildJsonObject { put("text", t) }
     private fun errorEvent(code: String, detail: String) = "error" to buildJsonObject { put("status", 502); put("code", code); put("detail", detail) }
+    /** The answer is under way: announced AND its request is at the server (so the job a Stop cancels exists whatever the scheduler did between the two). */
+    private fun awaitRunning(s: PlaygroundStore) = desk.await { s.state.value.streaming && desk.requests("POST /v1/ai/agent/playground").isNotEmpty() }
     private fun roles(s: PlaygroundStore) = s.state.value.messages.map { it.role to it.text }
 
     @Test fun aSendStreamsTheTextAndEndsOnDone() = runBlocking {
@@ -250,7 +253,7 @@ class PlaygroundStoreTest : AgentRig() {
         server.bytesPer40ms = 24
         val s = store()
         val job = io.async { s.send("x") }
-        desk.await { s.state.value.streaming }
+        awaitRunning(s)
         workspace = null
         s.stop()
         job.await()
@@ -261,7 +264,7 @@ class PlaygroundStoreTest : AgentRig() {
         server.bytesPer40ms = 24
         val s = store()
         val job = io.async { s.send("x") }
-        desk.await { s.state.value.streaming }
+        awaitRunning(s)
         s.cancel()
         job.await()
         assertFalse(s.state.value.streaming)
@@ -359,10 +362,25 @@ class PlaygroundStoreTest : AgentRig() {
         server.bytesPer40ms = 1
         val s = store()
         val job = io.async { s.send("Same question") }
-        desk.await { s.state.value.streaming }
+        awaitRunning(s)
         s.cancel()
         job.await()
         assertEquals(1, s.state.value.messages.count { it.role == "visitor" })
+        server.bytesPer40ms = 0
+        assertNull(s.send("Same question"))
+        assertEquals("the same unanswered question is not repeated", 1, visitorTurns(server.lastBody()).size)
+    }
+
+    /** The root cause of the flake above, made deterministic: a Stop pressed at the very instant `streaming` turns true (a watcher on the unconfined dispatcher runs inside the store's own assignment) must still stop the answer. */
+    @Test fun aStopPressedTheMomentTheStreamStartsStopsIt() = runBlocking {
+        server.bytesPer40ms = 8
+        val s = store()
+        val watcher = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch { s.state.first { it.streaming }; s.cancel() }
+        val job = io.async { s.send("Same question") }
+        job.await()
+        watcher.join()
+        assertEquals("the stopped answer left nothing of an answer behind", listOf("visitor"), s.state.value.messages.map { it.role })
+        assertFalse(s.state.value.streaming)
         server.bytesPer40ms = 0
         assertNull(s.send("Same question"))
         assertEquals("the same unanswered question is not repeated", 1, visitorTurns(server.lastBody()).size)

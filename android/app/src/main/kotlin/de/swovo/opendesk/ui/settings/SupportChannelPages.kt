@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.core.settings.ConfirmPlan
 import de.swovo.opendesk.core.settings.PlainText
+import de.swovo.opendesk.core.stores.settings.channels.DestinationsState
 import de.swovo.opendesk.core.stores.settings.channels.SupportProviders
 import de.swovo.opendesk.core.stores.settings.spec.SpecListState
 import de.swovo.opendesk.ui.auth.ErrorText
@@ -55,6 +56,8 @@ fun SupportChannelsPage(
     formKey: Any,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    destinations: DestinationsState = DestinationsState(),
+    destinationActions: DestinationActions? = null,
 ) {
     val scope = rememberCoroutineScope()
     var notice by remember(formKey) { mutableStateOf<String?>(null) }
@@ -108,6 +111,7 @@ fun SupportChannelsPage(
                     TextLink("Test and repair", { run { actions.test(id) } }, tag = "support-test-$id")
                     TextLink("Disconnect", { deleting = c }, tag = "support-delete-$id")
                 }
+                if (destinationActions != null) DestinationsSection(id, destinations, canWrite, destinationActions, formKey)
             }
         }
     }

@@ -115,11 +115,12 @@ class PlaygroundStore(private val api: ApiClient, private val bound: Bound, priv
             val before = mutable.value.messages
             val mine = PlayMessage("visitor", text)
             val messages = if (before.lastOrNull()?.let { it.role == "visitor" && it.text == text } == true) before else before + mine
-            mutable.value = mutable.value.copy(messages = messages, streaming = true, partial = "", liveTools = emptyList(), error = null)
             val body = bodyFor(messages)
+            // The job a Stop cancels is armed BEFORE `streaming` is announced: a Stop pressed from the first frame must find it.
             val caller = currentCoroutineContext()[Job]
             val flowJob = Job(caller)
             streamJob = flowJob
+            if (live(gen)) mutable.value = mutable.value.copy(messages = messages, streaming = true, partial = "", liveTools = emptyList(), error = null)
             var done: JsonObject? = null
             var failure: String? = null
             val tools = mutableListOf<PlayTool>()

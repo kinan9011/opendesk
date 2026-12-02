@@ -244,7 +244,10 @@ class KbStore(
         val client = api ?: return false
         val b = bound ?: return false
         Ids.require(collection.id)
-        mutable.update { s -> s.copy(collections = s.collections.filter { it.id != collection.id }, collectionId = s.collectionId.takeIf { it != collection.id }) }
+        // A list read that began before this delete is dropped when it lands (it would bring the collection back): the generation moves with the removal, and its in-flight flags with it.
+        val refreshWasRunning = mutable.value.loading
+        generation++; moreToken++
+        mutable.update { s -> s.copy(collections = s.collections.filter { it.id != collection.id }, collectionId = s.collectionId.takeIf { it != collection.id }, loading = false, loadingMore = false) }
         val optimistic = mutable.value.collections
         return try {
             client.send(ApiRequest("DELETE", "v1/kb/collections/${collection.id}", workspace = b.scope), EmptyBody.serializer())
@@ -256,6 +259,8 @@ class KbStore(
             if (e is de.swovo.opendesk.core.net.ApiError && e.statusOrZero == 404) { if (b.live()) reload(); return true }
             // Only the touched collection is put back, and only while the list is still the optimistic one.
             if (b.live()) mutable.update { s -> if (s.collections == optimistic) s.copy(collections = sorted(s.collections + collection), error = e.userMessage) else s.copy(error = e.userMessage) }
+            // The list read this delete invalidated is made again: a failed delete must not leave the list and the filters disagreeing.
+            if (refreshWasRunning && b.live()) reload()
             false
         }
     }

@@ -83,6 +83,20 @@ class Desk : AutoCloseable {
     private fun lose(answer: MockResponse): MockResponse =
         if (loseAnswers.get() > 0 && loseAnswers.decrementAndGet() >= 0) MockResponse.Builder().code(answer.code).onResponseStart(mockwebserver3.SocketEffect.CloseSocket()).build() else answer
 
+    /**
+     * A route whose answer is held at the server until [Hold.release] (a bounded wait, never a sleep): a test acts while the request is in flight, and no timing decides what it saw.
+     * [Hold.awaitArrived] returns once the request is at the server, so what the test does next really happens while it is held.
+     */
+    class Hold internal constructor(private val answer: () -> MockResponse) {
+        private val arrived = java.util.concurrent.CountDownLatch(1)
+        private val go = java.util.concurrent.CountDownLatch(1)
+        fun release() = go.countDown()
+        fun awaitArrived(timeoutMs: Long = 5000) = check(arrived.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)) { "the held request never arrived" }
+        internal fun respond(): MockResponse { arrived.countDown(); check(go.await(15, java.util.concurrent.TimeUnit.SECONDS)) { "a held request was never released by its test" }; return answer() }
+    }
+
+    fun hold(route: String, answer: () -> MockResponse): Hold = Hold(answer).also { h -> on(route) { h.respond() } }
+
     fun on(route: String, handler: (RecordedRequest) -> MockResponse) { routes[route] = handler }
     /** A model server that answers whole families of routes (paths with ids): asked for a request no `on` route took; null means it is not its route. */
     fun fallback(handler: (RecordedRequest) -> MockResponse?) { fallbacks += handler }
