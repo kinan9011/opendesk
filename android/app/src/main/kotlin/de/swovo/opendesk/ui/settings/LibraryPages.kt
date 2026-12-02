@@ -1,6 +1,8 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.OdSheet
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -18,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.core.model.SavedReplyItem
 import de.swovo.opendesk.core.model.SavedView
 import de.swovo.opendesk.core.settings.ConfirmPlan
@@ -61,7 +62,7 @@ fun SavedRepliesPage(replies: List<SavedReplyItem>, teams: List<Pair<String, Str
         for (r in replies) {
             if (editing == r.id && canWrite) ReplyForm(r, teams, actions, { editing = null }, key = r.id)
             else SettingsSection(null) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.settingsBleed().padding(end = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
                         SettingsRow(PlainText.clean(r.title, 80), subtitle = r.shortcut?.takeIf { it.isNotEmpty() }?.let { "/${PlainText.clean(it, 32)}" }, tag = "reply-${r.id}")
                     }
@@ -71,7 +72,7 @@ fun SavedRepliesPage(replies: List<SavedReplyItem>, teams: List<Pair<String, Str
         }
     }
     deleting?.let { r ->
-        Dialog(onDismissRequest = { deleting = null }) {
+        OdSheet({ deleting = null }) {
             ConfirmPlanContent(ConfirmPlan("Delete this saved reply?", listOf("The reply “${PlainText.clean(r.title, 60)}”, for everyone who can use it"), "Delete"), { deleting = null; scope.launch { notice = actions.delete(r.id) } }, { deleting = null })
         }
     }
@@ -144,7 +145,7 @@ fun ViewsPage(views: List<SavedView>, teams: List<Pair<String, String>>, canEdit
         }
     }
     deleting?.let { v ->
-        Dialog(onDismissRequest = { deleting = null }) {
+        OdSheet({ deleting = null }) {
             ConfirmPlanContent(ConfirmPlan("Delete this view?", listOf("The view “${PlainText.clean(v.name, 60)}”" + if (v.shared == true || v.teamId != null) ", for everyone who sees it" else ""), "Delete"), { deleting = null; run { actions.delete(v) } }, { deleting = null })
         }
     }
@@ -189,11 +190,11 @@ fun ShortcutsPage(rows: List<ShortcutRow>, loaded: Boolean, error: String?, onSe
         if (rows.any { it.changed }) SecondaryButton("Reset all to the defaults", { scope.launch { notice = onResetAll() } }, tag = "shortcuts-reset-all")
         for (r in rows) {
             if (editing == r.id) ShortcutEdit(r, { keys -> onSet(r.id, keys) }, { editing = null })
-            else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            else SettingsSection(null) { Row(Modifier.settingsBleed().padding(end = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.foundation.layout.Column(Modifier.weight(1f)) { SettingsRow(r.label, subtitle = (r.keys ?: "Off") + if (r.changed) " (changed)" else "", tag = "shortcut-${r.id}") }
                 TextLink("Change", { editing = r.id }, tag = "shortcut-change-${r.id}")
                 if (r.changed) TextLink("Reset", { scope.launch { notice = onReset(r.id) } }, tag = "shortcut-reset-${r.id}")
-            }
+            } }
         }
     }
 }

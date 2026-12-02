@@ -1,5 +1,6 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.OdSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,7 +18,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.core.settings.ConfirmPlan
 import de.swovo.opendesk.core.settings.PlainText
 import de.swovo.opendesk.core.settings.channels.HelpDomainRules
@@ -29,7 +29,6 @@ import de.swovo.opendesk.ui.auth.OdTextField
 import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.SecondaryButton
 import de.swovo.opendesk.ui.auth.TextLink
-import de.swovo.opendesk.ui.components.Busy
 import de.swovo.opendesk.ui.theme.OpendeskTheme
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
@@ -77,7 +76,7 @@ fun BrandPicturesSection(brand: JsonObject, images: BrandPicturesState, domain: 
         val busy = "$id:$slot" in images.busy
         SettingsRow(title, subtitle = if (set) "Set" else "Not set", tag = "brand-image-$id-$slot")
         images.problem["$id:$slot"]?.let { ErrorText(it) }
-        if (busy) Busy(Modifier.testTag("brand-image-busy-$id-$slot"))
+        if (busy) SettingsLoading(Modifier.testTag("brand-image-busy-$id-$slot"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TextLink(if (set) "Replace" else "Choose a picture", { if (!busy) actions.pick(id, slot) }, modifier = Modifier.semantics { contentDescription = (if (set) "Replace the " else "Choose the ") + title.lowercase() + " picture" }, tag = "brand-image-pick-$id-$slot")
             if (set) TextLink("Remove", { if (!busy) removingSlot = slot }, modifier = Modifier.semantics { contentDescription = "Remove the " + title.lowercase() + " picture" }, tag = "brand-image-remove-$id-$slot")
@@ -106,7 +105,7 @@ fun BrandPicturesSection(brand: JsonObject, images: BrandPicturesState, domain: 
             TextLink(if (editing) "Keep this address" else "Change address", { editing = !editing }, tag = "brand-domain-change-$id")
             TextLink("Remove address", { if (!domainBusy) removingDomain = true }, tag = "brand-domain-remove-$id")
         }
-        if (domainBusy) Busy(Modifier.testTag("brand-domain-busy-$id"))
+        if (domainBusy) SettingsLoading(Modifier.testTag("brand-domain-busy-$id"))
     }
     if (view == null || editing) {
         EscapeCloses(editing) { editing = false }
@@ -117,7 +116,7 @@ fun BrandPicturesSection(brand: JsonObject, images: BrandPicturesState, domain: 
         if (view == null) Text("Use a subdomain you control, such as help.example.com. Then add the records it shows at your DNS provider.", style = MaterialTheme.typography.bodySmall, color = colors.fg3)
     }
     removingSlot?.let { slot ->
-        Dialog(onDismissRequest = { removingSlot = null }) {
+        OdSheet({ removingSlot = null }) {
             ConfirmPlanContent(
                 ConfirmPlan("Remove this picture?", listOf("The ${SLOTS.first { it.first == slot }.second.lowercase()} of “${PlainText.clean(brand.text("name"), 40)}”", "It goes back to the default"), "Remove"),
                 { scope.launch { val r = actions.remove(id, slot); if (r == SettingsText.BUSY) notice = r else { removingSlot = null; notice = r } } }, { removingSlot = null },
@@ -125,7 +124,7 @@ fun BrandPicturesSection(brand: JsonObject, images: BrandPicturesState, domain: 
         }
     }
     if (removingDomain) {
-        Dialog(onDismissRequest = { removingDomain = false }) {
+        OdSheet({ removingDomain = false }) {
             ConfirmPlanContent(
                 ConfirmPlan("Remove this address?", listOf("The address ${PlainText.clean(view?.hostname.orEmpty(), 80)}", "Your help center is served at its default address again"), "Remove"),
                 { scope.launch { val r = actions.removeDomain(id); if (r == SettingsText.BUSY) notice = r else { removingDomain = false; notice = r } } }, { removingDomain = false },

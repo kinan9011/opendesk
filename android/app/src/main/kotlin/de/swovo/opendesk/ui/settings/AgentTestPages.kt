@@ -1,5 +1,6 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.OdSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -15,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.core.settings.ConfirmPlan
 import de.swovo.opendesk.core.settings.PlainText
 import de.swovo.opendesk.core.settings.agent.AgentText
@@ -144,7 +144,7 @@ fun AgentTestsPage(
     if (asking) {
         val ids = running
         val count = ids?.size ?: tests.items.size
-        Dialog(onDismissRequest = { asking = false }) {
+        OdSheet({ asking = false }) {
             ConfirmPlanContent(
                 ConfirmPlan(
                     if (count == 1) "Run this test?" else "Run $count tests?",
@@ -155,7 +155,7 @@ fun AgentTestsPage(
         }
     }
     deleting?.let { t ->
-        Dialog(onDismissRequest = { deleting = null }) {
+        OdSheet({ deleting = null }) {
             ConfirmPlanContent(
                 ConfirmPlan("Delete this test?", listOf("“${PlainText.clean(t.line("name"), 40)}”", "Its results go with it"), "Delete"),
                 { deleting = null; run { actions.list.delete(t.line("id")) } }, { deleting = null },
@@ -169,7 +169,7 @@ fun AgentTestsPage(
 private fun RunDetail(runs: RunsState, names: Map<String, String>) {
     SettingsSection("Results") {
         runs.detailError?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.dangerFg, modifier = Modifier.testTag("run-detail-error")) }
-        if (runs.detail == null && runs.detailError == null) Text("Loading", style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3, modifier = Modifier.testTag("run-detail-loading"))
+        if (runs.detail == null && runs.detailError == null) SettingsLoading(Modifier.testTag("run-detail-loading"))
         val detail = runs.detail ?: return@SettingsSection
         detail.line("error").takeIf { it.isNotEmpty() }?.let { Text(PlainText.clean(it, 200), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("run-error")) }
         val results = (detail["results"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().take(200)

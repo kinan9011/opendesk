@@ -28,7 +28,6 @@ import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.SecondaryButton
 import de.swovo.opendesk.ui.auth.TextLink
 import de.swovo.opendesk.ui.components.ActionChip
-import de.swovo.opendesk.ui.components.Busy
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.EmptyState
 import de.swovo.opendesk.ui.theme.OpendeskTheme
@@ -57,7 +56,7 @@ fun PeerPage(state: PeerState, canWrite: Boolean, actions: PeerActions, formKey:
         Text("Let teammates' agents ask yours about your mail when they need something only you can see. They get an answer, never your mail.", style = MaterialTheme.typography.bodyMedium, color = colors.fg3)
         val draft = state.draft
         when {
-            !state.loaded -> Busy(Modifier.testTag("peer-loading"))
+            !state.loaded -> SettingsLoading(Modifier.testTag("peer-loading"))
             state.error != null -> { ErrorText(state.error); TextLink("Try again", actions.retry, tag = "peer-retry") }
             state.mailOff -> EmptyState("Mail isn't on", PeerText.COLLAB_OFF)
             draft == null -> ErrorText("This couldn't be loaded.")
@@ -127,7 +126,7 @@ private fun Ready(state: PeerState, draft: PeerSettings, canWrite: Boolean, acti
     SettingsSection("Recent asks", footer = "Questions teammates asked your agent, and what it answered. Kept for 90 days.") {
         when {
             state.asksError != null && state.asks.isEmpty() -> { ErrorText(state.asksError); TextLink("Try again", actions.retry, tag = "peer-asks-retry") }
-            !state.asksLoaded -> Busy(Modifier.testTag("peer-asks-loading"))
+            !state.asksLoaded -> SettingsLoading(Modifier.testTag("peer-asks-loading"))
             state.asks.isEmpty() -> Text("No one has asked yet. When a teammate's agent asks yours, the question and the answer show up here.", style = MaterialTheme.typography.bodyMedium, color = colors.fg3, modifier = Modifier.testTag("peer-asks-empty"))
             else -> {
                 for (ask in state.asks) {

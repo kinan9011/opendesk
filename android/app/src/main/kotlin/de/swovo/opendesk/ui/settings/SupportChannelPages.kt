@@ -1,5 +1,6 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.OdSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.core.settings.ConfirmPlan
 import de.swovo.opendesk.core.settings.PlainText
 import de.swovo.opendesk.core.stores.settings.channels.DestinationsState
@@ -116,7 +116,7 @@ fun SupportChannelsPage(
         }
     }
     deleting?.let { c ->
-        Dialog(onDismissRequest = { deleting = null }) {
+        OdSheet({ deleting = null }) {
             ConfirmPlanContent(
                 ConfirmPlan("Disconnect this channel?", listOf("The connection “${PlainText.clean(c.text("name"), 40)}” and its saved credentials", "Tickets stop being mirrored to it"), "Disconnect"),
                 { deleting = null; run { actions.delete(c.text("id")) } }, { deleting = null },

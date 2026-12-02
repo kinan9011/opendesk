@@ -1,5 +1,6 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.OdSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.core.model.AiClientConnection
 import de.swovo.opendesk.core.model.ApiKey
 import de.swovo.opendesk.core.model.ApiKeyRequest
@@ -90,7 +90,7 @@ fun ApiKeysPage(keys: List<ApiKey>, loaded: Boolean, error: String?, requests: L
         }
     }
     revoking?.let { k ->
-        Dialog(onDismissRequest = { revoking = null }) {
+        OdSheet({ revoking = null }) {
             ConfirmPlanContent(ConfirmPlan("Revoke this API key?", listOf("The key “${PlainText.clean(k.name, 60)}” (${PlainText.clean(k.prefix, 20)}…)", "Anything using it stops working at once"), "Revoke key"), { revoking = null; scope.launch { notice = actions.revoke(k) } }, { revoking = null })
         }
     }
@@ -178,7 +178,7 @@ fun WebhooksPage(hooks: List<Webhook>, loaded: Boolean, error: String?, deliveri
         }
     }
     deleting?.let { h ->
-        Dialog(onDismissRequest = { deleting = null }) {
+        OdSheet({ deleting = null }) {
             ConfirmPlanContent(ConfirmPlan("Delete this webhook?", listOf("The webhook for ${PlainText.clean(hookHost(h.url), 60)}", "It stops receiving events at once"), "Delete webhook"), { deleting = null; scope.launch { notice = actions.delete(h) } }, { deleting = null })
         }
     }
@@ -254,7 +254,7 @@ fun AiClientsPage(connections: List<AiClientConnection>, serverUrl: String, load
         }
     }
     removing?.let { c ->
-        Dialog(onDismissRequest = { removing = null }) {
+        OdSheet({ removing = null }) {
             ConfirmPlanContent(ConfirmPlan("Disconnect this AI client?", listOf("${PlainText.clean(c.clientName.ifEmpty { c.name }, 60)}'s access to this workspace"), "Disconnect"), { removing = null; scope.launch { notice = onDisconnect(c.id) } }, { removing = null })
         }
     }

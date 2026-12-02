@@ -80,8 +80,8 @@ fun SettingsMenu(entries: List<MenuEntry>, selected: String?, onOpen: (String) -
         items(groups, key = { (title, rows) -> "h:${title ?: rows.firstOrNull()?.id}" }) { (title, rows) ->
             MenuGroup(title) {
                 MenuItems(rows) { e ->
-                    val (icon, tone) = settingsIcon(e.id)
-                    MenuRow(e.title, icon = icon, tone = tone, chevron = true, selected = e.id == selected, tag = "settings-menu-${e.id.replace('/', '-')}", onClick = { onOpen(e.id) })
+                    val (icon, hue) = settingsIcon(e.id)
+                    MenuRow(e.title, icon = icon, hue = hue, chevron = true, selected = e.id == selected, tag = "settings-menu-${e.id.replace('/', '-')}", onClick = { onOpen(e.id) })
                 }
             }
         }

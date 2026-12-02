@@ -1,5 +1,6 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.OdSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.core.model.Role
 import de.swovo.opendesk.core.settings.ConfirmPlan
 import de.swovo.opendesk.core.settings.PlainText
@@ -32,7 +32,6 @@ import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.SecondaryButton
 import de.swovo.opendesk.ui.auth.TextLink
 import de.swovo.opendesk.ui.auth.rememberSubmit
-import de.swovo.opendesk.ui.components.Busy
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.theme.OpendeskTheme
 import kotlinx.coroutines.launch
@@ -65,7 +64,7 @@ fun DestinationsSection(connectionId: String, state: DestinationsState, canWrite
     Text("Destinations", style = MaterialTheme.typography.labelMedium, color = colors.fg3, modifier = Modifier.testTag("dest-title-$connectionId"))
     notice?.let { ErrorText(it) }
     when {
-        !state.loaded -> Busy(Modifier.testTag("dest-loading-$connectionId"))
+        !state.loaded -> SettingsLoading(Modifier.testTag("dest-loading-$connectionId"))
         state.error != null -> { ErrorText(state.error); TextLink("Try again", actions.retry, tag = "dest-retry-$connectionId") }
         mine.isEmpty() && !adding -> Text("No channel gets this connection's tickets yet.", style = MaterialTheme.typography.bodySmall, color = colors.fg3, modifier = Modifier.testTag("dest-empty-$connectionId"))
     }
@@ -75,7 +74,7 @@ fun DestinationsSection(connectionId: String, state: DestinationsState, canWrite
         else TextLink("Add a destination", { adding = true; actions.discover(connectionId); actions.loadPeople() }, tag = "dest-add-$connectionId")
     }
     removing?.let { d ->
-        Dialog(onDismissRequest = { removing = null }) {
+        OdSheet({ removing = null }) {
             ConfirmPlanContent(
                 ConfirmPlan(
                     "Remove this destination?",
@@ -173,7 +172,7 @@ internal fun NewDestination(connectionId: String, state: DestinationsState, acti
     val problem = DestinationRules.createProblem(draft, state.items, publicTeams.map { it.id }.toSet())
     Text("Pick a channel", style = MaterialTheme.typography.labelMedium, color = colors.fg3)
     when {
-        found == null || found.loading -> Busy(Modifier.testTag("dest-found-loading-$connectionId"))
+        found == null || found.loading -> SettingsLoading(Modifier.testTag("dest-found-loading-$connectionId"))
         found.error != null -> { ErrorText(found.error); TextLink("Try again", { actions.discover(connectionId) }, tag = "dest-found-retry-$connectionId") }
         found.items.isEmpty() -> Text("The provider lists no channel this connection can post to.", style = MaterialTheme.typography.bodySmall, color = colors.fg3, modifier = Modifier.testTag("dest-found-empty-$connectionId"))
         else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,5 +1,6 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.OdSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,7 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.core.settings.ConfirmPlan
 import de.swovo.opendesk.core.settings.PlainText
 import de.swovo.opendesk.core.settings.spec.FieldValue
@@ -48,7 +48,7 @@ private fun SpecSingletonState.asOpen(id: String) = record?.let { OpenRecord(id,
 
 @Composable
 private fun Loading(loaded: Boolean, error: String?) {
-    if (error != null) ErrorText(error) else if (!loaded) Text("Loading", style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3)
+    if (error != null) ErrorText(error) else if (!loaded) SettingsLoading()
 }
 
 @Composable
@@ -167,7 +167,7 @@ fun AutomationsPage(
         }
     }
     deleting?.let { a ->
-        Dialog(onDismissRequest = { deleting = null }) {
+        OdSheet({ deleting = null }) {
             ConfirmPlanContent(
                 ConfirmPlan("Delete this automation?", listOf("The automation “${PlainText.clean(a.text("name"), 40)}” and its rules", "It stops running on new tickets"), "Delete"),
                 { deleting = null; run { actions.delete(a.text("id")) } }, { deleting = null },
@@ -240,6 +240,9 @@ private fun HoursForm(hours: Hours, generation: Int, canWrite: Boolean, onSave: 
         if (holidays.isEmpty() && !canWrite) Text("None", style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3)
         if (canWrite && holidays.size < 100) TextLink("Add a day", { edit = edit.copy(holidays = holidays + Holiday("", "")) }, tag = "holiday-add")
     }
-    (problem ?: submit.error)?.let { ErrorText(it) }
-    if (canWrite) PrimaryButton("Save", { scope.launch { submit.run { onSave(edit, generation)?.let { throw UiMessage(it) } } } }, enabled = changed && problem == null, busy = submit.busy, tag = "hours-save")
+    submit.error?.let { ErrorText(it) }
+    SettingsSaveBar(
+        dirty = canWrite && changed, saving = submit.busy, problem = problem, canSave = problem == null, saveTag = "hours-save",
+        onSave = { scope.launch { submit.run { onSave(edit, generation)?.let { throw UiMessage(it) } } } }, onDiscard = { edit = HoursEdit() },
+    )
 }
