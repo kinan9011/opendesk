@@ -1,5 +1,6 @@
 package de.swovo.opendesk.app
 
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -9,7 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
@@ -101,7 +101,7 @@ fun AssistantHost(container: AppContainer, onNavigate: (RefTarget) -> Unit, onCl
 fun OllieFab(onClick: () -> Unit, modifier: Modifier = Modifier) {
     androidx.compose.material3.Text(
         androidx.compose.ui.res.stringResource(de.swovo.opendesk.R.string.ollie_open),
-        modifier = modifier.androidx_clip().androidx_bg().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp).testTag("ollie-fab"),
+        modifier = modifier.androidx_clip().androidx_bg().tap(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp).testTag("ollie-fab"),
         color = de.swovo.opendesk.ui.theme.OpendeskTheme.colors.inverseFg, style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
     )
 }

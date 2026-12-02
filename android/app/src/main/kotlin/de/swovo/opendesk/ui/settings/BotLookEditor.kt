@@ -1,9 +1,9 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -86,7 +86,7 @@ private fun Swatches(title: String, palette: List<BotColour>, selected: (BotColo
             val on = selected(c)
             Box(
                 Modifier.size(32.dp).background(botColor(c.base), CircleShape).border(BorderStroke(if (on) 3.dp else 1.dp, if (on) OpendeskTheme.colors.fg else OpendeskTheme.colors.lineStrong), CircleShape)
-                    .semantics { contentDescription = words(c.name) }.clickable { onPick(c) }.testTag("$tag-${c.name}"),
+                    .semantics { contentDescription = words(c.name) }.tap { onPick(c) }.testTag("$tag-${c.name}"),
             )
         }
     }

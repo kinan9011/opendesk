@@ -23,6 +23,7 @@ import de.swovo.opendesk.core.stores.settings.spec.SpecListState
 import de.swovo.opendesk.ui.auth.ErrorText
 import de.swovo.opendesk.ui.auth.SecondaryButton
 import de.swovo.opendesk.ui.auth.TextLink
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.theme.OpendeskTheme
 import kotlinx.coroutines.launch
@@ -126,7 +127,7 @@ fun LabelsPage(
             if (into == null) {
                 SettingsSection("Merge “${nameOf(source, 40)}” into", Modifier.testTag("merge-picker")) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (other in tags.items.filter { it.text("id") != source.text("id") }) Chip(nameOf(other, 30), false, { merging = source to other.text("id") }, tag = "merge-into-${other.text("id")}")
+                        for (other in tags.items.filter { it.text("id") != source.text("id") }) ActionChip(nameOf(other, 30), { merging = source to other.text("id") }, tag = "merge-into-${other.text("id")}")
                     }
                     TextLink("Cancel", { merging = null }, tag = "merge-cancel")
                 }
@@ -223,7 +224,7 @@ private fun OptionsEditor(options: List<JsonObject>, onChange: (List<JsonObject>
             val color = o.text("color").ifEmpty { "gray" }
             androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 de.swovo.opendesk.ui.auth.OdTextField("Option", o.text("label"), { t -> onChange(options.mapIndexed { j, x -> if (j == i) JsonObject(x + ("label" to kotlinx.serialization.json.JsonPrimitive(t.take(60)))) else x }) }, de.swovo.opendesk.ui.auth.FieldKind.Name, Modifier.weight(1f), tag = "option-label-$i")
-                Chip(color, true, { val next = InboxSpecs.colors[(InboxSpecs.colors.indexOf(color) + 1).mod(InboxSpecs.colors.size)]; onChange(options.mapIndexed { j, x -> if (j == i) JsonObject(x + ("color" to kotlinx.serialization.json.JsonPrimitive(next))) else x }) }, tag = "option-color-$i")
+                ActionChip(color, emphasised = true, onClick = { val next = InboxSpecs.colors[(InboxSpecs.colors.indexOf(color) + 1).mod(InboxSpecs.colors.size)]; onChange(options.mapIndexed { j, x -> if (j == i) JsonObject(x + ("color" to kotlinx.serialization.json.JsonPrimitive(next))) else x }) }, tag = "option-color-$i")
                 TextLink("Remove", { onChange(options.filterIndexed { j, _ -> j != i }) }, tag = "option-remove-$i")
             }
         }

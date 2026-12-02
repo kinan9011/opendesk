@@ -1,6 +1,6 @@
 package de.swovo.opendesk.ui.settings
 
-import androidx.compose.foundation.clickable
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,7 +61,7 @@ fun SettingsRow(title: String, modifier: Modifier = Modifier, subtitle: String? 
     val colors = OpendeskTheme.colors
     Row(
         modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.tap(role = Role.Button, onClick = onClick) else Modifier)
             .padding(vertical = 8.dp)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier),
         verticalAlignment = Alignment.CenterVertically,

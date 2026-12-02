@@ -40,7 +40,7 @@ fun BehaviourPage(
     SettingsPageScaffold("Behaviour", modifier, onBack) {
         Text("How the AI agent answers chat visitors: which model it uses and where it stops. Who it answers as is set under Bots.", style = MaterialTheme.typography.bodyMedium, color = muted)
         if (features.error != null) {
-            Text(features.error, style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.danger, modifier = Modifier.testTag("behaviour-error"))
+            Text(features.error, style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.dangerFg, modifier = Modifier.testTag("behaviour-error"))
             TextLink("Try again", onReload, tag = "behaviour-retry")
         } else if (!features.loaded) {
             Text("Loading", style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.testTag("behaviour-loading"))

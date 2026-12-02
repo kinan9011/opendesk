@@ -1,7 +1,9 @@
 package de.swovo.opendesk.ui.ticket
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +47,7 @@ import de.swovo.opendesk.core.model.Ticket
 import de.swovo.opendesk.core.stores.TicketState
 import de.swovo.opendesk.core.stores.WorkspaceLookups
 import de.swovo.opendesk.ui.auth.PrimaryButton
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.EmptyState
 import de.swovo.opendesk.ui.components.Pill
@@ -85,11 +87,11 @@ fun TicketPane(
         val ticket = state.ticket
         when {
             state.gone -> Gone(onClose, layout)
-            state.removed -> EmptyState(stringResource(R.string.ticket_deleted_title), stringResource(R.string.ticket_deleted_body), action = { Chip(stringResource(R.string.action_close), false, onClose, tag = "ticket-close") })
-            ticket == null && state.loading -> Column(Modifier.fillMaxSize().testTag("ticket-loading"), Arrangement.Center, Alignment.CenterHorizontally) { CircularProgressIndicator(color = c.fg3) }
+            state.removed -> EmptyState(stringResource(R.string.ticket_deleted_title), stringResource(R.string.ticket_deleted_body), action = { ActionChip(stringResource(R.string.action_close), onClose, tag = "ticket-close") })
+            ticket == null && state.loading -> Column(Modifier.fillMaxSize().testTag("ticket-loading"), Arrangement.Center, Alignment.CenterHorizontally) { de.swovo.opendesk.ui.components.Busy(color = c.fg3) }
             ticket == null -> EmptyState(stringResource(R.string.ticket_error_title), state.error ?: "", action = { PrimaryButton(stringResource(R.string.action_try_again), onRetry, tag = "ticket-retry") })
             else -> {
-                if (notice != null) androidx.compose.material3.Text(notice, color = c.dangerFg, style = MaterialTheme.typography.labelMedium, modifier = Modifier.fillMaxWidth().clickable(onClick = onDismissNotice).background(c.sunken).padding(12.dp).testTag("ticket-notice"))
+                if (notice != null) androidx.compose.material3.Text(notice, color = c.dangerFg, style = MaterialTheme.typography.labelMedium, modifier = Modifier.fillMaxWidth().tap(onClick = onDismissNotice).background(c.sunken).padding(12.dp).testTag("ticket-notice"))
                 Loaded(ticket, state, lookups, env, imageMode, layout, onClose, actions, onOpenTicket, onOpenThread, onNewThread, composer)
             }
         }
@@ -155,7 +157,7 @@ private fun Header(ticket: Ticket, showBack: Boolean, onBack: () -> Unit, sideSh
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         if (showBack) androidx.compose.material3.IconButton(onClick = onBack, modifier = Modifier.testTag("ticket-back-icon")) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back_to_list)) }
         Column(Modifier.weight(1f).padding(start = if (showBack) 0.dp else 8.dp), Arrangement.spacedBy(2.dp)) {
-            Text(ticket.displaySubject, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("ticket-subject"))
+            Text(ticket.displaySubject, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }.testTag("ticket-subject"))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("#${ticket.number} · ${ticket.channel.title}", style = MaterialTheme.typography.labelSmall, color = c.fg3)
                 Pill(ticket.status.title, statusTone(ticket.status))

@@ -1,7 +1,7 @@
 package de.swovo.opendesk.ui.ticket
 
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -77,7 +77,7 @@ fun MessageCard(message: Message, expanded: Boolean, images: ImageMode, original
             .padding(12.dp).testTag("message-${message.id}"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(Modifier.fillMaxWidth().clickable(onClick = onToggle), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().tap(onClick = onToggle), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(message.authorName, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (note) Pill(stringResource(R.string.ticket_note), Tone.Warn)
             if (message.ai) Pill("Ollie", Tone.Violet)
@@ -94,29 +94,29 @@ fun MessageCard(message: Message, expanded: Boolean, images: ImageMode, original
                 if (images == ImageMode.OwnOnly && EmailDocument.mayHoldRemoteContent(html)) {
                     Row(Modifier.fillMaxWidth().background(c.sunken, RoundedCornerShape(Radius.Small)).padding(horizontal = 10.dp, vertical = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                         Text(stringResource(R.string.ticket_images_hidden), style = MaterialTheme.typography.labelSmall, color = c.fg3, modifier = Modifier.weight(1f))
-                        Text(stringResource(R.string.ticket_load_images), style = MaterialTheme.typography.labelMedium, color = c.fg, modifier = Modifier.clickable { env.onLoadImages(message.id) }.padding(4.dp).testTag("load-images-${message.id}"))
+                        Text(stringResource(R.string.ticket_load_images), style = MaterialTheme.typography.labelMedium, color = c.fg, modifier = Modifier.tap { env.onLoadImages(message.id) }.padding(4.dp).testTag("load-images-${message.id}"))
                     }
                 }
                 EmailWebView(html, images, env.apiOrigin, emailTheme(), env.http, env.onLink)
             } else if (message.bodyText.isNotBlank()) {
                 Text(message.bodyText, style = MaterialTheme.typography.bodyMedium)
             }
-            if (message.hasQuoted && original == null) Text(stringResource(R.string.ticket_show_quoted), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.clickable { env.onToggleOriginal(message) }.padding(vertical = 4.dp).testTag("show-quoted-${message.id}"))
-            if (original != null) Text(stringResource(R.string.ticket_hide_quoted), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.clickable { env.onToggleOriginal(message) }.padding(vertical = 4.dp))
+            if (message.hasQuoted && original == null) Text(stringResource(R.string.ticket_show_quoted), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.tap { env.onToggleOriginal(message) }.padding(vertical = 4.dp).testTag("show-quoted-${message.id}"))
+            if (original != null) Text(stringResource(R.string.ticket_hide_quoted), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.tap { env.onToggleOriginal(message) }.padding(vertical = 4.dp))
         }
         for (a in message.attachments.filter { !it.inline }) AttachmentRow(a, env.onAttachment)
         if (env.meId != null && message.author.user?.id == env.meId && !message.isLocal && (note || env.canRetract(message))) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (note) Text(stringResource(R.string.action_edit), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.clickable { env.onEditNote(message) }.padding(4.dp).testTag("edit-${message.id}"))
-                if (note) Text(stringResource(R.string.bulk_delete), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.clickable { env.onDelete(message) }.padding(4.dp).testTag("delete-${message.id}"))
-                if (!note) Text(stringResource(R.string.action_take_back), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.clickable { env.onRetract(message) }.padding(4.dp).testTag("retract-${message.id}"))
+                if (note) Text(stringResource(R.string.action_edit), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.tap { env.onEditNote(message) }.padding(4.dp).testTag("edit-${message.id}"))
+                if (note) Text(stringResource(R.string.bulk_delete), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.tap { env.onDelete(message) }.padding(4.dp).testTag("delete-${message.id}"))
+                if (!note) Text(stringResource(R.string.action_take_back), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.tap { env.onRetract(message) }.padding(4.dp).testTag("retract-${message.id}"))
             }
         }
         if (message.deliveryStatus == "failed") {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.ticket_not_delivered), style = MaterialTheme.typography.labelMedium, color = c.dangerFg)
-                Text(stringResource(R.string.action_retry), style = MaterialTheme.typography.labelMedium, modifier = Modifier.clickable { env.onRetry(message) }.padding(4.dp).testTag("retry-${message.id}"))
-                if (message.isLocal) Text(stringResource(R.string.action_discard), style = MaterialTheme.typography.labelMedium, modifier = Modifier.clickable { env.onDiscard(message) }.padding(4.dp).testTag("discard-${message.id}"))
+                Text(stringResource(R.string.action_retry), style = MaterialTheme.typography.labelMedium, modifier = Modifier.tap { env.onRetry(message) }.padding(4.dp).testTag("retry-${message.id}"))
+                if (message.isLocal) Text(stringResource(R.string.action_discard), style = MaterialTheme.typography.labelMedium, modifier = Modifier.tap { env.onDiscard(message) }.padding(4.dp).testTag("discard-${message.id}"))
             }
         }
     }
@@ -126,7 +126,7 @@ fun MessageCard(message: Message, expanded: Boolean, images: ImageMode, original
 fun AttachmentRow(a: Attachment, onClick: (Attachment) -> Unit) {
     val c = OpendeskTheme.colors
     Row(
-        Modifier.fillMaxWidth().background(c.sunken, RoundedCornerShape(Radius.Small)).clickable { onClick(a) }.padding(horizontal = 10.dp, vertical = 8.dp).testTag("attachment-${a.id}"),
+        Modifier.fillMaxWidth().background(c.sunken, RoundedCornerShape(Radius.Small)).tap { onClick(a) }.padding(horizontal = 10.dp, vertical = 8.dp).testTag("attachment-${a.id}"),
         Arrangement.SpaceBetween, Alignment.CenterVertically,
     ) {
         Text(AttachmentPolicy.cleanFilename(a.filename), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))

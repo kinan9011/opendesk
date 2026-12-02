@@ -1,6 +1,6 @@
 package de.swovo.opendesk.ui.components
 
-import androidx.compose.foundation.clickable
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -63,7 +63,7 @@ fun CommandPaletteContent(commands: List<PaletteItem>, results: List<PaletteItem
             )
             LazyColumn(Modifier.heightIn(max = 360.dp)) {
                 items(shown, key = { it.id }) { item ->
-                    Row(Modifier.fillMaxWidth().clickable { onPick(item) }.padding(horizontal = 8.dp, vertical = 12.dp).testTag("palette-${item.id}"), Arrangement.SpaceBetween) {
+                    Row(Modifier.fillMaxWidth().tap { onPick(item) }.padding(horizontal = 8.dp, vertical = 12.dp).testTag("palette-${item.id}"), Arrangement.SpaceBetween) {
                         Text(item.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, modifier = Modifier.weight(1f))
                         item.hint?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = OpendeskTheme.colors.fg3) }
                     }

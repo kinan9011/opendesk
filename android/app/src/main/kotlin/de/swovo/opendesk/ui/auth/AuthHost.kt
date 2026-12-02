@@ -79,6 +79,8 @@ fun AuthHost(
     onSignedIn: () -> Unit = {},
     onOpenBrowser: (String) -> Unit = {},
     passkeys: Passkeys? = null,
+    /** The first-run sign-in offers the demo when this is set (never on a sign-in over a signed-in app). */
+    onTryDemo: (() -> Unit)? = null,
 ) {
     val flow by actions.state.collectAsState()
     var routes by remember { mutableStateOf(listOf<AuthRoute>()) }
@@ -95,7 +97,7 @@ fun AuthHost(
     }
 
     when (route) {
-        null -> SignInScreen(flow, actions, humanCheck, adding, onClose, onOpenBrowser, passkeys, onSignedIn = ::follow,
+        null -> SignInScreen(flow, actions, humanCheck, adding, onClose, onOpenBrowser, passkeys, onSignedIn = ::follow, onTryDemo = onTryDemo,
             onServer = { routes = routes + AuthRoute.Server }, onRegister = { routes = routes + AuthRoute.Register }, onForgot = { routes = routes + AuthRoute.Forgot })
         AuthRoute.Server -> ServerScreen(actions, onDone = { routes = emptyList() }, onBack = { routes = routes.dropLast(1) })
         AuthRoute.Register -> RegisterScreen(flow.instance, flow.authConfig?.turnstileSiteKey, actions, humanCheck, onSignedIn = ::follow, onBack = { routes = routes.dropLast(1) })
@@ -120,6 +122,7 @@ private fun SignInScreen(
     onServer: () -> Unit,
     onRegister: () -> Unit,
     onForgot: () -> Unit,
+    onTryDemo: (() -> Unit)? = null,
 ) {
     val config = flow.authConfig
     val scope = rememberCoroutineScope()
@@ -204,7 +207,7 @@ private fun SignInScreen(
                     SecondaryButton(stringResource(R.string.passkey_sign_in), ::passkeySignIn, enabled = !submit.busy, tag = "passkey")
                 }
                 if ((config?.providers?.isNotEmpty() == true || passkeys != null && config?.passkeys == true && flow.instance.passkeysSupported) && config?.passwordLogin == true) {
-                    Text(stringResource(R.string.auth_or), style = MaterialTheme.typography.bodySmall, color = colors.fg4, modifier = Modifier.testTag("or-divider"))
+                    Text(stringResource(R.string.auth_or), style = MaterialTheme.typography.bodySmall, color = colors.fg3, modifier = Modifier.testTag("or-divider"))
                 }
                 if (config == null || config.passwordLogin) {
                     OdTextField(stringResource(R.string.auth_email), email, { email = it }, FieldKind.Email, placeholder = stringResource(R.string.auth_email_hint), tag = "email", enabled = !submit.busy)
@@ -223,6 +226,9 @@ private fun SignInScreen(
                 Text(stringResource(R.string.auth_new_here), style = MaterialTheme.typography.bodyMedium, color = colors.fg3)
                 TextLink(stringResource(R.string.auth_create_account), onRegister, tag = "register")
             }
+        }
+        if (onTryDemo != null && !adding) {
+            SecondaryButton(stringResource(R.string.demo_try), onTryDemo, tag = "try-demo")
         }
         if (onClose != null) {
             Spacer(Modifier.height(8.dp))

@@ -30,6 +30,12 @@ jobs:
       - name: Build, lint and unit tests
         working-directory: android
         run: ./gradlew assembleDebug lint testDebugUnitTest
+      # The release build (R8, shrunk resources) is built and inspected on every run, unsigned: no secret is needed.
+      - name: Build and inspect the release
+        working-directory: android
+        run: |
+          ./gradlew assembleRelease bundleRelease
+          scripts/check-release.sh
 
   play:
     name: Signed bundle and Play internal upload
@@ -105,9 +111,16 @@ jobs:
           keystore="$RUNNER_TEMP/upload.jks"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
           chmod 600 "$keystore"
-          ANDROID_KEYSTORE_FILE="$keystore" ./gradlew bundleRelease \
+          ANDROID_KEYSTORE_FILE="$keystore" ./gradlew assembleRelease bundleRelease \
             -PversionCode="$GITHUB_RUN_NUMBER" -PversionName="$VERSION_NAME"
           rm -f "$keystore"
+      # The build that is uploaded, with the signing and Firebase values it ships with, is the one inspected (the check job's build is unsigned
+      # and has no Firebase values). CI is set, so a check that cannot run is a failure.
+      - name: Inspect the signed release
+        if: steps.gate.outputs.run == 'true'
+        working-directory: android
+        shell: bash
+        run: scripts/check-release.sh "$GITHUB_RUN_NUMBER" "$VERSION_NAME"
       - name: Upload to the internal track
         if: steps.gate.outputs.run == 'true'
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5

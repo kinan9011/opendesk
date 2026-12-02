@@ -28,6 +28,7 @@ import de.swovo.opendesk.core.model.Severity
 import de.swovo.opendesk.core.model.TicketSort
 import de.swovo.opendesk.core.model.TicketSortKey
 import de.swovo.opendesk.core.stores.WorkspaceLookups
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.theme.OpendeskTheme
 import de.swovo.opendesk.ui.theme.Radius
@@ -43,7 +44,7 @@ fun FilterContent(scope: InboxScope, filters: InboxFilters, lookups: WorkspaceLo
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text(stringResource(R.string.inbox_filters), style = MaterialTheme.typography.titleMedium)
-                if (!filters.isEmpty) Chip(stringResource(R.string.inbox_filters_clear), false, { onChange(InboxFilters()) }, tag = "filters-clear")
+                if (!filters.isEmpty) ActionChip(stringResource(R.string.inbox_filters_clear), { onChange(InboxFilters()) }, tag = "filters-clear")
             }
             Group(stringResource(R.string.filter_priority)) {
                 for (p in Priority.entries) Chip(p.title, p in filters.priorities, { onChange(filters.copy(priorities = filters.priorities.toggle(p))) }, tag = "filter-priority-${p.name}")
@@ -67,7 +68,7 @@ fun FilterContent(scope: InboxScope, filters: InboxFilters, lookups: WorkspaceLo
             if (scope !is InboxScope.Mailbox && lookups.mailboxes.isNotEmpty()) Group(stringResource(R.string.filter_inbox)) {
                 for (m in lookups.mailboxes) Chip(m.label, filters.mailboxId == m.id, { onChange(filters.copy(mailboxId = if (filters.mailboxId == m.id) null else m.id)) })
             }
-            Chip(stringResource(R.string.action_done), true, onDone, tag = "filters-done")
+            ActionChip(stringResource(R.string.action_done), onDone, tag = "filters-done", emphasised = true)
         }
     }
 }

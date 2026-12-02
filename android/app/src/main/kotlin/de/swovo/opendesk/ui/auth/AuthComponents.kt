@@ -1,6 +1,8 @@
 package de.swovo.opendesk.ui.auth
 
-import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
@@ -91,7 +94,7 @@ fun OdTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
-        placeholder = placeholder?.let { { Text(it, color = colors.fg4) } },
+        placeholder = placeholder?.let { { Text(it, color = colors.fg3) } },
         singleLine = true,
         enabled = enabled,
         shape = RoundedCornerShape(Radius.Control),
@@ -152,7 +155,7 @@ fun TextLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, t
         text,
         style = MaterialTheme.typography.bodyMedium,
         color = OpendeskTheme.colors.fg,
-        modifier = modifier.heightIn(min = 40.dp).clickable(onClick = onClick).padding(vertical = 8.dp).then(if (tag != null) Modifier.testTag(tag) else Modifier),
+        modifier = modifier.heightIn(min = 40.dp).tap(onClick = onClick).padding(vertical = 8.dp).then(if (tag != null) Modifier.testTag(tag) else Modifier),
     )
 }
 
@@ -161,7 +164,7 @@ val LocalOpenSecurity = androidx.compose.runtime.staticCompositionLocalOf<(() ->
 
 @Composable
 fun ErrorText(message: String, modifier: Modifier = Modifier) {
-    Text(message, style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.danger, modifier = modifier.testTag("error"))
+    Text(message, style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.dangerFg, modifier = modifier.semantics { liveRegion = LiveRegionMode.Assertive }.testTag("error"))
     // An action that needs a second factor the account does not have: the way to get one is one tap away.
     val open = LocalOpenSecurity.current
     if (open != null && message == de.swovo.opendesk.core.stores.TwoFactorNeeded.MESSAGE) TextLink("Open security", open, tag = "open-security")
@@ -175,7 +178,7 @@ fun AuthPage(title: String, subtitle: String? = null, content: @Composable Colum
             Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.testTag("auth-title"))
+            Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() }.testTag("auth-title"))
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3)
             content()
         }
@@ -209,7 +212,7 @@ fun HumanCheckArea(siteKey: String?, appOrigin: String, check: HumanCheckState, 
         when {
             check.failed -> ErrorText(stringResource(R.string.auth_human_check_failed))
             check.token == null -> Text(stringResource(R.string.auth_human_check), style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.fg3)
-            else -> Text(stringResource(R.string.auth_human_check_done), style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.ok)
+            else -> Text(stringResource(R.string.auth_human_check_done), style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.okText)
         }
     }
 }

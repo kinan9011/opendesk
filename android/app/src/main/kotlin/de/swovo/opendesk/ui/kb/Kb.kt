@@ -1,6 +1,8 @@
 package de.swovo.opendesk.ui.kb
 
-import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,6 +43,7 @@ import de.swovo.opendesk.core.stores.ChangelogState as ChangelogListState
 import de.swovo.opendesk.core.stores.KbState
 import de.swovo.opendesk.core.support.RelativeTime
 import de.swovo.opendesk.ui.auth.SecondaryButton
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.EmptyState
 import de.swovo.opendesk.ui.components.Pill
@@ -69,12 +72,13 @@ class KbListActions(
 fun KbListPane(mode: KbMode, kb: KbState, log: ChangelogListState, nowMs: Long, selected: String?, actions: KbListActions, modifier: Modifier = Modifier, searchFocus: androidx.compose.ui.focus.FocusRequester? = null) {
     var query by remember(mode) { mutableStateOf(if (mode == KbMode.Articles) kb.search else log.search) }
     Column(modifier.fillMaxSize().testTag("kb-list")) {
+        Text(stringResource(R.string.nav_kb), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 10.dp).semantics { heading() })
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Chip(stringResource(R.string.kb_articles), mode == KbMode.Articles, { actions.onMode(KbMode.Articles) }, tag = "kb-mode-articles")
             Chip(stringResource(R.string.kb_changelog), mode == KbMode.Changelog, { actions.onMode(KbMode.Changelog) }, tag = "kb-mode-changelog")
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
                 val onNew = if (mode == KbMode.Articles) actions.onNewArticle else actions.onNewEntry
-                if (onNew != null) Chip(stringResource(if (mode == KbMode.Articles) R.string.kb_new_article else R.string.kb_new_update), false, onNew, tag = "kb-new")
+                if (onNew != null) ActionChip(stringResource(if (mode == KbMode.Articles) R.string.kb_new_article else R.string.kb_new_update), onNew, tag = "kb-new")
             }
         }
         OutlinedTextField(
@@ -91,8 +95,8 @@ private fun ArticlesBody(kb: KbState, selected: String?, a: KbListActions) {
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp)) {
         Chip(stringResource(R.string.kb_all_collections), kb.collectionId == null, { a.onCollection(null) }, tag = "kb-collection-all")
         kb.collections.forEach { c -> Chip(c.name, kb.collectionId == c.id, { a.onCollection(c.id) }, tag = "kb-collection-${c.id}") }
-        a.onNewCollection?.let { Chip(stringResource(R.string.kb_new_collection), false, it, tag = "kb-new-collection") }
-        kb.collections.firstOrNull { it.id == kb.collectionId }?.let { picked -> a.onEditCollection?.let { edit -> Chip(stringResource(R.string.kb_edit_collection), false, { edit(picked) }, tag = "kb-edit-collection") } }
+        a.onNewCollection?.let { ActionChip(stringResource(R.string.kb_new_collection), it, tag = "kb-new-collection") }
+        kb.collections.firstOrNull { it.id == kb.collectionId }?.let { picked -> a.onEditCollection?.let { edit -> ActionChip(stringResource(R.string.kb_edit_collection), { edit(picked) }, tag = "kb-edit-collection") } }
     }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp)) {
         KbStatusFilter.entries.forEach { f ->
@@ -115,7 +119,7 @@ private fun ArticlesBody(kb: KbState, selected: String?, a: KbListActions) {
 fun ArticleRow(article: KbArticle, collection: KbCollection?, selected: Boolean, onClick: () -> Unit) {
     val c = OpendeskTheme.colors
     Column(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("kb-row-${article.id}"),
+        Modifier.fillMaxWidth().tap(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("kb-row-${article.id}"),
         Arrangement.spacedBy(3.dp),
     ) {
         Text(article.displayTitle, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (selected) c.fg else c.fg)
@@ -155,7 +159,7 @@ private fun ChangelogBody(log: ChangelogListState, nowMs: Long, selected: String
 fun EntryRow(entry: ChangelogEntry, nowMs: Long, selected: Boolean, onClick: () -> Unit) {
     val c = OpendeskTheme.colors
     val state = entry.state(nowMs)
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("log-row-${entry.id}"), Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.fillMaxWidth().tap(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("log-row-${entry.id}"), Arrangement.spacedBy(3.dp)) {
         Text(entry.displayTitle, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (selected) c.fg else c.fg)
         if (entry.excerpt.isNotBlank()) Text(entry.excerpt, style = MaterialTheme.typography.bodySmall, color = c.fg3, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

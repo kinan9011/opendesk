@@ -1,6 +1,6 @@
 package de.swovo.opendesk.ui.ticket
 
-import androidx.compose.foundation.clickable
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -29,6 +29,7 @@ import de.swovo.opendesk.core.model.MessageKind
 import de.swovo.opendesk.core.model.SharedDraft
 import de.swovo.opendesk.core.stores.ComposerState
 import de.swovo.opendesk.ui.auth.PrimaryButton
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.shortcuts.trackTyping
 import de.swovo.opendesk.ui.theme.OpendeskTheme
@@ -71,27 +72,27 @@ fun Composer(
         if (sharedDraft != null) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Text(stringResource(R.string.composer_shared_draft, sharedDraft.by.name.ifEmpty { "A teammate" }), style = MaterialTheme.typography.labelMedium, color = c.violet, modifier = Modifier.weight(1f))
-                Chip(stringResource(R.string.composer_use_draft), false, callbacks.onUseSharedDraft, tag = "use-shared-draft")
-                Chip(stringResource(R.string.action_discard), false, callbacks.onDiscardSharedDraft, tag = "discard-shared-draft")
+                ActionChip(stringResource(R.string.composer_use_draft), callbacks.onUseSharedDraft, tag = "use-shared-draft")
+                ActionChip(stringResource(R.string.action_discard), callbacks.onDiscardSharedDraft, tag = "discard-shared-draft")
             }
         }
         if (!state.open) {
             // One line, and the two ways to start.
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Text(
-                    stringResource(R.string.composer_collapsed), style = MaterialTheme.typography.bodyMedium, color = c.fg4,
+                    stringResource(R.string.composer_collapsed), style = MaterialTheme.typography.bodyMedium, color = c.fg3,
                     modifier = Modifier.weight(1f).androidxClick { callbacks.onOpen(MessageKind.Reply) }.testTag("composer-collapsed"),
                     maxLines = 1,
                 )
-                Chip(stringResource(R.string.composer_reply), false, { callbacks.onOpen(MessageKind.Reply) }, tag = "composer-reply")
-                Chip(stringResource(R.string.ticket_note), false, { callbacks.onOpen(MessageKind.Note) }, tag = "composer-note")
+                ActionChip(stringResource(R.string.composer_reply), { callbacks.onOpen(MessageKind.Reply) }, tag = "composer-reply")
+                ActionChip(stringResource(R.string.ticket_note), { callbacks.onOpen(MessageKind.Note) }, tag = "composer-note")
             }
         } else {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 Chip(stringResource(R.string.composer_reply), state.kind == MessageKind.Reply, { callbacks.onOpen(MessageKind.Reply) }, tag = "kind-reply")
                 Chip(stringResource(R.string.ticket_note), state.kind == MessageKind.Note, { callbacks.onOpen(MessageKind.Note) }, tag = "kind-note")
                 Row(Modifier.weight(1f)) {}
-                Chip(stringResource(R.string.action_close), false, callbacks.onClose, tag = "composer-close")
+                ActionChip(stringResource(R.string.action_close), callbacks.onClose, tag = "composer-close")
             }
             if (state.kind == MessageKind.Reply && personalSenders.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 Chip(stringResource(R.string.composer_from_team), state.fromAccount == null, { callbacks.onFromAccount(null) }, tag = "composer-from-team")
@@ -102,7 +103,7 @@ fun Composer(
             }
             OutlinedTextField(
                 value = state.text, onValueChange = callbacks.onText, minLines = 3, maxLines = 8,
-                placeholder = { Text(stringResource(if (state.kind == MessageKind.Note) R.string.composer_note_hint else R.string.composer_reply_hint), color = c.fg4) },
+                placeholder = { Text(stringResource(if (state.kind == MessageKind.Note) R.string.composer_note_hint else R.string.composer_reply_hint), color = c.fg3) },
                 shape = RoundedCornerShape(Radius.Control),
                 colors = TextFieldDefaults.colors(focusedContainerColor = c.sunken, unfocusedContainerColor = c.sunken, focusedIndicatorColor = c.lineStrong, unfocusedIndicatorColor = c.line),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus).trackTyping().testTag("composer-field"),
@@ -115,9 +116,9 @@ fun Composer(
             }
             state.error?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = c.dangerFg, modifier = Modifier.testTag("composer-error")) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                Chip(stringResource(R.string.composer_attach), false, callbacks.onAttach, tag = "composer-attach")
-                Chip(stringResource(R.string.composer_saved_replies), false, callbacks.onSavedReplies, tag = "composer-saved-replies")
-                if (state.text.contains("{{")) Chip(stringResource(R.string.composer_preview), false, callbacks.onPreview, tag = "composer-preview")
+                ActionChip(stringResource(R.string.composer_attach), callbacks.onAttach, tag = "composer-attach")
+                ActionChip(stringResource(R.string.composer_saved_replies), callbacks.onSavedReplies, tag = "composer-saved-replies")
+                if (state.text.contains("{{")) ActionChip(stringResource(R.string.composer_preview), callbacks.onPreview, tag = "composer-preview")
             }
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                 if (sendAndSolve && state.kind == MessageKind.Reply) de.swovo.opendesk.ui.auth.SecondaryButton(stringResource(R.string.composer_send_solve), { callbacks.onSend(true) }, Modifier.weight(1f), enabled = state.canSend, tag = "composer-send-solve")
@@ -127,4 +128,4 @@ fun Composer(
     }
 }
 
-private fun Modifier.androidxClick(onClick: () -> Unit): Modifier = this.clickable(onClick = onClick)
+private fun Modifier.androidxClick(onClick: () -> Unit): Modifier = this.tap(onClick = onClick)

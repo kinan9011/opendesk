@@ -47,6 +47,15 @@
     <string name="auth_human_check_done">Check complete</string>
     <string name="auth_human_check_failed">The check didn\'t finish. Try again in a moment.</string>
     <string name="auth_close">Close</string>
+    <string name="busy_loading">Loading</string>
+    <string name="demo_try">No account? Try the demo</string>
+    <string name="demo_marker">Demo: sample data, nothing is sent</string>
+    <string name="demo_exit">Exit demo</string>
+    <string name="demo_exit_title">Leave the demo?</string>
+    <string name="demo_exit_body">Everything you changed in the demo is removed.</string>
+    <string name="demo_account_body">This is the demo account: a sample person in a sample workspace. Nothing is sent and nothing is saved when you leave.</string>
+    <string name="demo_links_off">Links are off in the demo.</string>
+    <string name="demo_files_off">Files are off in the demo.</string>
     <string name="auth_back">Back</string>
     <string name="mfa_title">Two-factor code</string>
     <string name="mfa_body_code">Enter the 6-digit code from your authenticator app.</string>

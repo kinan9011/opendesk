@@ -118,8 +118,8 @@ fun WikiPageDetail(
         WikiPageActions(onOpen = onOpen, onClose = onClose, onRetry = store::load, onCopyTyped = { text -> de.swovo.opendesk.ui.components.copySensitive(context, text); store.clearTypedCopy() }, onEditOnWeb = { openOnTheWeb(container, context, page?.area?.wire ?: "wiki", id) }),
         modifier = modifier,
         header = {
-            if (canEdit && !editing) de.swovo.opendesk.ui.components.Chip(stringResource(R.string.wiki_edit), false, { editing = true }, tag = "wiki-edit")
-            de.swovo.opendesk.ui.components.Chip("⋯", false, { menu = true }, tag = "wiki-menu-button")
+            if (canEdit && !editing) de.swovo.opendesk.ui.components.ActionChip(stringResource(R.string.wiki_edit), { editing = true }, tag = "wiki-edit")
+            de.swovo.opendesk.ui.components.ActionChip("⋯", { menu = true }, tag = "wiki-menu-button")
             WikiPageMenu(
                 menu, { menu = false },
                 PageMenuActions(

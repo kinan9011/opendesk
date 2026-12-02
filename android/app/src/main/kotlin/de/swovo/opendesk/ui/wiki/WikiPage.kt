@@ -1,6 +1,8 @@
 package de.swovo.opendesk.ui.wiki
 
-import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -81,11 +83,11 @@ fun WikiPageContent(
                         Breadcrumbs(page.breadcrumbs.filter { Ids.ok(it.id) }, actions.onOpen)
                         if (editor != null) editor() else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             PageIcon(page.icon)
-                            Text(page.displayTitle, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).testTag("wiki-title"))
+                            Text(page.displayTitle, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() }.testTag("wiki-title"))
                             header()
                         }
                         VerifiedLine(page)
-                        if (page.inTrash) Text(stringResource(R.string.wiki_in_trash), color = c.warn, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("wiki-trash-note"))
+                        if (page.inTrash) Text(stringResource(R.string.wiki_in_trash), color = c.warnText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("wiki-trash-note"))
                         if (page.locked) Text(stringResource(R.string.wiki_locked), color = c.fg3, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("wiki-locked-note"))
                         if (editor == null && page.bodyHtml.isNotBlank()) RichHtml(page.bodyHtml, "wiki:${page.id}", env, RichKind.Wiki, titles = titles)
                         if (canWrite && !page.locked && !page.inTrash && page.bodyHtml.isNotBlank() && KbMarkdown.toMarkdown(page.bodyHtml) == null) {
@@ -96,7 +98,7 @@ fun WikiPageContent(
                         val kids = page.children.filter { Ids.ok(it.id) }
                         if (kids.isNotEmpty()) {
                             Text(stringResource(R.string.wiki_subpages), style = MaterialTheme.typography.labelMedium, color = c.fg3)
-                            kids.forEach { child -> Row(Modifier.fillMaxWidth().clickable { actions.onOpen(child.id) }.padding(vertical = 6.dp).testTag("wiki-child-${child.id}"), Arrangement.spacedBy(6.dp)) { PageIcon(child.icon); Text(child.displayTitle, style = MaterialTheme.typography.bodyMedium) } }
+                            kids.forEach { child -> Row(Modifier.fillMaxWidth().tap { actions.onOpen(child.id) }.padding(vertical = 6.dp).testTag("wiki-child-${child.id}"), Arrangement.spacedBy(6.dp)) { PageIcon(child.icon); Text(child.displayTitle, style = MaterialTheme.typography.bodyMedium) } }
                         }
                         if (!wide) comments()
                         actions.onClose?.let { SecondaryButton(stringResource(R.string.action_close), it, tag = "wiki-close") }
@@ -113,8 +115,8 @@ private fun Breadcrumbs(crumbs: List<WikiRef>, onOpen: (String) -> Unit) {
     if (crumbs.isEmpty()) return
     Row(Modifier.testTag("wiki-breadcrumbs"), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         crumbs.forEachIndexed { i, ref ->
-            Text(ref.displayTitle, style = MaterialTheme.typography.labelSmall, color = OpendeskTheme.colors.fg3, modifier = Modifier.clickable { onOpen(ref.id) }.testTag("wiki-crumb-${ref.id}"))
-            if (i < crumbs.lastIndex) Text("/", style = MaterialTheme.typography.labelSmall, color = OpendeskTheme.colors.fg4)
+            Text(ref.displayTitle, style = MaterialTheme.typography.labelSmall, color = OpendeskTheme.colors.fg3, modifier = Modifier.tap { onOpen(ref.id) }.testTag("wiki-crumb-${ref.id}"))
+            if (i < crumbs.lastIndex) Text("/", style = MaterialTheme.typography.labelSmall, color = OpendeskTheme.colors.fg3)
         }
     }
 }
@@ -124,5 +126,5 @@ private fun VerifiedLine(page: WikiPage) {
     val v = page.verification ?: return
     val who = v.by?.displayName ?: stringResource(R.string.kb_untitled)
     if (v.expired) Pill(stringResource(R.string.wiki_verified_expired), Tone.Warn)
-    else Text(if (v.until != null) stringResource(R.string.wiki_verified_until, who, v.until.take(10)) else stringResource(R.string.wiki_verified_by, who), style = MaterialTheme.typography.labelSmall, color = OpendeskTheme.colors.ok, modifier = Modifier.testTag("wiki-verified"))
+    else Text(if (v.until != null) stringResource(R.string.wiki_verified_until, who, v.until.take(10)) else stringResource(R.string.wiki_verified_by, who), style = MaterialTheme.typography.labelSmall, color = OpendeskTheme.colors.okText, modifier = Modifier.testTag("wiki-verified"))
 }

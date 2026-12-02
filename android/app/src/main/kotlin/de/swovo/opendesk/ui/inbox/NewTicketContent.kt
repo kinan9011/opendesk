@@ -1,6 +1,6 @@
 package de.swovo.opendesk.ui.inbox
 
-import androidx.compose.foundation.clickable
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -31,6 +31,7 @@ import de.swovo.opendesk.core.stores.Recipient
 import de.swovo.opendesk.core.stores.WorkspaceLookups
 import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.SecondaryButton
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.ConfirmContent
 import de.swovo.opendesk.ui.shortcuts.trackTyping
@@ -70,13 +71,13 @@ fun NewTicketContent(state: NewTicketState, lookups: WorkspaceLookups, meId: Str
             if (recipient != null) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                     Text(recipient.display, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("new-recipient"))
-                    Text(stringResource(R.string.action_change), style = MaterialTheme.typography.labelMedium, modifier = Modifier.clickable { callbacks.onRecipient(null) }.testTag("new-recipient-clear"))
+                    Text(stringResource(R.string.action_change), style = MaterialTheme.typography.labelMedium, modifier = Modifier.tap { callbacks.onRecipient(null) }.testTag("new-recipient-clear"))
                 }
                 for (t in state.past.take(3)) Text("#${t.number} ${t.displaySubject}", style = MaterialTheme.typography.labelSmall, color = OpendeskTheme.colors.fg3, maxLines = 1)
             } else {
                 OutlinedTextField(to, { to = it; callbacks.onSearchContacts(it) }, label = { Text(stringResource(R.string.new_to)) }, singleLine = true, modifier = Modifier.fillMaxWidth().trackTyping().testTag("new-to"))
-                for (c in state.contacts.take(5)) Text("${c.displayName}${c.email?.let { " · $it" } ?: ""}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().clickable { callbacks.onRecipient(Recipient.Known(c)) }.padding(vertical = 8.dp).testTag("new-contact-${c.id}"))
-                if (de.swovo.opendesk.core.stores.NewTicketStore.isEmail(to.trim())) Text(stringResource(R.string.new_use_address, to.trim()), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().clickable { if (callbacks.onUseAddress(to)) to = "" }.padding(vertical = 8.dp).testTag("new-use-address"))
+                for (c in state.contacts.take(5)) Text("${c.displayName}${c.email?.let { " · $it" } ?: ""}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().tap { callbacks.onRecipient(Recipient.Known(c)) }.padding(vertical = 8.dp).testTag("new-contact-${c.id}"))
+                if (de.swovo.opendesk.core.stores.NewTicketStore.isEmail(to.trim())) Text(stringResource(R.string.new_use_address, to.trim()), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().tap { if (callbacks.onUseAddress(to)) to = "" }.padding(vertical = 8.dp).testTag("new-use-address"))
             }
             if (state.mailboxes.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (m in state.mailboxes) Chip(m.label, m.id == state.mailboxId, { callbacks.onChange { s -> s.copy(mailboxId = m.id) } }, tag = "new-from-${m.id}")
@@ -91,8 +92,8 @@ fun NewTicketContent(state: NewTicketState, lookups: WorkspaceLookups, meId: Str
                 for (t in lookups.tags) Chip(t.name, state.tags.any { it.equals(t.name, true) }, { callbacks.onChange { s -> s.copy(tags = if (s.tags.any { it.equals(t.name, true) }) s.tags.filterNot { it.equals(t.name, true) } else s.tags + t.name) } }, tag = "new-tag-${t.id}")
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Chip(stringResource(R.string.composer_attach), false, callbacks.onAttach, tag = "new-attach")
-                if (lookups.savedReplies.isNotEmpty()) Chip(stringResource(R.string.composer_saved_replies), false, callbacks.onSavedReplies, tag = "new-saved")
+                ActionChip(stringResource(R.string.composer_attach), callbacks.onAttach, tag = "new-attach")
+                if (lookups.savedReplies.isNotEmpty()) ActionChip(stringResource(R.string.composer_saved_replies), callbacks.onSavedReplies, tag = "new-saved")
                 for (a in state.attachments) Chip((if (a.uploading) "… " else if (a.error != null) "! " else "") + a.name + (a.error?.let { " · $it" } ?: ""), a.attachment != null, { callbacks.onRemoveAttachment(a.localId) }, tag = "new-file-${a.localId}")
             }
             val line = state.error ?: if (showProblem) state.problem else null

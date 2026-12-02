@@ -1,7 +1,9 @@
 package de.swovo.opendesk.ui.notifications
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import de.swovo.opendesk.core.model.string
 import de.swovo.opendesk.core.stores.NotificationsState
 import de.swovo.opendesk.core.support.RelativeTime
 import de.swovo.opendesk.ui.auth.PrimaryButton
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.EmptyState
 import de.swovo.opendesk.ui.components.Tone
@@ -103,14 +105,14 @@ fun NotificationsScreen(state: NotificationsState, callbacks: NotificationCallba
     val c = OpendeskTheme.colors
     Column(modifier.fillMaxSize().testTag("notifications")) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Text(stringResource(R.string.nav_notifications), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.nav_notifications), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
             Chip(stringResource(R.string.notifications_unread), state.unreadOnly, { callbacks.onUnreadOnly(!state.unreadOnly) }, tag = "notifications-unread")
-            if (state.unread > 0) Chip(stringResource(R.string.notifications_mark_all), false, callbacks.onMarkAllRead, tag = "notifications-mark-all")
+            if (state.unread > 0) ActionChip(stringResource(R.string.notifications_mark_all), callbacks.onMarkAllRead, tag = "notifications-mark-all")
         }
         HorizontalDivider(color = c.line)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                !state.loadedOnce -> Box(Modifier.fillMaxSize().testTag("notifications-loading"), Alignment.Center) { CircularProgressIndicator(color = c.fg3) }
+                !state.loadedOnce -> Box(Modifier.fillMaxSize().testTag("notifications-loading"), Alignment.Center) { de.swovo.opendesk.ui.components.Busy(color = c.fg3) }
                 state.error != null && state.items.isEmpty() -> EmptyState(stringResource(R.string.notifications_error), state.error, action = { PrimaryButton(stringResource(R.string.action_try_again), callbacks.onRetry, tag = "notifications-retry") })
                 state.items.isEmpty() -> EmptyState(stringResource(if (state.unreadOnly) R.string.notifications_none_unread else R.string.notifications_empty_title), stringResource(R.string.notifications_empty_body))
                 else -> {
@@ -123,7 +125,7 @@ fun NotificationsScreen(state: NotificationsState, callbacks: NotificationCallba
                             NotificationRow(n, nowMs) { callbacks.onOpen(n) }
                             HorizontalDivider(color = c.lineSoft)
                         }
-                        if (state.loadingMore) item { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { CircularProgressIndicator(color = c.fg3) } }
+                        if (state.loadingMore) item { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { de.swovo.opendesk.ui.components.Busy(color = c.fg3) } }
                     }
                 }
             }
@@ -134,7 +136,7 @@ fun NotificationsScreen(state: NotificationsState, callbacks: NotificationCallba
 @Composable
 fun NotificationRow(n: AppNotification, nowMs: Long, onClick: () -> Unit) {
     val c = OpendeskTheme.colors
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp).testTag("notification-${n.id}"), Arrangement.spacedBy(12.dp), Alignment.Top) {
+    Row(Modifier.fillMaxWidth().tap(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp).testTag("notification-${n.id}"), Arrangement.spacedBy(12.dp), Alignment.Top) {
         Box(Modifier.padding(top = 6.dp).size(8.dp).clip(CircleShape).background(if (n.isUnread) toneColor(NotificationStyle.tone(n)) else c.surface))
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             Text(n.title, style = MaterialTheme.typography.bodyMedium, color = if (n.isUnread) c.fg else c.fg2, maxLines = 2, overflow = TextOverflow.Ellipsis)

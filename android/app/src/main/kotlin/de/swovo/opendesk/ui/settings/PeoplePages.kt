@@ -34,6 +34,7 @@ import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.SecondaryButton
 import de.swovo.opendesk.ui.auth.TextLink
 import de.swovo.opendesk.ui.auth.rememberSubmit
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.Pill
 import de.swovo.opendesk.ui.theme.OpendeskTheme
@@ -109,7 +110,7 @@ fun MembersPage(
                 SettingsRow(PlainText.clean(m.user.name.ifEmpty { m.user.email.orEmpty() }, 80) + if (mine) " (you)" else "", subtitle = listOfNotNull(PlainText.clean(m.user.email, 80).ifEmpty { null }, roleLabel(m.role)).joinToString(" · "), tag = "member-${m.user.id}") { open = if (open == m.user.id) null else m.user.id }
                 if (open == m.user.id) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (r in roles) Chip("Make ${roleLabel(r).lowercase()}", false, { run { actions.setRole(m, r) } }, tag = "member-role-${m.user.id}-${r.name.lowercase()}")
+                        for (r in roles) ActionChip("Make ${roleLabel(r).lowercase()}", { run { actions.setRole(m, r) } }, tag = "member-role-${m.user.id}-${r.name.lowercase()}")
                         if (canSetRule(m)) for ((rule, label) in listOf("default" to "Delete: workspace default", "off" to "Delete: nothing", "own" to "Delete: own notes", "all" to "Delete: any message")) Chip(label, (m.messageDelete ?: "default") == rule, { run { actions.setDeleteRule(m, rule) } }, tag = "member-rule-${m.user.id}-$rule")
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -131,6 +131,7 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
         onDispose { container.composerKeys = null }
     }
 
+    val demoFilesOff = androidx.compose.ui.res.stringResource(de.swovo.opendesk.R.string.demo_files_off)
     val env = remember(id, apiOrigin, me?.id, state.ticket?.channel) {
         MessageEnv(
             apiOrigin = apiOrigin, http = container.publicHttp,
@@ -138,6 +139,8 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
             onLoadImages = container.imageGate::allow,
             onAttachment = { a ->
                 scope.launch {
+                    // In the demo no file is saved or shared: the demo's cache folder is not one the file provider serves.
+                    if (container.env.isDemo) { notice = demoFilesOff; return@launch }
                     try {
                         context.startActivity(ShareAttachment.intent(context, container.attachments.download(a)))
                     } catch (error: AttachmentRefused) {

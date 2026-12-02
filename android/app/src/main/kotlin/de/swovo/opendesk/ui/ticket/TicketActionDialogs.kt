@@ -1,7 +1,7 @@
 package de.swovo.opendesk.ui.ticket
 
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -228,4 +228,4 @@ fun MergeContent(from: Ticket, search: suspend (String) -> List<Ticket>, onMerge
     }
 }
 
-private fun Modifier.androidxClick(onClick: () -> Unit): Modifier = this.clickable(onClick = onClick)
+private fun Modifier.androidxClick(onClick: () -> Unit): Modifier = this.tap(onClick = onClick)

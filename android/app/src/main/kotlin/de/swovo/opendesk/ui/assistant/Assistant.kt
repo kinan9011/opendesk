@@ -1,7 +1,7 @@
 package de.swovo.opendesk.ui.assistant
 
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +63,7 @@ import de.swovo.opendesk.core.support.RefTarget
 import de.swovo.opendesk.core.support.SafeMarkdown
 import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.SecondaryButton
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.Pill
 import de.swovo.opendesk.ui.components.Tone
@@ -119,7 +120,7 @@ fun RefChips(refs: List<AssistantRef>, onTarget: (RefTarget) -> Unit) {
         refs.take(6).forEach { r ->
             val target = RefTarget.of(r)
             // The label is only shown; what a tap does comes from the validated id.
-            Chip((r.number?.let { "#$it " } ?: "") + r.label.take(40), false, { onTarget(target) }, tag = "ollie-ref-${r.kind}-${r.id}")
+            ActionChip((r.number?.let { "#$it " } ?: "") + r.label.take(40), { onTarget(target) }, tag = "ollie-ref-${r.kind}-${r.id}")
         }
     }
 }
@@ -199,7 +200,7 @@ fun ApprovalCard(pending: PendingApproval, nowMs: Long, busy: Boolean, onApprove
             OllieMark(18.dp)
             Text(stringResource(R.string.ollie_approve_title), style = MaterialTheme.typography.labelLarge, color = c.violet)
         }
-        if (pending.approval.preview.external == true) Text(stringResource(R.string.ollie_external), style = MaterialTheme.typography.labelMedium, color = c.warn, modifier = Modifier.fillMaxWidth().background(c.warn.copy(alpha = 0.1f), RoundedCornerShape(Radius.Small)).padding(8.dp).testTag("ollie-external"))
+        if (pending.approval.preview.external == true) Text(stringResource(R.string.ollie_external), style = MaterialTheme.typography.labelMedium, color = c.warnText, modifier = Modifier.fillMaxWidth().background(c.warn.copy(alpha = 0.1f), RoundedCornerShape(Radius.Small)).padding(8.dp).testTag("ollie-external"))
         Column(Modifier.fillMaxWidth().then(Modifier), Arrangement.spacedBy(6.dp)) { ApprovalPreviewContent(pending.approval.preview, onLink) }
         if (expired) Text(stringResource(R.string.ollie_expired), style = MaterialTheme.typography.labelMedium, color = c.dangerFg, modifier = Modifier.testTag("ollie-expired"))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -228,16 +229,16 @@ fun AssistantPanelContent(state: AssistantState, tips: List<AssistantTip>, nowMs
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             OllieMark()
             Text(state.title ?: stringResource(R.string.ollie_title), style = MaterialTheme.typography.titleSmall, maxLines = 1, modifier = Modifier.weight(1f))
-            Chip(stringResource(R.string.ollie_history), false, cb.onHistory, tag = "ollie-history")
-            Chip(stringResource(R.string.ollie_new_chat), false, cb.onNewChat, tag = "ollie-new")
-            cb.onClose?.let { Chip(stringResource(R.string.ollie_close), false, it, tag = "ollie-close") }
+            ActionChip(stringResource(R.string.ollie_history), cb.onHistory, tag = "ollie-history")
+            ActionChip(stringResource(R.string.ollie_new_chat), cb.onNewChat, tag = "ollie-new")
+            cb.onClose?.let { ActionChip(stringResource(R.string.ollie_close), it, tag = "ollie-close") }
         }
         HorizontalDivider(color = c.line)
         Box(Modifier.weight(1f)) {
             if (state.isEmpty) Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.ollie_greeting), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.ollie_greeting_body), style = MaterialTheme.typography.bodyMedium, color = c.fg3)
-                tips.forEach { t -> Chip(t.text, false, { cb.onTip(t) }, tag = "ollie-tip-${t.key}") }
+                tips.forEach { t -> ActionChip(t.text, { cb.onTip(t) }, tag = "ollie-tip-${t.key}") }
             } else LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp)) {
                 items(state.turns, key = { it.id }) { turn -> Turn(turn, cb) }
                 item { state.approval?.let { ApprovalCard(it, nowMs, state.deciding || state.running, cb.onApprove, cb.onDecline, cb.onLink) } }
@@ -270,7 +271,7 @@ private fun Turn(turn: AssistantTurn, cb: AssistantCallbacks) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(e.message, style = MaterialTheme.typography.bodySmall, color = c.dangerFg, modifier = Modifier.weight(1f).testTag("ollie-error"))
                 // Never for a turn that holds a decision: sending its question again would ask for the action twice.
-                if (turn.retryable) Chip(stringResource(R.string.ollie_retry), false, cb.onRetry, tag = "ollie-retry")
+                if (turn.retryable) ActionChip(stringResource(R.string.ollie_retry), cb.onRetry, tag = "ollie-retry")
             }
         }
     }
@@ -283,15 +284,15 @@ fun AssistantHistoryContent(sessions: List<AssistantSession>, error: AiNotice?, 
     Column(Modifier.fillMaxSize().background(c.surface).testTag("ollie-history-list")) {
         Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Text(stringResource(R.string.ollie_history), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            Chip(stringResource(R.string.ollie_close), false, onClose, tag = "ollie-history-close")
+            ActionChip(stringResource(R.string.ollie_close), onClose, tag = "ollie-history-close")
         }
         error?.let { Text(it.message, color = c.dangerFg, modifier = Modifier.padding(12.dp)) }
         if (sessions.isEmpty() && error == null) Text(stringResource(R.string.ollie_history_empty), color = c.fg3, modifier = Modifier.padding(12.dp))
         LazyColumn { items(sessions, key = { it.id }) { s ->
-            Row(Modifier.fillMaxWidth().clickable { onOpen(s) }.padding(horizontal = 12.dp, vertical = 10.dp).testTag("ollie-session-${s.id}"), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().tap { onOpen(s) }.padding(horizontal = 12.dp, vertical = 10.dp).testTag("ollie-session-${s.id}"), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Text(s.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.ollie_new_chat), maxLines = 1, modifier = Modifier.weight(1f))
-                Text(stringResource(R.string.ollie_history_rename), style = MaterialTheme.typography.labelMedium, modifier = Modifier.clickable { onRename(s) }.padding(4.dp))
-                Text(stringResource(R.string.ollie_history_delete), style = MaterialTheme.typography.labelMedium, modifier = Modifier.clickable { onDelete(s) }.padding(4.dp).testTag("ollie-session-delete-${s.id}"))
+                Text(stringResource(R.string.ollie_history_rename), style = MaterialTheme.typography.labelMedium, modifier = Modifier.tap { onRename(s) }.padding(4.dp))
+                Text(stringResource(R.string.ollie_history_delete), style = MaterialTheme.typography.labelMedium, modifier = Modifier.tap { onDelete(s) }.padding(4.dp).testTag("ollie-session-delete-${s.id}"))
             }
             HorizontalDivider(color = c.line)
         } }

@@ -14,7 +14,7 @@ class PushActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(PushActions.KEY_REPLY)
         val request = PushActionRequest.from(intent, text) ?: return
-        val container = (context.applicationContext as OpendeskApp).container
+        val container = (context.applicationContext as OpendeskApp).realContainer
         val pending = goAsync()
         container.scope.launch {
             try {

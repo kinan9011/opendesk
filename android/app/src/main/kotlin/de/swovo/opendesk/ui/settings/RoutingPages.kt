@@ -36,6 +36,7 @@ import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.SecondaryButton
 import de.swovo.opendesk.ui.auth.TextLink
 import de.swovo.opendesk.ui.auth.rememberSubmit
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.theme.OpendeskTheme
 import kotlinx.coroutines.launch
@@ -90,7 +91,7 @@ private fun RulesEditor(rules: List<JsonObject>, mailboxes: List<Pair<String, St
         if (free.isNotEmpty() && rules.size < 200) {
             Text("Add a rule for", style = MaterialTheme.typography.labelMedium, color = OpendeskTheme.colors.fg3)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for ((type, target) in free) Chip(PlainText.clean(target.second, 30), false, { onChange(rules + JsonObject(mapOf("target_type" to JsonPrimitive(type), "target_id" to JsonPrimitive(target.first), "mode" to JsonPrimitive("round_robin")))) }, tag = "rule-add-$type-${target.first}")
+                for ((type, target) in free) ActionChip(PlainText.clean(target.second, 30), { onChange(rules + JsonObject(mapOf("target_type" to JsonPrimitive(type), "target_id" to JsonPrimitive(target.first), "mode" to JsonPrimitive("round_robin")))) }, tag = "rule-add-$type-${target.first}")
             }
         }
     }

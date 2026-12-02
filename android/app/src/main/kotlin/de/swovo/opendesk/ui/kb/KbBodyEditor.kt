@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import de.swovo.opendesk.R
 import de.swovo.opendesk.core.support.KbMarkdown
 import de.swovo.opendesk.core.support.MarkdownFormat
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.richhtml.RichEnv
 import de.swovo.opendesk.ui.richhtml.RichHtml
@@ -61,7 +62,7 @@ fun KbBodyEditor(markdown: String, onChange: (String) -> Unit, env: RichEnv, doc
                     MarkdownFormat.Op.Numbered to R.string.kb_fmt_numbers, MarkdownFormat.Op.Quote to R.string.kb_fmt_quote, MarkdownFormat.Op.Code to R.string.kb_fmt_code, MarkdownFormat.Op.Link to R.string.kb_fmt_link,
                 )
                 ops.forEach { (op, label) ->
-                    Chip(stringResource(label), false, {
+                    ActionChip(stringResource(label), {
                         val edit = MarkdownFormat.apply(value.text, value.selection.start, value.selection.end, op)
                         value = TextFieldValue(edit.text, TextRange(edit.start, edit.end)); onChange(edit.text)
                     }, tag = "fmt-${op.name.lowercase()}")

@@ -35,6 +35,7 @@ import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.SecondaryButton
 import de.swovo.opendesk.ui.auth.TextLink
 import de.swovo.opendesk.ui.auth.rememberSubmit
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.theme.OpendeskTheme
 import kotlinx.coroutines.launch
@@ -193,7 +194,7 @@ fun StarterSpaceSection(state: StarterState, spaces: List<Pair<String, String>>,
             // Not offered while the starter is unknown (the read failed): replacing or choosing is for a page that knows what is there.
             if (!picking && !(state.error != null && state.name == null)) SecondaryButton(if (state.name == null) "Choose one of your Spaces" else "Replace it with one of your Spaces", { picking = true }, tag = "starter-choose")
             if (picking) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for ((id, name) in spaces) Chip(PlainText.clean(name, 30), false, { picking = false; scope.launch { notice = actions.publish(id) } }, tag = "starter-pick-$id")
+                for ((id, name) in spaces) ActionChip(PlainText.clean(name, 30), { picking = false; scope.launch { notice = actions.publish(id) } }, tag = "starter-pick-$id")
                 TextLink("Cancel", { picking = false }, tag = "starter-cancel")
             }
             if (picking && spaces.isEmpty()) Text("You have no Spaces yet. Make one in Spaces first.", style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.fg3, modifier = Modifier.testTag("starter-no-spaces"))

@@ -107,11 +107,13 @@ enum class SettingsPage(
 }
 
 /** What the open workspace and account answer; nothing here knows a plan by name. */
-data class SettingsContext(val role: Role, val ticketsOn: Boolean = true, val aiOn: Boolean = false, val collabOn: Boolean = false)
+/** [only] narrows the menu to these ids (the demo lists only the pages it has finished); it never adds a page the role would not get. */
+data class SettingsContext(val role: Role, val ticketsOn: Boolean = true, val aiOn: Boolean = false, val collabOn: Boolean = false, val only: Set<String>? = null)
 
 object SettingsCatalog {
     fun isVisible(page: SettingsPage, ctx: SettingsContext, onlyBuilt: Boolean = true): Boolean {
         if (onlyBuilt && !page.built) return false
+        if (ctx.only != null && page.id !in ctx.only) return false
         if (page.ticketsOnly && !ctx.ticketsOn) return false
         if (!page.minRead.met(ctx.role)) return false
         return when (page.needs) {
@@ -125,11 +127,11 @@ object SettingsCatalog {
 
     fun visible(group: SettingsGroup, ctx: SettingsContext, onlyBuilt: Boolean = true): List<SettingsPage> = SettingsPage.entries.filter { it.group == group && isVisible(it, ctx, onlyBuilt) }
 
-    fun personal(): List<PersonalPage> = PersonalPage.entries.filter { it.built }
+    fun personal(ctx: SettingsContext? = null): List<PersonalPage> = PersonalPage.entries.filter { it.built && (ctx?.only == null || it.path in ctx.only) }
 
     /** Every menu id the person may open now, in menu order (the personal pages, then each group). */
     fun menu(ctx: SettingsContext): List<String> =
-        personal().map { it.path } + SettingsGroup.entries.flatMap { g -> visible(g, ctx).map { it.id } } +
+        personal(ctx).map { it.path } + SettingsGroup.entries.flatMap { g -> visible(g, ctx).map { it.id } } +
             SettingsPage.entries.filter { it.group == null && isVisible(it, ctx) }.map { it.id }
 
     /** What a link names: `settings/<path>[/<id>]`; the longest path wins. A bad id or an unknown path is null. A valid id is carried: the webhooks and members pages open that record from it, the others open the page. */

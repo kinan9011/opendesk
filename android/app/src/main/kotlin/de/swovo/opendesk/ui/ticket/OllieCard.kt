@@ -23,6 +23,7 @@ import de.swovo.opendesk.core.model.SuggestedReply
 import de.swovo.opendesk.core.stores.TicketAiState
 import de.swovo.opendesk.core.support.HtmlText
 import de.swovo.opendesk.ui.assistant.OllieMark
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.Pill
 import de.swovo.opendesk.ui.components.Tone
@@ -47,15 +48,15 @@ fun OllieCard(state: TicketAiState, suggestions: List<AISuggestion>, canWrite: B
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).testTag("ollie-card"), Arrangement.spacedBy(6.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             OllieMark(16.dp)
-            Chip(stringResource(R.string.ollie_summarize), false, { if (!busy) cb.onSummarize() }, tag = "ollie-summarize")
+            ActionChip(stringResource(R.string.ollie_summarize), { if (!busy) cb.onSummarize() }, tag = "ollie-summarize")
             if (canWrite) {
-                Chip(stringResource(R.string.ollie_draft), false, { if (!busy) cb.onDraft() }, tag = "ollie-draft")
-                Chip(stringResource(R.string.ollie_rewrite), false, { if (!busy) cb.onRewrite() }, tag = "ollie-rewrite")
-                Chip(stringResource(R.string.ollie_translate), false, { if (!busy) cb.onTranslate() }, tag = "ollie-translate")
-                Chip(stringResource(R.string.ollie_triage), false, { if (!busy) cb.onTriage() }, tag = "ollie-triage")
+                ActionChip(stringResource(R.string.ollie_draft), { if (!busy) cb.onDraft() }, tag = "ollie-draft")
+                ActionChip(stringResource(R.string.ollie_rewrite), { if (!busy) cb.onRewrite() }, tag = "ollie-rewrite")
+                ActionChip(stringResource(R.string.ollie_translate), { if (!busy) cb.onTranslate() }, tag = "ollie-translate")
+                ActionChip(stringResource(R.string.ollie_triage), { if (!busy) cb.onTriage() }, tag = "ollie-triage")
             }
-            Chip(stringResource(R.string.ollie_ask_ticket), false, { if (!busy) cb.onAsk() }, tag = "ollie-ask")
-            cb.onUndo?.let { Chip(stringResource(R.string.ollie_undo), false, it, tag = "ollie-undo") }
+            ActionChip(stringResource(R.string.ollie_ask_ticket), { if (!busy) cb.onAsk() }, tag = "ollie-ask")
+            cb.onUndo?.let { ActionChip(stringResource(R.string.ollie_undo), it, tag = "ollie-undo") }
         }
         if (busy) Text(stringResource(R.string.ollie_working), style = MaterialTheme.typography.labelSmall, color = c.violet, modifier = Modifier.testTag("ollie-busy"))
         state.notice?.let { Text(it.message, style = MaterialTheme.typography.labelMedium, color = c.dangerFg, modifier = Modifier.testTag("ollie-ticket-notice")) }
@@ -72,24 +73,24 @@ fun OllieCard(state: TicketAiState, suggestions: List<AISuggestion>, canWrite: B
                 Text(stringResource(R.string.ollie_suggested_reply), style = MaterialTheme.typography.labelMedium, color = c.violet)
                 Text(HtmlText.toPlain(r.bodyHtml), style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Chip(stringResource(R.string.ollie_use_suggestion), false, { cb.onUseSuggestedReply(r) }, tag = "ollie-suggestion-use")
-                    Chip(stringResource(R.string.composer_send), false, { cb.onSendSuggestedReply(r) }, tag = "ollie-suggestion-send")
-                    Chip(stringResource(R.string.ollie_dismiss), false, { cb.onDismissSuggestedReply(r) }, tag = "ollie-suggestion-dismiss")
+                    ActionChip(stringResource(R.string.ollie_use_suggestion), { cb.onUseSuggestedReply(r) }, tag = "ollie-suggestion-use")
+                    ActionChip(stringResource(R.string.composer_send), { cb.onSendSuggestedReply(r) }, tag = "ollie-suggestion-send")
+                    ActionChip(stringResource(R.string.ollie_dismiss), { cb.onDismissSuggestedReply(r) }, tag = "ollie-suggestion-dismiss")
                 }
             }
         }
         if (canWrite) suggestions.forEach { s ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("ollie-field-${s.field.wire}")) {
                 Pill("${s.field.wire}: ${(s.value as? kotlinx.serialization.json.JsonPrimitive)?.content ?: s.value}", Tone.Violet)
-                Chip(stringResource(R.string.ollie_use_suggestion), false, { cb.onAcceptSuggestion(s) }, tag = "ollie-field-accept-${s.field.wire}")
-                Chip(stringResource(R.string.ollie_dismiss), false, { cb.onDismissSuggestion(s) }, tag = "ollie-field-dismiss-${s.field.wire}")
+                ActionChip(stringResource(R.string.ollie_use_suggestion), { cb.onAcceptSuggestion(s) }, tag = "ollie-field-accept-${s.field.wire}")
+                ActionChip(stringResource(R.string.ollie_dismiss), { cb.onDismissSuggestion(s) }, tag = "ollie-field-dismiss-${s.field.wire}")
             }
         }
         state.answer?.let { a ->
             Column(Modifier.fillMaxWidth().background(c.violet.copy(alpha = 0.06f), RoundedCornerShape(Radius.Control)).padding(10.dp).testTag("ollie-answer"), Arrangement.spacedBy(4.dp)) {
                 Text(a, style = MaterialTheme.typography.bodyMedium)
                 state.sources.forEach { Text(it.title, style = MaterialTheme.typography.labelSmall, color = c.fg3) }
-                Chip(stringResource(R.string.ollie_dismiss), false, cb.onClearAnswer, tag = "ollie-answer-clear")
+                ActionChip(stringResource(R.string.ollie_dismiss), cb.onClearAnswer, tag = "ollie-answer-clear")
             }
         }
     }

@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -68,13 +69,13 @@ private fun Thread(thread: WikiThread, env: RichEnv, nowMs: Long, highlighted: B
             Column(Modifier.padding(start = 4.dp), Arrangement.spacedBy(2.dp)) {
                 Text("${comment.author?.displayName ?: ""} ${RelativeTime.ago(comment.createdAt, nowMs)}".trim(), style = MaterialTheme.typography.labelSmall, color = c.fg3)
                 RichHtml(comment.bodyHtml, "comment:${comment.id}", env, RichKind.Comment)
-                if (actions != null && (comment.author?.id == actions.meId || actions.isAdmin)) Chip(stringResource(R.string.wiki_comment_delete), false, { actions.onDelete(comment.id) }, tag = "comment-delete-${comment.id}")
+                if (actions != null && (comment.author?.id == actions.meId || actions.isAdmin)) ActionChip(stringResource(R.string.wiki_comment_delete), { actions.onDelete(comment.id) }, tag = "comment-delete-${comment.id}")
             }
         }
         if (actions != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Chip(stringResource(R.string.wiki_comment_reply), replying, { replying = !replying }, tag = "thread-reply-${thread.id}")
-                Chip(stringResource(if (thread.resolved) R.string.wiki_comment_reopen else R.string.wiki_comment_resolve), false, { actions.onResolve(thread.id, !thread.resolved) }, tag = "thread-resolve-${thread.id}")
+                ActionChip(stringResource(if (thread.resolved) R.string.wiki_comment_reopen else R.string.wiki_comment_resolve), { actions.onResolve(thread.id, !thread.resolved) }, tag = "thread-resolve-${thread.id}")
             }
             if (replying) CommentComposer(reply, { reply = it }, sending, { sending = true; actions.onReply(thread.id, reply) { ok -> sending = false; if (ok) { reply = ""; replying = false } } }, tag = "thread-${thread.id}")
         }

@@ -1,6 +1,6 @@
 package de.swovo.opendesk.ui.inbox
 
-import androidx.compose.foundation.clickable
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -69,7 +69,7 @@ fun ScopePickerContent(current: InboxScope, counts: TicketCounts?, lookups: Work
                     is Entry.Item -> {
                         val here = sameList(entry.scope, current)
                         Row(
-                            Modifier.fillMaxWidth().clickable { onPick(entry.scope) }.padding(horizontal = 20.dp, vertical = 12.dp).testTag("scope-${entry.scope.key}"),
+                            Modifier.fillMaxWidth().tap { onPick(entry.scope) }.padding(horizontal = 20.dp, vertical = 12.dp).testTag("scope-${entry.scope.key}"),
                             Arrangement.SpaceBetween, Alignment.CenterVertically,
                         ) {
                             Text(entry.title, style = MaterialTheme.typography.bodyMedium, color = if (here) OpendeskTheme.colors.fg else OpendeskTheme.colors.fg2)

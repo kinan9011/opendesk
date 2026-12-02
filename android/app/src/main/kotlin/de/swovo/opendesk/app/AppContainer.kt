@@ -2,24 +2,18 @@ package de.swovo.opendesk.app
 
 import android.content.Context
 import android.os.Build
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.datastore.preferences.preferencesDataStoreFile
 import de.swovo.opendesk.BuildConfig
 import de.swovo.opendesk.core.instance.InstanceResolver
 import de.swovo.opendesk.core.net.ApiClient
-import de.swovo.opendesk.core.net.apiHttpClient
-import de.swovo.opendesk.core.security.AesGcmBox
 import de.swovo.opendesk.core.session.AccountKeyring
 import de.swovo.opendesk.core.session.OAuthSignIn
 import de.swovo.opendesk.core.session.SessionStore
 import de.swovo.opendesk.core.session.SignInFlow
-import de.swovo.opendesk.core.push.FirebaseBootstrap
 import de.swovo.opendesk.core.push.FirebaseTokenSource
 import de.swovo.opendesk.core.push.PushActionHandler
 import de.swovo.opendesk.core.push.PushManager
 import de.swovo.opendesk.core.push.PushNotifications
 import de.swovo.opendesk.core.push.PushPayload
-import de.swovo.opendesk.core.realtime.PhoenixSocket
 import de.swovo.opendesk.core.realtime.RealtimeService
 import de.swovo.opendesk.core.storage.Prefs
 import de.swovo.opendesk.core.files.AttachmentFiles
@@ -49,23 +43,21 @@ import de.swovo.opendesk.core.support.DeepLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** The app's objects, wired by hand and owned by the [android.app.Application]. */
-class AppContainer(private val context: Context) {
+class AppContainer(private val context: Context, val env: AppEnvironment = AppEnvironment.real(context)) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val appInfo = AppInfo(BuildConfig.VERSION_NAME, Build.MODEL ?: "Android")
-    val http = apiHttpClient()
+    val http = env.http
     /** For fetches a message's content asks for (images, attachment links, their redirects): names that resolve to a private address fail; the instance's own host is exempt. */
-    val publicHttp = http.newBuilder().dns(de.swovo.opendesk.core.net.PublicOnlyDns(exempt = { setOf(session.api.instance.apiUrl.host.lowercase()) })).build()
+    val publicHttp = env.publicHttp { setOf(session.api.instance.apiUrl.host.lowercase()) }
 
-    private val sealed = SealedStore(
-        PreferenceDataStoreFactory.create(scope = scope, produceFile = { context.preferencesDataStoreFile("vault") }),
-        AesGcmBox.keystore(),
-    )
-    val prefs = Prefs(PreferenceDataStoreFactory.create(scope = scope, produceFile = { context.preferencesDataStoreFile("prefs") }))
+    private val sealed = env.sealed(scope)
+    val prefs = env.prefs(scope)
     val resolver = InstanceResolver(http, appInfo)
 
     val session = SessionStore(
@@ -91,13 +83,13 @@ class AppContainer(private val context: Context) {
 
     /** Realtime runs one task at a time, so its state needs no locks. */
     private val realtimeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
-    val realtime = RealtimeService(realtimeScope, { endpoint -> PhoenixSocket(http, realtimeScope, endpoint) })
+    val realtime = RealtimeService(realtimeScope, { endpoint -> env.socket(http, realtimeScope, endpoint) })
     val notifications = NotificationsStore(scope)
     val ticketCounts = TicketCountsStore(scope)
     val lookups = WorkspaceLookupStore(scope)
     /** Which messages the reader asked remote images for: memory only, forgotten when the ticket closes. */
     val imageGate = RemoteImageGate()
-    val attachments = AttachmentFiles(java.io.File(context.cacheDir, "attachments"), publicHttp) { session.api.instance.apiUrl }
+    val attachments = AttachmentFiles(env.attachmentsDir, publicHttp) { session.api.instance.apiUrl }
 
     /** Whether the workspace has AI and Collab, as the API says. */
     val features = de.swovo.opendesk.core.stores.FeaturesStore(scope)
@@ -184,7 +176,7 @@ class AppContainer(private val context: Context) {
         override suspend fun get(owner: String) = prefs.activeSpace(owner)
         override suspend fun set(owner: String, id: String?) = prefs.setActiveSpace(owner, id)
     })
-    val overview = de.swovo.opendesk.core.stores.OverviewStore(scope, { endpoint -> PhoenixSocket(http, scope, endpoint) }, { api, token -> realtime.socketUrl(api.instance, token) })
+    val overview = de.swovo.opendesk.core.stores.OverviewStore(scope, { endpoint -> env.socket(http, scope, endpoint) }, { api, token -> realtime.socketUrl(api.instance, token) })
     val everywhere = de.swovo.opendesk.core.stores.EverywhereStore(scope)
 
     /** Opens a link in another of the person's workspaces: that workspace is selected first, and the link waits until it is the open one. */
@@ -288,7 +280,7 @@ class AppContainer(private val context: Context) {
         override suspend fun setSort(list: String, saved: String) = prefs.setListSort(list, saved)
     })
 
-    private val firebaseStarted = FirebaseBootstrap.init(context)
+    private val firebaseStarted = env.startPush()
     val push = PushManager(session, FirebaseTokenSource(), http, appInfo, configured = firebaseStarted, permitted = { PushNotifications.permitted(context) })
 
     init {
@@ -296,7 +288,7 @@ class AppContainer(private val context: Context) {
         secrets.followSession(scope, session.state)
         scope.launch { themeMode.value = prefs.themeMode() }
         AccountWipes.install(session, drafts, attachments, scope)
-        PushNotifications.ensureChannel(context)
+        if (env.notificationChannel) PushNotifications.ensureChannel(context)
         session.onBeforeRevoke = push::beforeRevoke
         session.onReady = { membership ->
             val state = session.state.value
@@ -378,7 +370,7 @@ class AppContainer(private val context: Context) {
 
     /** A link the app was opened with: the OAuth return of a browser tab, or a link into the app. */
     fun handleLink(link: String?) {
-        if (link == null) return
+        if (link == null || !env.acceptsLinks) return
         if (oauth.onCallback(link)) return
         val hosts = (session.state.value.accounts.map { it.instance.appOrigin.host } + session.state.value.instance.appOrigin.host).toSet()
         DeepLink.parse(link, hosts)?.let(::open)
@@ -386,6 +378,7 @@ class AppContainer(private val context: Context) {
 
     /** A tap on a push the system showed in the background: its data arrives as the launch intent's extras. */
     fun handlePushExtras(extras: Map<String, String?>) {
+        if (!env.acceptsLinks) return
         PushPayload.fromData(extras)?.let { open(it.target) }
     }
 
@@ -422,6 +415,14 @@ class AppContainer(private val context: Context) {
         secrets.foreground()
         realtime.resume()
         notifications.foregrounded()
+    }
+
+    /** Ends this container: what it started stops and its environment lets go (the demo's world and cache folder go here). The real container lives as long as the process and is never closed. */
+    fun close() {
+        session.onLeave?.invoke()
+        scope.cancel()
+        realtimeScope.cancel()
+        env.close()
     }
 
     /** A sign-in for the open (or last used) server; [adding] is one over a signed-in app. */

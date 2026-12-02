@@ -66,13 +66,18 @@ class MainActivity : ComponentActivity() {
             OpendeskTheme(dark = when (themeMode) { "dark" -> true; "light" -> false; else -> androidx.compose.foundation.isSystemInDarkTheme() }) {
                 val state by container.session.state.collectAsState()
                 val scope = rememberCoroutineScope()
+                val inDemo = container.env.isDemo
+                val hideInDemo = if (inDemo) de.swovo.opendesk.ui.demo.DemoSections.hidden else emptySet()
+                de.swovo.opendesk.ui.demo.DemoFrame(active = inDemo, onExit = { (application as OpendeskApp).demo.exit(); recreate() }) {
                 AppRoot(
                     state = state,
                     onRetry = { scope.launch { container.session.retryLaunch() } },
                     onSelectWorkspace = { scope.launch { container.session.select(it) } },
                     signedOut = {
                         val flow = remember { container.signInFlow(adding = false) }
-                        AuthHost(flow, TurnstileHumanCheck, onOpenBrowser = ::openInBrowserTab, passkeys = passkeys)
+                        de.swovo.opendesk.ui.demo.SignedOutContent(state.accounts.size, inDemo, enter = { (application as OpendeskApp).demo.enter(); recreate() }) { onTryDemo ->
+                            AuthHost(flow, TurnstileHumanCheck, onOpenBrowser = ::openInBrowserTab, passkeys = passkeys, onTryDemo = onTryDemo)
+                        }
                     },
                     ready = {
                         var requested by remember { androidx.compose.runtime.mutableStateOf<Section?>(null) }
@@ -123,7 +128,7 @@ class MainActivity : ComponentActivity() {
                             val input = event.toInput() ?: return@onPreviewKeyEvent false
                             if (features.assistantOn && ollieShortcuts.resolve(input, de.swovo.opendesk.ui.shortcuts.ShortcutContext.Typing) == de.swovo.opendesk.ui.shortcuts.ShortcutAction.Ollie) { container.ollieOpen.value = !container.ollieOpen.value; true } else false
                         }) {
-                        AppShell(endPane = if (features.assistantOn && ollieOpen) ({ de.swovo.opendesk.app.AssistantHost(container, navigateRef, { container.ollieOpen.value = false }) }) else null, hidden = if (features.collabOn) emptySet() else setOf(Section.Mail), requestedSection = requested, onSectionRequestHandled = { requested = null }, sectionContent = { section ->
+                        AppShell(endPane = if (features.assistantOn && ollieOpen) ({ de.swovo.opendesk.app.AssistantHost(container, navigateRef, { container.ollieOpen.value = false }) }) else null, hidden = hideInDemo + (if (features.collabOn) emptySet() else setOf(Section.Mail)), requestedSection = requested, onSectionRequestHandled = { requested = null }, sectionContent = { section ->
                             if (section == Section.Inbox) {
                                 InboxSection(container, onSection = { requested = it })
                             } else if (section == Section.Notifications) {
@@ -142,7 +147,7 @@ class MainActivity : ComponentActivity() {
                                 de.swovo.opendesk.app.WikiScreen(container, onSection = { requested = it })
                             } else if (section == Section.Settings) {
                                 de.swovo.opendesk.app.SettingsSection(container, TurnstileHumanCheck, passkeys, onWeb = { de.swovo.opendesk.ui.ticket.LinkLauncher.open(this@MainActivity, it) }, onSection = { requested = it }, accountPage = {
-                                    AccountScreen(container.session, container.accounts, { container.signInFlow(adding = true) }, TurnstileHumanCheck, onOpenBrowser = ::openInBrowserTab, push = container.push, onEnablePush = ::askForNotifications, passkeys = passkeys, deviceName = container.appInfo.deviceName, onSpaces = { requested = Section.Spaces }, showReauth = false)
+                                    if (inDemo) de.swovo.opendesk.ui.demo.DemoAccountPage(state.user?.name.orEmpty(), state.user?.email.orEmpty()) else AccountScreen(container.session, container.accounts, { container.signInFlow(adding = true) }, TurnstileHumanCheck, onOpenBrowser = ::openInBrowserTab, push = container.push, onEnablePush = ::askForNotifications, passkeys = passkeys, deviceName = container.appInfo.deviceName, onSpaces = { requested = Section.Spaces }, showReauth = false)
                                 })
                             } else {
                                 SectionPlaceholder(section)
@@ -158,6 +163,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                 )
+                }
             }
         }
     }

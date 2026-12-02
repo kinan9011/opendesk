@@ -67,4 +67,26 @@ class TokensParityTest {
         assertTrue(File(root, "web/src/app/AppLayout.tsx").readText().contains("var(--pane-nav,15rem)"))
         assertEquals(15 * 16f, Pane.Nav.value, 0f)
     }
+
+    /**
+     * The Android palettes differ from the web's in exactly these tokens, for contrast (`ContrastTest`); `contracts/native.md`
+     * lists them. The web is not changed. Any other difference fails here.
+     */
+    @Test
+    fun theAndroidOnlyDeviationsAreExactlyTheListedOnes() {
+        fun diff(web: OdPalette, android: OdPalette): Set<String> {
+            val pairs = mapOf(
+                "chrome" to (web.chrome to android.chrome), "canvas" to (web.canvas to android.canvas), "surface" to (web.surface to android.surface), "raised" to (web.raised to android.raised),
+                "sunken" to (web.sunken to android.sunken), "hover" to (web.hover to android.hover), "active" to (web.active to android.active), "line" to (web.line to android.line),
+                "lineSoft" to (web.lineSoft to android.lineSoft), "lineStrong" to (web.lineStrong to android.lineStrong), "fg" to (web.fg to android.fg), "fg2" to (web.fg2 to android.fg2),
+                "fg3" to (web.fg3 to android.fg3), "fg4" to (web.fg4 to android.fg4), "inverse" to (web.inverse to android.inverse), "inverseHover" to (web.inverseHover to android.inverseHover),
+                "inverseFg" to (web.inverseFg to android.inverseFg), "ok" to (web.ok to android.ok), "warn" to (web.warn to android.warn), "danger" to (web.danger to android.danger),
+                "dangerFg" to (web.dangerFg to android.dangerFg), "info" to (web.info to android.info), "violet" to (web.violet to android.violet),
+                "okText" to (web.okText to android.okText), "warnText" to (web.warnText to android.warnText),
+            )
+            return pairs.filter { it.value.first != it.value.second }.keys
+        }
+        assertEquals(setOf("fg3", "okText", "warnText", "violet"), diff(OdColors.Light, OdColors.LightAccessible))
+        assertEquals(setOf("fg3", "violet"), diff(OdColors.Dark, OdColors.DarkAccessible))
+    }
 }

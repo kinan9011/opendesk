@@ -1,6 +1,8 @@
 package de.swovo.opendesk.ui.directory
 
-import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,6 +43,7 @@ import de.swovo.opendesk.ui.auth.FieldKind
 import de.swovo.opendesk.ui.auth.OdTextField
 import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.SecondaryButton
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.EmptyState
 import de.swovo.opendesk.ui.components.Initials
@@ -60,7 +63,7 @@ enum class DirectoryTab { People, Companies }
 fun ContactRow(contact: Contact, selected: Boolean, onClick: () -> Unit) {
     val c = OpendeskTheme.colors
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("contact-row-${contact.id}"),
+        Modifier.fillMaxWidth().tap(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("contact-row-${contact.id}"),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         Initials(contact.displayName)
@@ -78,7 +81,7 @@ fun ContactRow(contact: Contact, selected: Boolean, onClick: () -> Unit) {
 @Composable
 fun CompanyRow(company: Company, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("company-row-${company.id}"),
+        Modifier.fillMaxWidth().tap(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("company-row-${company.id}"),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         Initials(company.name)
@@ -99,11 +102,12 @@ fun <T> DirectoryListPane(
 ) {
     var query by remember { mutableStateOf(state.search) }
     Column(Modifier.fillMaxSize().testTag("directory-list")) {
+        Text(stringResource(R.string.nav_contacts), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 10.dp).semantics { heading() })
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Chip(stringResource(R.string.dir_people), tab == DirectoryTab.People, { onTab(DirectoryTab.People) }, tag = "tab-people")
             Chip(stringResource(R.string.dir_companies), tab == DirectoryTab.Companies, { onTab(DirectoryTab.Companies) }, tag = "tab-companies")
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
-                if (onNew != null) Chip(stringResource(if (tab == DirectoryTab.People) R.string.dir_new_contact else R.string.dir_new_company), false, onNew, tag = "directory-new")
+                if (onNew != null) ActionChip(stringResource(if (tab == DirectoryTab.People) R.string.dir_new_contact else R.string.dir_new_company), onNew, tag = "directory-new")
             }
         }
         OutlinedTextField(
@@ -150,8 +154,8 @@ private fun PhotoRow(actions: DetailActions, hasPhoto: Boolean, kind: String) {
     val photo = actions.onPhoto ?: return
     Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(stringResource(R.string.dir_photo_change), style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.info, modifier = Modifier.clickable { photo() }.testTag("$kind-photo"))
-            if (hasPhoto && actions.onRemovePhoto != null) Text(stringResource(R.string.dir_photo_remove), style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.info, modifier = Modifier.clickable { actions.onRemovePhoto.invoke() }.testTag("$kind-photo-remove"))
+            Text(stringResource(R.string.dir_photo_change), style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.info, modifier = Modifier.tap { photo() }.testTag("$kind-photo"))
+            if (hasPhoto && actions.onRemovePhoto != null) Text(stringResource(R.string.dir_photo_remove), style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.info, modifier = Modifier.tap { actions.onRemovePhoto.invoke() }.testTag("$kind-photo-remove"))
         }
         Text(stringResource(R.string.dir_photo_where), style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.fg3)
     }
@@ -160,7 +164,7 @@ private fun PhotoRow(actions: DetailActions, hasPhoto: Boolean, kind: String) {
 /** An address or number as a tap that goes through [LinkPolicy] (decoded once, strict) and never builds an intent from the text itself. */
 @Composable
 private fun LinkText(label: String, scheme: String, onLink: (LinkAction) -> Unit, tag: String) {
-    Text(label, style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.info, modifier = Modifier.clickable { onLink(LinkPolicy.decide("$scheme:$label")) }.testTag(tag))
+    Text(label, style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.info, modifier = Modifier.tap { onLink(LinkPolicy.decide("$scheme:$label")) }.testTag(tag))
 }
 
 @Composable
@@ -185,7 +189,7 @@ fun ContactDetailContent(state: ContactDetailState, canWrite: Boolean, actions: 
             }
             if (c.phone.isNotEmpty()) Section(stringResource(R.string.dir_phone)) { LinkText(c.phone, "tel", actions.onLink, "contact-phone") }
             c.company?.takeIf { it.id.isNotEmpty() }?.let { co ->
-                Section(stringResource(R.string.dir_company)) { Text(co.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.clickable { actions.onOpenCompany(co.id) }.testTag("contact-company")) }
+                Section(stringResource(R.string.dir_company)) { Text(co.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.tap { actions.onOpenCompany(co.id) }.testTag("contact-company")) }
             }
             if (c.tags.isNotEmpty()) Section(stringResource(R.string.dir_labels)) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { c.tags.forEach { Pill(it.name) } } }
             if (c.notes.isNotEmpty()) Section(stringResource(R.string.dir_notes)) { Text(c.notes, style = MaterialTheme.typography.bodyMedium) }
@@ -205,7 +209,7 @@ fun ContactDetailContent(state: ContactDetailState, canWrite: Boolean, actions: 
 
 @Composable
 private fun TicketLine(t: Ticket, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp).testTag("directory-ticket-${t.id}"), Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().tap(onClick = onClick).padding(vertical = 4.dp).testTag("directory-ticket-${t.id}"), Arrangement.spacedBy(8.dp)) {
         Text("#${t.number}", style = MaterialTheme.typography.labelSmall, color = OpendeskTheme.colors.fg3)
         Text(t.displaySubject, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Pill(t.status.title)
@@ -238,7 +242,7 @@ fun CompanyDetailContent(state: CompanyDetailState, canWrite: Boolean, actions: 
             if (c.notes.isNotEmpty()) Section(stringResource(R.string.dir_notes)) { Text(c.notes, style = MaterialTheme.typography.bodyMedium) }
             FieldValues(state.fields, c.fields)
             Section(stringResource(R.string.dir_people_of)) {
-                state.people.forEach { p -> Text(p.displayName, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().clickable { actions.onOpenContact(p.id) }.padding(vertical = 6.dp).testTag("company-person-${p.id}")) }
+                state.people.forEach { p -> Text(p.displayName, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().tap { actions.onOpenContact(p.id) }.padding(vertical = 6.dp).testTag("company-person-${p.id}")) }
             }
             if (canWrite) Row(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
                 SecondaryButton(stringResource(R.string.action_edit), actions.onEdit, tag = "company-edit")

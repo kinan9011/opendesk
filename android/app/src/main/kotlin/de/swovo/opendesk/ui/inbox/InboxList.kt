@@ -1,6 +1,8 @@
 package de.swovo.opendesk.ui.inbox
 
-import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -45,6 +46,7 @@ import de.swovo.opendesk.core.model.TeamTab
 import de.swovo.opendesk.core.stores.InboxState
 import de.swovo.opendesk.core.stores.WorkspaceLookups
 import de.swovo.opendesk.ui.auth.PrimaryButton
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.EmptyState
 import de.swovo.opendesk.ui.theme.OpendeskTheme
@@ -89,10 +91,10 @@ fun InboxList(
             Text(
                 scopeTitle(state.scope, lookups),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f).clickable(onClick = onShowScopes).testTag("scope-title"),
+                modifier = Modifier.weight(1f).tap(onClick = onShowScopes).semantics { heading() }.testTag("scope-title"),
                 maxLines = 1,
             )
-            Chip(stringResource(R.string.action_new), false, callbacks.onNewTicket, tag = "open-new")
+            ActionChip(stringResource(R.string.action_new), callbacks.onNewTicket, tag = "open-new")
             Chip(if (state.filters.isEmpty) stringResource(R.string.inbox_filters) else stringResource(R.string.inbox_filters_count, state.filters.count), !state.filters.isEmpty, onShowFilters, tag = "open-filters")
             Chip(stringResource(R.string.inbox_sort), !state.sort.isDefault, onShowSort, tag = "open-sort")
         }
@@ -114,7 +116,7 @@ fun InboxList(
         HorizontalDivider(color = c.line)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                !state.loadedOnce -> Box(Modifier.fillMaxSize().testTag("inbox-loading"), Alignment.Center) { CircularProgressIndicator(color = c.fg3) }
+                !state.loadedOnce -> Box(Modifier.fillMaxSize().testTag("inbox-loading"), Alignment.Center) { de.swovo.opendesk.ui.components.Busy(color = c.fg3) }
                 state.error != null && state.tickets.isEmpty() -> EmptyState(
                     stringResource(R.string.inbox_error_title), state.error,
                     action = { PrimaryButton(stringResource(R.string.action_try_again), callbacks.onRetry, tag = "inbox-retry") },
@@ -148,7 +150,7 @@ private fun TicketColumn(
             )
             HorizontalDivider(color = OpendeskTheme.colors.lineSoft)
         }
-        if (state.loadingMore) item { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { CircularProgressIndicator(color = OpendeskTheme.colors.fg3) } }
+        if (state.loadingMore) item { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { de.swovo.opendesk.ui.components.Busy(color = OpendeskTheme.colors.fg3) } }
     }
 }
 
@@ -163,7 +165,7 @@ private fun SearchField(text: String, onSearch: (String) -> Unit, focus: FocusRe
     LaunchedEffect(text) { if (text.isEmpty()) value = "" }
     OutlinedTextField(
         value = value, onValueChange = { value = it; onSearch(it) }, singleLine = true,
-        placeholder = { Text(stringResource(R.string.inbox_search_hint), color = OpendeskTheme.colors.fg4) },
+        placeholder = { Text(stringResource(R.string.inbox_search_hint), color = OpendeskTheme.colors.fg3) },
         shape = RoundedCornerShape(Radius.Control),
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Search),
         colors = TextFieldDefaults.colors(focusedContainerColor = OpendeskTheme.colors.sunken, unfocusedContainerColor = OpendeskTheme.colors.sunken, focusedIndicatorColor = OpendeskTheme.colors.lineStrong, unfocusedIndicatorColor = OpendeskTheme.colors.line),

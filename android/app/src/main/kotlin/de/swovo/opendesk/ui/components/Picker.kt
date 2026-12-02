@@ -1,6 +1,6 @@
 package de.swovo.opendesk.ui.components
 
-import androidx.compose.foundation.clickable
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,7 +31,7 @@ fun PickerContent(title: String, options: List<PickerOption>, onPick: (PickerOpt
             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             LazyColumn(Modifier.heightIn(max = 420.dp)) {
                 items(options, key = { it.id }) { o ->
-                    Row(Modifier.fillMaxWidth().clickable { onPick(o) }.padding(horizontal = 20.dp, vertical = 12.dp).testTag("pick-${o.id}"), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().tap { onPick(o) }.padding(horizontal = 20.dp, vertical = 12.dp).testTag("pick-${o.id}"), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                         Text(o.label, style = MaterialTheme.typography.bodyMedium, color = if (o.selected) OpendeskTheme.colors.fg else OpendeskTheme.colors.fg2)
                         if (o.selected) Text("✓", color = OpendeskTheme.colors.fg)
                     }

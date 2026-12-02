@@ -22,6 +22,7 @@ import de.swovo.opendesk.core.model.TagRef
 import de.swovo.opendesk.core.model.TicketPatch
 import de.swovo.opendesk.core.model.TicketStatus
 import de.swovo.opendesk.core.stores.BulkSelection
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.theme.OpendeskTheme
 
@@ -72,19 +73,19 @@ fun BulkBar(
                 style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f).testTag("bulk-count"),
             )
             if (listTotal != null && listTotal > selection.count) Chip(stringResource(if (selection.allMatching) R.string.bulk_only_picked else R.string.bulk_select_all, listTotal), selection.allMatching, { onAllMatching(!selection.allMatching) }, tag = "bulk-all")
-            Chip(stringResource(R.string.action_cancel), false, onClear, tag = "bulk-clear")
+            ActionChip(stringResource(R.string.action_cancel), onClear, tag = "bulk-clear")
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp)) {
             val on = !busy
-            Chip(TicketStatus.Solved.title, false, { if (on) onSolve() }, tag = "bulk-solve")
-            Chip(stringResource(R.string.bulk_assign_me), false, { if (on) onAssignMe() }, tag = "bulk-assign-me")
-            Chip(stringResource(R.string.details_status), false, { if (on) onPick(BulkPicker.Status) }, tag = "bulk-status")
-            Chip(stringResource(R.string.details_priority), false, { if (on) onPick(BulkPicker.Priority) }, tag = "bulk-priority")
-            Chip(stringResource(R.string.details_assignee), false, { if (on) onPick(BulkPicker.Assignee) }, tag = "bulk-assignee")
-            Chip(stringResource(R.string.details_team), false, { if (on) onPick(BulkPicker.Team) }, tag = "bulk-team")
-            Chip(stringResource(R.string.bulk_add_label), false, { if (on) onPick(BulkPicker.Label) }, tag = "bulk-label")
-            Chip(stringResource(R.string.bulk_spam), false, { if (on) onSpam() }, tag = "bulk-spam")
-            Chip(stringResource(R.string.bulk_delete), false, { if (on) onDelete() }, tag = "bulk-delete")
+            ActionChip(TicketStatus.Solved.title, { if (on) onSolve() }, tag = "bulk-solve")
+            ActionChip(stringResource(R.string.bulk_assign_me), { if (on) onAssignMe() }, tag = "bulk-assign-me")
+            ActionChip(stringResource(R.string.details_status), { if (on) onPick(BulkPicker.Status) }, tag = "bulk-status")
+            ActionChip(stringResource(R.string.details_priority), { if (on) onPick(BulkPicker.Priority) }, tag = "bulk-priority")
+            ActionChip(stringResource(R.string.details_assignee), { if (on) onPick(BulkPicker.Assignee) }, tag = "bulk-assignee")
+            ActionChip(stringResource(R.string.details_team), { if (on) onPick(BulkPicker.Team) }, tag = "bulk-team")
+            ActionChip(stringResource(R.string.bulk_add_label), { if (on) onPick(BulkPicker.Label) }, tag = "bulk-label")
+            ActionChip(stringResource(R.string.bulk_spam), { if (on) onSpam() }, tag = "bulk-spam")
+            ActionChip(stringResource(R.string.bulk_delete), { if (on) onDelete() }, tag = "bulk-delete")
         }
     }
 }

@@ -49,7 +49,15 @@ class OdPalette(
     val info: Color,
     /** AI (Ollie). */
     val violet: Color,
-)
+    /** The green and the amber as TEXT (the fills [ok] and [warn] are for marks, dots and series): the web's palette has no text tone for them, so the web values are the default. */
+    val okText: Color = ok,
+    val warnText: Color = warn,
+) {
+    /** The same palette with the tokens that must change to reach WCAG contrast (`ContrastTest`); everything else is the web's. */
+    fun accessible(fg3: Color, okText: Color = this.okText, warnText: Color = this.warnText, violet: Color = this.violet) = OdPalette(
+        chrome, canvas, surface, raised, sunken, hover, active, line, lineSoft, lineStrong, fg, fg2, fg3, fg4, inverse, inverseHover, inverseFg, ok, warn, danger, dangerFg, info, violet, okText, warnText,
+    )
+}
 
 object OdColors {
     val Light = OdPalette(
@@ -103,6 +111,14 @@ object OdColors {
         info = Color(0xFFA3A3A3),
         violet = Color(0xFF9D85FF),
     )
+
+    /**
+     * The palettes the app draws: the web's, with the Android-only changes that reach 4.5:1 for text and 3:1 for controls
+     * (`ContrastTest`): the muted text grey is darker, and the green and amber have text tones. Listed in `contracts/native.md`;
+     * `TokensParityTest` fails for any other difference from the web.
+     */
+    val LightAccessible = Light.accessible(fg3 = Color(0xFF606060), okText = Color(0xFF0F7636), warnText = Color(0xFF9A5404), violet = Color(0xFF6D46E1))
+    val DarkAccessible = Dark.accessible(fg3 = Color(0xFFA0A0A0), violet = Color(0xFFA088FF))
 }
 
 /** Pane widths, the web's `--pane-*` tokens (rem at 16 px, so dp). */

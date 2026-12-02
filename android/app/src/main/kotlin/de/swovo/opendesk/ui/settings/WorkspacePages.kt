@@ -26,6 +26,7 @@ import de.swovo.opendesk.ui.auth.OdTextField
 import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.rememberSubmit
 import de.swovo.opendesk.ui.auth.TextLink
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.theme.OpendeskTheme
 import kotlinx.coroutines.launch
@@ -165,7 +166,7 @@ private fun PickerPeople(members: List<Pair<String, String>>, onPick: (String) -
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Who becomes the owner?", style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for ((id, name) in members) Chip(PlainText.clean(name, 40), false, { onPick(id) }, tag = "transfer-pick-$id")
+                for ((id, name) in members) ActionChip(PlainText.clean(name, 40), { onPick(id) }, tag = "transfer-pick-$id")
             }
         }
     }

@@ -120,7 +120,7 @@ fun SettingsSection(
             container.settingsRequest.value = null
         }
     }
-    val ctx = SettingsContext(state.role, state.workspace?.workspace?.ticketsOn ?: true, features.ai.enabled, features.collabOn)
+    val ctx = SettingsContext(state.role, state.workspace?.workspace?.ticketsOn ?: true, features.ai.enabled, features.collabOn, only = if (container.env.isDemo) de.swovo.opendesk.ui.demo.DemoCatalog.ids else null)
     val context = androidx.compose.ui.platform.LocalContext.current
     // What a picture is chosen for is taken when the picker opens (account, and workspace for the logo); an answer that arrives after either changed is dropped.
     var photoFor by remember { mutableStateOf<de.swovo.opendesk.core.stores.PhotoTarget?>(null) }

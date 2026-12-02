@@ -1,7 +1,7 @@
 package de.swovo.opendesk.ui.mail
 
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,6 +46,7 @@ import de.swovo.opendesk.core.support.HtmlText
 import de.swovo.opendesk.core.support.MessageTime
 import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.SecondaryButton
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.EmptyState
 import de.swovo.opendesk.ui.components.Pill
@@ -87,13 +88,13 @@ fun MailRow(thread: MailThread, accountLabel: String?, own: Set<String>, selecte
     val c = OpendeskTheme.colors
     val who = thread.participants.filter { it.email.lowercase() !in own }.ifEmpty { thread.participants }.take(3).joinToString(", ") { it.short }
     Column(
-        Modifier.fillMaxWidth().background(if (selected) c.active else if (cursor) c.hover else c.surface).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("mail-row-${thread.id}"),
+        Modifier.fillMaxWidth().background(if (selected) c.active else if (cursor) c.hover else c.surface).tap(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("mail-row-${thread.id}"),
         Arrangement.spacedBy(2.dp),
     ) {
         val weight = if (thread.unread) FontWeight.SemiBold else FontWeight.Normal
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(who, style = MaterialTheme.typography.labelLarge, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (thread.starred) Text("★", color = c.warn)
+            if (thread.starred) Text("★", color = c.warnText)
             Text(MessageTime.format(thread.lastMessageAt), style = MaterialTheme.typography.labelSmall, color = c.fg3)
         }
         Text(thread.displaySubject, style = MaterialTheme.typography.bodyMedium, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -135,7 +136,7 @@ fun MailListPane(state: MailState, selected: String?, cursor: String?, me: Strin
         }
         Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             OutlinedTextField(query, { query = it; cb.onSearch(it) }, singleLine = true, placeholder = { Text(stringResource(R.string.mail_search)) }, modifier = Modifier.weight(1f).trackTyping().testTag("mail-search"))
-            cb.onCompose?.let { Chip(stringResource(R.string.mail_new), false, it, tag = "mail-compose") }
+            cb.onCompose?.let { ActionChip(stringResource(R.string.mail_new), it, tag = "mail-compose") }
         }
         state.accounts.filter { it.reconnect || it.status == "error" }.take(1).forEach { a ->
             Text(stringResource(R.string.mail_account_trouble, a.label), style = MaterialTheme.typography.labelMedium, color = c.dangerFg, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("mail-account-trouble"))
@@ -183,7 +184,7 @@ fun MailMessageCard(message: MailMessage, images: ImageMode, env: MailEnv, own: 
             if (images == ImageMode.OwnOnly && EmailDocument.mayHoldRemoteContent(html)) {
                 Row(Modifier.fillMaxWidth().background(c.sunken, RoundedCornerShape(Radius.Small)).padding(horizontal = 10.dp, vertical = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     Text(stringResource(R.string.mail_images_hidden), style = MaterialTheme.typography.labelSmall, color = c.fg3, modifier = Modifier.weight(1f))
-                    Text(stringResource(R.string.mail_load_images), style = MaterialTheme.typography.labelMedium, color = c.fg, modifier = Modifier.clickable { env.onLoadImages(message.id) }.padding(4.dp).testTag("mail-load-images-${message.id}"))
+                    Text(stringResource(R.string.mail_load_images), style = MaterialTheme.typography.labelMedium, color = c.fg, modifier = Modifier.tap { env.onLoadImages(message.id) }.padding(4.dp).testTag("mail-load-images-${message.id}"))
                 }
             }
             EmailWebView(html, images, env.apiOrigin, emailTheme(), env.http, env.onLink)
@@ -191,7 +192,7 @@ fun MailMessageCard(message: MailMessage, images: ImageMode, env: MailEnv, own: 
             Text(message.bodyText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("mail-text-${message.id}"))
         }
         for (a in message.files) {
-            Row(Modifier.fillMaxWidth().background(c.sunken, RoundedCornerShape(Radius.Small)).clickable { env.onAttachment(message, a) }.padding(horizontal = 10.dp, vertical = 8.dp).testTag("mail-attachment-${a.id}"), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(c.sunken, RoundedCornerShape(Radius.Small)).tap { env.onAttachment(message, a) }.padding(horizontal = 10.dp, vertical = 8.dp).testTag("mail-attachment-${a.id}"), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text(AttachmentPolicy.cleanFilename(a.filename), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text(sizeText(a.size), style = MaterialTheme.typography.labelSmall, color = c.fg3)
             }
@@ -211,8 +212,8 @@ private fun CommentView(comment: MailComment, onReply: () -> Unit, onDelete: (()
         // A comment is the team's own text, stored as the editor's HTML: shown as text, never rendered.
         Text(HtmlText.toPlain(comment.bodyHtml), style = MaterialTheme.typography.bodyMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.mail_reply), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.clickable(onClick = onReply).padding(4.dp).testTag("mail-comment-reply-${comment.id}"))
-            if (onDelete != null) Text(stringResource(R.string.mail_comment_delete), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.clickable(onClick = onDelete).padding(4.dp).testTag("mail-comment-delete-${comment.id}"))
+            Text(stringResource(R.string.mail_reply), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.tap(onClick = onReply).padding(4.dp).testTag("mail-comment-reply-${comment.id}"))
+            if (onDelete != null) Text(stringResource(R.string.mail_comment_delete), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.tap(onClick = onDelete).padding(4.dp).testTag("mail-comment-delete-${comment.id}"))
         }
     }
 }
@@ -228,7 +229,7 @@ fun CommentBar(text: String, replyTo: MailComment?, busy: Boolean, error: String
         replyTo?.let { r ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.mail_comment_replying) + ": " + HtmlText.toPlain(r.bodyHtml).lines().firstOrNull().orEmpty(), style = MaterialTheme.typography.labelSmall, color = c.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text(stringResource(R.string.mail_comment_cancel_reply), style = MaterialTheme.typography.labelMedium, modifier = Modifier.clickable(onClick = onCancelReply).padding(4.dp).testTag("comment-cancel-reply"))
+                Text(stringResource(R.string.mail_comment_cancel_reply), style = MaterialTheme.typography.labelMedium, modifier = Modifier.tap(onClick = onCancelReply).padding(4.dp).testTag("comment-cancel-reply"))
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
@@ -274,7 +275,7 @@ fun MailThreadContent(state: MailThreadState, account: MailAccount?, images: (St
                 // A draft is continued in the composer, never shown through the mail view.
                 if (d.canAct) state.drafts.forEach { dm ->
                     Text(stringResource(R.string.mail_continue_draft, dm.subject.ifEmpty { stringResource(R.string.mail_no_subject) }), style = MaterialTheme.typography.labelLarge, color = c.info,
-                        modifier = Modifier.fillMaxWidth().clickable { actions.onDraft(dm) }.padding(horizontal = 16.dp, vertical = 10.dp).testTag("mail-draft-${dm.id}"))
+                        modifier = Modifier.fillMaxWidth().tap { actions.onDraft(dm) }.padding(horizontal = 16.dp, vertical = 10.dp).testTag("mail-draft-${dm.id}"))
                 }
                 if (d.comments.isNotEmpty()) Text(stringResource(R.string.mail_comments), style = MaterialTheme.typography.labelMedium, color = c.fg3, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 d.comments.forEach { cm -> CommentView(cm, { actions.onReplyToComment(cm.id) }, if (cm.author?.id == meId) ({ actions.onDeleteComment(cm) }) else null) }
@@ -295,11 +296,11 @@ fun MailThreadContent(state: MailThreadState, account: MailAccount?, images: (St
 @Composable
 private fun ActionRow(t: MailThread, a: MailThreadActions) {
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.spacedBy(6.dp)) {
-        Chip(stringResource(R.string.mail_archive), false, { a.onAction(de.swovo.opendesk.core.model.MailAction.Archive) }, tag = "mail-act-archive")
-        Chip(stringResource(R.string.mail_trash), false, { a.onAction(de.swovo.opendesk.core.model.MailAction.Trash) }, tag = "mail-act-trash")
-        Chip(stringResource(R.string.mail_spam), false, { a.onAction(de.swovo.opendesk.core.model.MailAction.Spam) }, tag = "mail-act-spam")
+        ActionChip(stringResource(R.string.mail_archive), { a.onAction(de.swovo.opendesk.core.model.MailAction.Archive) }, tag = "mail-act-archive")
+        ActionChip(stringResource(R.string.mail_trash), { a.onAction(de.swovo.opendesk.core.model.MailAction.Trash) }, tag = "mail-act-trash")
+        ActionChip(stringResource(R.string.mail_spam), { a.onAction(de.swovo.opendesk.core.model.MailAction.Spam) }, tag = "mail-act-spam")
         Chip(stringResource(if (t.starred) R.string.mail_unstar else R.string.mail_star), t.starred, { a.onAction(if (t.starred) de.swovo.opendesk.core.model.MailAction.Unstar else de.swovo.opendesk.core.model.MailAction.Star) }, tag = "mail-act-star")
-        Chip(stringResource(if (t.unread) R.string.mail_mark_read else R.string.mail_mark_unread), false, { a.onAction(if (t.unread) de.swovo.opendesk.core.model.MailAction.Read else de.swovo.opendesk.core.model.MailAction.Unread) }, tag = "mail-act-read")
-        Chip(stringResource(R.string.mail_more), false, a.onMore, tag = "mail-act-more")
+        ActionChip(stringResource(if (t.unread) R.string.mail_mark_read else R.string.mail_mark_unread), { a.onAction(if (t.unread) de.swovo.opendesk.core.model.MailAction.Read else de.swovo.opendesk.core.model.MailAction.Unread) }, tag = "mail-act-read")
+        ActionChip(stringResource(R.string.mail_more), a.onMore, tag = "mail-act-more")
     }
 }

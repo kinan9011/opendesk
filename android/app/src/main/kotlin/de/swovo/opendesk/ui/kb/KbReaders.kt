@@ -1,5 +1,7 @@
 package de.swovo.opendesk.ui.kb
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,7 +63,7 @@ fun KbArticleContent(state: RecordState<KbArticle>, collection: KbCollection?, e
     RecordStatus(state.loading, state.gone, state.error, state.record != null, actions.onRetry) {
         val a = state.record!!
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kb-article"), Arrangement.spacedBy(10.dp)) {
-            Text(a.displayTitle, style = MaterialTheme.typography.titleLarge)
+            Text(a.displayTitle, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Pill(stringResource(if (a.status == KbStatus.Published) R.string.kb_status_published else R.string.kb_status_draft), if (a.status == KbStatus.Published) Tone.Ok else Tone.Warn)
                 collection?.let { Pill(it.name, Tone.Neutral) }
@@ -85,7 +87,7 @@ fun ChangelogEntryContent(state: RecordState<ChangelogEntry>, env: RichEnv, nowM
         val e = state.record!!
         val entryState = e.state(nowMs)
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("log-entry"), Arrangement.spacedBy(10.dp)) {
-            Text(e.displayTitle, style = MaterialTheme.typography.titleLarge)
+            Text(e.displayTitle, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Pill(stateLabel(entryState), when (entryState) { de.swovo.opendesk.core.model.ChangelogState.Draft -> Tone.Warn; de.swovo.opendesk.core.model.ChangelogState.Published -> Tone.Ok; de.swovo.opendesk.core.model.ChangelogState.Scheduled -> Tone.Info })
                 e.categories.forEach { Pill(it, Tone.Neutral) }

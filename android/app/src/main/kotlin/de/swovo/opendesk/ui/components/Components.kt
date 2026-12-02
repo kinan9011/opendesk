@@ -1,9 +1,9 @@
 package de.swovo.opendesk.ui.components
 
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -40,11 +41,11 @@ enum class Tone { Neutral, Info, Ok, Warn, Danger, Violet }
 fun toneColor(tone: Tone): Color {
     val c = OpendeskTheme.colors
     return when (tone) {
-        Tone.Neutral -> c.fg3; Tone.Info -> c.info; Tone.Ok -> c.ok; Tone.Warn -> c.warn; Tone.Danger -> c.dangerFg; Tone.Violet -> c.violet
+        Tone.Neutral -> c.fg3; Tone.Info -> c.info; Tone.Ok -> c.okText; Tone.Warn -> c.warnText; Tone.Danger -> c.dangerFg; Tone.Violet -> c.violet
     }
 }
 
-/** A tinted pill: the tone's colour for the text, the same colour at low alpha behind it. */
+/** A tinted pill: the tone's colour for the text, the same colour at 6% behind it (`ContrastTest` computes 4.5:1 for every tone on every ground a pill sits on). */
 @Composable
 fun Pill(text: String, tone: Tone = Tone.Neutral, modifier: Modifier = Modifier) {
     val color = toneColor(tone)
@@ -53,7 +54,7 @@ fun Pill(text: String, tone: Tone = Tone.Neutral, modifier: Modifier = Modifier)
         style = MaterialTheme.typography.labelSmall,
         color = color,
         maxLines = 1,
-        modifier = modifier.clip(RoundedCornerShape(Radius.Small)).background(color.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 2.dp),
+        modifier = modifier.clip(RoundedCornerShape(Radius.Small)).background(color.copy(alpha = 0.06f)).padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
 
@@ -84,24 +85,39 @@ fun SelectBox(checked: Boolean, onChange: (Boolean) -> Unit, label: String, modi
     ) { if (checked) Text("✓", color = c.inverseFg, style = MaterialTheme.typography.labelSmall) }
 }
 
-/** A selectable chip for filters and pickers; tinted when chosen. */
+/** A selectable chip for filters and pickers; tinted when chosen, and its state is spoken (selected or not), never colour alone. */
 @Composable
-fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, tag: String? = null) {
+fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, tag: String? = null) = ChipBody(text, selected, true, onClick, modifier, tag)
+
+@Composable
+private fun ChipBody(text: String, selected: Boolean, speaksState: Boolean, onClick: () -> Unit, modifier: Modifier, tag: String?) {
     val c = OpendeskTheme.colors
-    Text(
-        text,
-        style = MaterialTheme.typography.labelMedium,
-        color = if (selected) c.inverseFg else c.fg2,
-        maxLines = 1,
-        modifier = modifier
-            .clip(RoundedCornerShape(Radius.Control))
-            .background(if (selected) c.inverse else c.sunken)
-            .border(BorderStroke(1.dp, if (selected) c.inverse else c.line), RoundedCornerShape(Radius.Control))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+    // The box is the control: its footprint and touch target are 48 dp (`tap`), and it carries the role, the state and the tag. The pill inside is drawn at its own, smaller size.
+    Box(
+        modifier
+            .tap(role = Role.Button, onClick = onClick)
+            .let { if (speaksState) it.semantics { this.selected = selected } else it }
             .let { if (tag != null) it.testTag(tag) else it },
-    )
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) c.inverseFg else c.fg2,
+            maxLines = 1,
+            modifier = Modifier
+                .clip(RoundedCornerShape(Radius.Control))
+                .background(if (selected) c.inverse else c.sunken)
+                .border(BorderStroke(1.dp, if (selected) c.inverse else c.line), RoundedCornerShape(Radius.Control))
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .testTag("chip-pill"),
+        )
+    }
 }
+
+/** A chip that only does something (Solve, Merge, Attach): a button, never "selected" or "not selected"; emphasised draws it in the inverse look (Done, Reply). */
+@Composable
+fun ActionChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, tag: String? = null, emphasised: Boolean = false) = ChipBody(text, emphasised, false, onClick, modifier, tag)
 
 /** What a confirmation says and does. The app confirms in its own dialog, never a native alert. */
 @Composable
@@ -118,7 +134,7 @@ fun ConfirmContent(title: String, body: String, confirm: String, onConfirm: () -
                         color = OpendeskTheme.colors.inverseFg,
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(Radius.Control)).background(OpendeskTheme.colors.danger).clickable(role = Role.Button, onClick = onConfirm).padding(horizontal = 16.dp, vertical = 14.dp).testTag("confirm-ok"),
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(Radius.Control)).background(OpendeskTheme.colors.danger).tap(role = Role.Button, onClick = onConfirm).padding(horizontal = 16.dp, vertical = 14.dp).testTag("confirm-ok"),
                     )
                 } else {
                     PrimaryButton(confirm, onConfirm, Modifier.weight(1f), tag = "confirm-ok")

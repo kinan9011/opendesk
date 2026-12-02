@@ -25,7 +25,10 @@ data class FcmConfig(val apiKey: String, val appId: String, val projectId: Strin
         .setApiKey(apiKey).setApplicationId(appId).setProjectId(projectId).setGcmSenderId(senderId).build()
 
     companion object {
-        fun fromBuild() = FcmConfig(BuildConfig.FCM_API_KEY, BuildConfig.FCM_APP_ID, BuildConfig.FCM_PROJECT_ID, BuildConfig.FCM_SENDER_ID)
+        /** A test's stand-in for the build's values, so a unit test can behave as a build that has them; production never sets it (`internal`: only this module's tests can). */
+        @Volatile internal var override: FcmConfig? = null
+
+        fun fromBuild() = override ?: FcmConfig(BuildConfig.FCM_API_KEY, BuildConfig.FCM_APP_ID, BuildConfig.FCM_PROJECT_ID, BuildConfig.FCM_SENDER_ID)
     }
 }
 

@@ -34,6 +34,7 @@ import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.SecondaryButton
 import de.swovo.opendesk.ui.auth.TextLink
 import de.swovo.opendesk.ui.auth.rememberSubmit
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.SelectBox
 import de.swovo.opendesk.ui.theme.OpendeskTheme
@@ -197,7 +198,7 @@ fun NotificationsPage(
                 SecondaryButton("Resume now", { run { actions.pause(null) } }, tag = "notifications-resume")
             } else {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((days, label) in listOf(1 to "1 day", 7 to "1 week", 30 to "30 days")) Chip("Pause $label", false, { run { actions.pause(days) } }, tag = "pause-$days")
+                    for ((days, label) in listOf(1 to "1 day", 7 to "1 week", 30 to "30 days")) ActionChip("Pause $label", { run { actions.pause(days) } }, tag = "pause-$days")
                 }
             }
         }

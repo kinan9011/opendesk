@@ -1,6 +1,6 @@
 package de.swovo.opendesk.ui.wiki
 
-import androidx.compose.foundation.clickable
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,6 +43,7 @@ import de.swovo.opendesk.core.support.RelativeTime
 import de.swovo.opendesk.core.support.WikiEmoji
 import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.SecondaryButton
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.EmptyState
 import de.swovo.opendesk.ui.kb.KbBodyEditor
@@ -63,8 +64,8 @@ fun SaveStatusText(status: SaverStatus, modifier: Modifier = Modifier) {
         SaverStatus.Saved -> R.string.wiki_status_saved to c.fg3
         SaverStatus.Dirty -> R.string.wiki_status_dirty to c.fg3
         SaverStatus.Saving -> R.string.wiki_status_saving to c.fg3
-        SaverStatus.Error -> R.string.wiki_status_error to c.warn
-        SaverStatus.Conflict -> R.string.wiki_status_conflict to c.warn
+        SaverStatus.Error -> R.string.wiki_status_error to c.warnText
+        SaverStatus.Conflict -> R.string.wiki_status_conflict to c.warnText
         SaverStatus.Forbidden -> R.string.wiki_status_forbidden to c.dangerFg
         SaverStatus.Deleted -> R.string.wiki_status_deleted to c.dangerFg
     }
@@ -80,9 +81,9 @@ fun WikiPageEditor(state: SaverState, bodyEditable: Boolean, env: RichEnv, actio
     var pickIcon by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().testTag("wiki-editor"), Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Chip(if (WikiEmoji.valid(state.draft.icon)) state.draft.icon else stringResource(R.string.wiki_icon), false, { pickIcon = !pickIcon }, tag = "wiki-icon-button")
+            ActionChip(if (WikiEmoji.valid(state.draft.icon)) state.draft.icon else stringResource(R.string.wiki_icon), { pickIcon = !pickIcon }, tag = "wiki-icon-button")
             SaveStatusText(state.status, Modifier.weight(1f))
-            Chip(stringResource(R.string.wiki_done), true, actions.onDone, tag = "wiki-done")
+            ActionChip(stringResource(R.string.wiki_done), actions.onDone, tag = "wiki-done", emphasised = true)
         }
         if (pickIcon) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("wiki-icon-picker")) {
             Chip(stringResource(R.string.wiki_icon_none), state.draft.icon.isEmpty(), { actions.onIcon(""); pickIcon = false }, tag = "wiki-icon-none")
@@ -90,7 +91,7 @@ fun WikiPageEditor(state: SaverState, bodyEditable: Boolean, env: RichEnv, actio
         }
         OutlinedTextField(state.draft.title, { actions.onTitle(it.take(WikiText.MAX_TITLE)) }, label = { Text(stringResource(R.string.wiki_title_field)) }, singleLine = true, modifier = Modifier.fillMaxWidth().trackTyping().testTag("wiki-title-field"))
         if (state.status == SaverStatus.Conflict) Column(Modifier.testTag("wiki-conflict"), Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.wiki_status_conflict), color = OpendeskTheme.colors.warn, style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.wiki_status_conflict), color = OpendeskTheme.colors.warnText, style = MaterialTheme.typography.bodyMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PrimaryButton(stringResource(R.string.wiki_conflict_keep_mine), actions.onKeepMine, Modifier.weight(1f), tag = "wiki-keep-mine")
                 SecondaryButton(stringResource(R.string.wiki_conflict_use_theirs), actions.onUseTheirs, Modifier.weight(1f), tag = "wiki-use-theirs")
@@ -177,7 +178,7 @@ fun HistoryContent(revisions: List<WikiRevision>?, nowMs: Long, onRestore: ((Str
                         Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("revision-${r.id}"), Arrangement.spacedBy(2.dp)) {
                             Text(WikiText.title(r.title), style = MaterialTheme.typography.bodyMedium)
                             Text("${r.author?.displayName.orEmpty()} ${RelativeTime.ago(r.updatedAt, nowMs)}".trim(), style = MaterialTheme.typography.labelSmall, color = c.fg3)
-                            onRestore?.let { restore -> Chip(stringResource(R.string.wiki_history_restore), false, { restore(r.id) }, tag = "restore-${r.id}") }
+                            onRestore?.let { restore -> ActionChip(stringResource(R.string.wiki_history_restore), { restore(r.id) }, tag = "restore-${r.id}") }
                         }
                         HorizontalDivider(color = c.line)
                     }
@@ -195,7 +196,7 @@ fun TrashContent(items: List<WikiTrashedPage>?, rule: (WikiTrashedPage) -> WikiD
     Surface(shape = RoundedCornerShape(Radius.Panel), color = c.raised, modifier = Modifier.testTag("wiki-trash-list")) {
         Column(Modifier.fillMaxWidth().padding(20.dp), Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.wiki_trash), style = MaterialTheme.typography.titleMedium)
-            message?.let { Text(it, color = c.warn, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("trash-message")) }
+            message?.let { Text(it, color = c.warnText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("trash-message")) }
             when {
                 items == null -> Text("…")
                 items.isEmpty() -> EmptyState(stringResource(R.string.wiki_trash_empty_title), stringResource(R.string.wiki_trash_empty_body))
@@ -205,9 +206,9 @@ fun TrashContent(items: List<WikiTrashedPage>?, rule: (WikiTrashedPage) -> WikiD
                             Text(page.displayTitle, style = MaterialTheme.typography.bodyMedium)
                             if (page.subpages > 0) Text(stringResource(R.string.wiki_trash_subpages, page.subpages), style = MaterialTheme.typography.labelSmall, color = c.fg3)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Chip(stringResource(R.string.wiki_trash_restore), false, { onRestore(page.id) }, tag = "trash-restore-${page.id}")
+                                ActionChip(stringResource(R.string.wiki_trash_restore), { onRestore(page.id) }, tag = "trash-restore-${page.id}")
                                 val r = rule(page)
-                                if (r == WikiDeleteRule.Yes) Chip(stringResource(R.string.wiki_trash_delete), false, { onDelete(page.id) }, tag = "trash-delete-${page.id}")
+                                if (r == WikiDeleteRule.Yes) ActionChip(stringResource(R.string.wiki_trash_delete), { onDelete(page.id) }, tag = "trash-delete-${page.id}")
                                 else if (r != WikiDeleteRule.No) Text(stringResource(R.string.wiki_trash_cannot_delete), style = MaterialTheme.typography.labelSmall, color = c.fg3, modifier = Modifier.testTag("trash-cannot-${page.id}"))
                             }
                         }
@@ -228,8 +229,8 @@ fun UndoBanner(token: UndoToken?, message: String?, onUndo: (UndoToken) -> Unit,
     Surface(shape = RoundedCornerShape(Radius.Control), color = c.inverse, modifier = modifier.fillMaxWidth().padding(12.dp).testTag("wiki-undo")) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Text(message ?: stringResource(R.string.wiki_trashed), color = c.inverseFg, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            if (token != null) Text(stringResource(R.string.wiki_undo), color = c.inverseFg, style = MaterialTheme.typography.labelLarge, modifier = Modifier.clickable { onUndo(token) }.padding(8.dp).testTag("wiki-undo-button"))
-            Text("×", color = c.inverseFg, modifier = Modifier.clickable(onClick = onDismiss).padding(8.dp).testTag("wiki-undo-dismiss"))
+            if (token != null) Text(stringResource(R.string.wiki_undo), color = c.inverseFg, style = MaterialTheme.typography.labelLarge, modifier = Modifier.tap { onUndo(token) }.padding(8.dp).testTag("wiki-undo-button"))
+            Text("×", color = c.inverseFg, modifier = Modifier.tap(onClick = onDismiss).padding(8.dp).testTag("wiki-undo-dismiss"))
         }
     }
 }
@@ -257,7 +258,7 @@ fun TemplatesContent(items: List<de.swovo.opendesk.core.model.WikiNode>?, onUse:
                     items(items, key = { it.id }) { t ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("template-${t.id}"), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                             Text(t.displayTitle, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                            Chip(stringResource(R.string.wiki_template_use), false, { onUse(t.id) }, tag = "template-use-${t.id}")
+                            ActionChip(stringResource(R.string.wiki_template_use), { onUse(t.id) }, tag = "template-use-${t.id}")
                         }
                         HorizontalDivider(color = c.line)
                     }

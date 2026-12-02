@@ -1,6 +1,6 @@
 package de.swovo.opendesk.ui.mail
 
-import androidx.compose.foundation.clickable
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -101,4 +101,4 @@ fun MailComposeContent(mode: MailComposeMode, state: ComposeState, cb: ComposeCa
     }
 }
 
-private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier = this.clickable(onClick = onClick)
+private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier = this.tap(onClick = onClick)

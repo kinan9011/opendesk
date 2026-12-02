@@ -1,5 +1,7 @@
 package de.swovo.opendesk.ui.reports
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,6 +45,7 @@ class ReportsActions(val onRange: (ReportRange.Preset) -> Unit, val onTeam: (Rep
 fun ReportsContent(state: ReportsState, teams: List<Pair<String, String>>, today: LocalDate, columns: Int, actions: ReportsActions, modifier: Modifier = Modifier) {
     val c = OpendeskTheme.colors
     Column(modifier.fillMaxSize().testTag("reports")) {
+        Text(stringResource(R.string.nav_reports), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 10.dp).semantics { heading() })
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
             ReportRange.Preset.entries.forEach { p ->
                 Chip(stringResource(when (p) { ReportRange.Preset.Week -> R.string.reports_range_week; ReportRange.Preset.Fortnight -> R.string.reports_range_fortnight; ReportRange.Preset.Month -> R.string.reports_range_month; ReportRange.Preset.Quarter -> R.string.reports_range_quarter }), state.range == ReportRange.preset(p, today), { actions.onRange(p) }, tag = "reports-range-${p.name.lowercase()}")

@@ -1,7 +1,7 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,7 +53,7 @@ fun ConfirmPlanContent(plan: ConfirmPlan, onConfirm: (typed: String) -> Unit, on
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(Radius.Control)).background(if (ready) colors.danger else colors.fg4)
-                        .clickable(enabled = ready, role = Role.Button) { onConfirm(typed) }.padding(horizontal = 16.dp, vertical = 14.dp).testTag("confirm-plan-ok"),
+                        .tap(enabled = ready, role = Role.Button) { onConfirm(typed) }.padding(horizontal = 16.dp, vertical = 14.dp).testTag("confirm-plan-ok"),
                 )
             }
         }

@@ -168,7 +168,7 @@ fun AgentTestsPage(
 @Composable
 private fun RunDetail(runs: RunsState, names: Map<String, String>) {
     SettingsSection("Results") {
-        runs.detailError?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.danger, modifier = Modifier.testTag("run-detail-error")) }
+        runs.detailError?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.dangerFg, modifier = Modifier.testTag("run-detail-error")) }
         if (runs.detail == null && runs.detailError == null) Text("Loading", style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3, modifier = Modifier.testTag("run-detail-loading"))
         val detail = runs.detail ?: return@SettingsSection
         detail.line("error").takeIf { it.isNotEmpty() }?.let { Text(PlainText.clean(it, 200), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("run-error")) }

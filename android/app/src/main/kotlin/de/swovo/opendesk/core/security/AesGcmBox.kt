@@ -44,6 +44,12 @@ class AesGcmBox(private val key: () -> SecretKey) {
         private const val TAG_BYTES = 16
         private const val PROVIDER = "AndroidKeyStore"
 
+        /** A box with a key made in memory and kept nowhere: the demo's, which must never touch the Keystore. */
+        fun inMemory(): AesGcmBox {
+            val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+            return AesGcmBox { key }
+        }
+
         /**
          * The device's box: an AES-256 key generated inside the Keystore (StrongBox where the phone
          * has it), never exportable, usable without a screen unlock so a push can refresh a session.

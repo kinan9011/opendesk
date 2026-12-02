@@ -173,7 +173,8 @@ class SourceInvariantsTest {
 
     @Test fun contentFetchesGoThroughThePublicOnlyResolver() {
         val container = text(File(root, "app/AppContainer.kt")); val section = text(File(root, "app/TicketSection.kt"))
-        assertTrue("PublicOnlyDns" in container && "AttachmentFiles(java.io.File(context.cacheDir, \"attachments\"), publicHttp)" in container)
+        val env = text(File(root, "app/AppEnvironment.kt"))
+        assertTrue("PublicOnlyDns" in env && "env.publicHttp {" in container && "AttachmentFiles(env.attachmentsDir, publicHttp)" in container)
         assertTrue("http = container.publicHttp" in section && "container.http" !in section)
     }
 
@@ -276,5 +277,34 @@ class SourceInvariantsTest {
         // Names and labels are only shown: an intent or a path is built from validated ids and LinkPolicy only.
         val bad = offenders(listOf("ui/assistant", "ui/mail", "ui/directory", "ui/spaces")) { Regex("""Intent\(|Uri\.parse|toUri\(|startActivity""").containsMatchIn(it) }
         assertEquals(emptyList<String>(), bad)
+    }
+
+    /**
+     * A test is a plain, bounded piece of code: it names no machine's home directory, writes nothing outside the build directories, and leaves no
+     * thread that sleeps for minutes and then dumps or interrupts (the unit tests share one JVM and one Robolectric main thread, so such a thread
+     * ends up inside another test). Checked on the text of the test tree, this file excepted.
+     */
+    @Test fun noTestNamesAHomeDirectoryOrLeavesAWatchdogThread() {
+        val tests = (File("src/test").takeIf { it.isDirectory } ?: File("app/src/test")).walkTopDown().filter { it.isFile && it.extension == "kt" && it.name != "SourceInvariantsTest.kt" }.toList()
+        assertTrue("found the tests", tests.size > 100)
+        val bad = mutableListOf<String>()
+        for (f in tests) {
+            val code = f.readLines().filterNot { it.trim().startsWith("//") || it.trim().startsWith("*") || it.trim().startsWith("/*") }.joinToString("\n")
+            if ("\"/home/" in code || "/home/" + "kinan" in code) bad += f.name + ": a home directory path"
+            if (Regex("""getenv\("HOME"\)|user\.home""").containsMatchIn(code)) bad += f.name + ": reads the home directory"
+            if ("getAllStackTraces" in code) bad += f.name + ": dumps every thread's stack"
+            if (Regex("""\.interrupt\(\)""").containsMatchIn(code)) bad += f.name + ": interrupts a thread"
+            if (Regex("""Thread\.sleep\((\d[\d_]*)\)""").findAll(code).any { it.groupValues[1].replace("_", "").toLong() >= 10_000 }) bad += f.name + ": sleeps 10 seconds or more"
+            if (Regex("""File\("/[^"]*"\)[^\n]*\.(writeText|writeBytes|appendText|mkdirs|delete|deleteRecursively)""").containsMatchIn(code)) bad += f.name + ": writes to an absolute path"
+        }
+        assertEquals(emptyList<String>(), bad)
+    }
+
+    /** The Firebase values a test stands in are settable from the module's tests and nowhere in the shipped code: `internal`, and no main file sets it. */
+    @Test fun theFcmTestHookIsInternalAndNothingInMainSetsIt() {
+        val file = File(root, "core/push/FirebaseBootstrap.kt").readText()
+        assertTrue("override is internal", Regex("""internal\s+(@Volatile\s+)?var override: FcmConfig\?""").containsMatchIn(file) || Regex("""@Volatile\s+internal\s+var override: FcmConfig\?""").containsMatchIn(file))
+        val setters = offenders(except = listOf("core/push/FirebaseBootstrap.kt")) { Regex("""FcmConfig\.override|\.override\s*=""").containsMatchIn(it) }
+        assertEquals(emptyList<String>(), setters)
     }
 }

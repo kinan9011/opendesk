@@ -1,7 +1,7 @@
 package de.swovo.opendesk.ui.richhtml
 
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,7 +64,7 @@ fun RichHtml(html: String, docId: String, env: RichEnv, kind: RichKind, modifier
         if (images == ImageMode.OwnOnly && EmailDocument.mayHoldRemoteContent(html)) {
             Row(Modifier.fillMaxWidth().background(c.sunken, RoundedCornerShape(Radius.Small)).padding(horizontal = 10.dp, vertical = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text(stringResource(R.string.ticket_images_hidden), style = MaterialTheme.typography.labelSmall, color = c.fg3, modifier = Modifier.weight(1f))
-                Text(stringResource(R.string.ticket_load_images), style = MaterialTheme.typography.labelMedium, color = c.fg, modifier = Modifier.clickable { env.gate.allow(docId) }.padding(4.dp).testTag("load-images-$docId"))
+                Text(stringResource(R.string.ticket_load_images), style = MaterialTheme.typography.labelMedium, color = c.fg, modifier = Modifier.tap { env.gate.allow(docId) }.padding(4.dp).testTag("load-images-$docId"))
             }
         }
         EmailWebView(

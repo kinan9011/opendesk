@@ -1,6 +1,7 @@
 package de.swovo.opendesk.ui.wiki
 
-import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.heading
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,6 +40,7 @@ import de.swovo.opendesk.core.stores.WikiTree
 import de.swovo.opendesk.core.support.HtmlText
 import de.swovo.opendesk.core.support.WikiEmoji
 import de.swovo.opendesk.ui.auth.SecondaryButton
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.EmptyState
 import de.swovo.opendesk.ui.theme.OpendeskTheme
@@ -60,7 +62,7 @@ class WikiTreeActions(
 /** The icon of a page: only a real emoji is drawn (an icon is one emoji; anything else the server might hold is not shown). */
 @Composable
 fun PageIcon(icon: String, modifier: Modifier = Modifier) {
-    if (WikiEmoji.valid(icon)) Text(icon, modifier, style = MaterialTheme.typography.bodyMedium) else Text("▫", modifier, style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg4)
+    if (WikiEmoji.valid(icon)) Text(icon, modifier, style = MaterialTheme.typography.bodyMedium) else Text("▫", modifier, style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3)
 }
 
 /** The tree pane: the two areas, the search, then Favorites, the workspace's pages, the person's private pages and each teamspace, nested and foldable. Text only. */
@@ -74,16 +76,17 @@ fun WikiTreePane(
     focusTeam: String? = null,
 ) {
     Column(modifier.fillMaxSize().testTag("wiki-tree")) {
+        Text(stringResource(R.string.nav_wiki), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 10.dp).semantics { heading() })
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             if (pagesOn) {
                 Chip(stringResource(R.string.wiki_title_wiki), area == WikiArea.Wiki, { actions.onArea(WikiArea.Wiki) }, tag = "wiki-area-wiki")
                 Chip(stringResource(R.string.wiki_title_pages), area == WikiArea.Pages, { actions.onArea(WikiArea.Pages) }, tag = "wiki-area-pages")
             }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
-                actions.onNewPage?.let { Chip(stringResource(R.string.wiki_new_page), false, it, tag = "wiki-new") }
+                actions.onNewPage?.let { ActionChip(stringResource(R.string.wiki_new_page), it, tag = "wiki-new") }
             }
         }
-        actions.onWeb?.let { web -> Text(stringResource(R.string.wiki_import_export_web), style = MaterialTheme.typography.labelMedium, color = OpendeskTheme.colors.info, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).clickable { web() }.testTag("wiki-web")) }
+        actions.onWeb?.let { web -> Text(stringResource(R.string.wiki_import_export_web), style = MaterialTheme.typography.labelMedium, color = OpendeskTheme.colors.info, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).tap { web() }.testTag("wiki-web")) }
         OutlinedTextField(
             query, { actions.onSearch(it) }, singleLine = true, placeholder = { Text(stringResource(R.string.wiki_search)) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).let { m -> if (searchFocus != null) m.focusRequester(searchFocus) else m }.testTag("wiki-search").trackTyping(),
@@ -102,7 +105,7 @@ private fun HitsList(hits: List<WikiSearchHit>, onOpen: (String) -> Unit) {
     val c = OpendeskTheme.colors
     LazyColumn(Modifier.fillMaxSize()) {
         items(hits, key = { it.id }) { hit ->
-            Column(Modifier.fillMaxWidth().clickable { onOpen(hit.id) }.padding(horizontal = 16.dp, vertical = 10.dp).testTag("wiki-hit-${hit.id}"), Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.fillMaxWidth().tap { onOpen(hit.id) }.padding(horizontal = 16.dp, vertical = 10.dp).testTag("wiki-hit-${hit.id}"), Arrangement.spacedBy(2.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { PageIcon(hit.icon); Text(hit.displayTitle, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 // The snippet is plain text by contract; it is still only ever shown as text, with any markup removed.
                 if (hit.snippet.isNotBlank()) Text(HtmlText.toPlain(hit.snippet).take(160), style = MaterialTheme.typography.bodySmall, color = c.fg3, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -142,9 +145,9 @@ private fun TreeList(state: WikiState, area: WikiArea, teamNames: Map<String, St
         }
         if (a.onToday != null || a.onTrash != null || a.onTemplates != null) item(key = "footer") {
             Row(Modifier.padding(12.dp), Arrangement.spacedBy(8.dp)) {
-                a.onToday?.let { Chip(stringResource(R.string.wiki_today), false, it, tag = "wiki-today") }
-                a.onTemplates?.let { Chip(stringResource(R.string.wiki_templates), false, it, tag = "wiki-templates") }
-                a.onTrash?.let { Chip(stringResource(R.string.wiki_trash), false, it, tag = "wiki-trash") }
+                a.onToday?.let { ActionChip(stringResource(R.string.wiki_today), it, tag = "wiki-today") }
+                a.onTemplates?.let { ActionChip(stringResource(R.string.wiki_templates), it, tag = "wiki-templates") }
+                a.onTrash?.let { ActionChip(stringResource(R.string.wiki_trash), it, tag = "wiki-trash") }
             }
         }
     }
@@ -156,13 +159,13 @@ fun WikiRow(item: WikiOutlineItem, nodes: List<WikiNode>, expanded: Boolean, sel
     val hasKids = WikiTree.treeChildren(nodes, item.node.id).isNotEmpty()
     val label = stringResource(if (expanded) R.string.wiki_collapse else R.string.wiki_expand)
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = (12 + item.level * 16).dp, end = 12.dp).testTag("wiki-row-${item.node.id}"),
+        Modifier.fillMaxWidth().tap(onClick = onOpen).padding(start = (12 + item.level * 16).dp, end = 12.dp).testTag("wiki-row-${item.node.id}"),
         Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
     ) {
-        if (hasKids) Text(if (expanded) "▾" else "▸", Modifier.clickable(onClick = onToggle).padding(8.dp).semantics { contentDescription = label }.testTag("wiki-toggle-${item.node.id}"), color = c.fg3)
+        if (hasKids) Text(if (expanded) "▾" else "▸", Modifier.tap(onClick = onToggle).padding(8.dp).semantics { contentDescription = label }.testTag("wiki-toggle-${item.node.id}"), color = c.fg3)
         else Text("", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         PageIcon(item.node.icon)
         Text(item.node.displayTitle, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 8.dp), color = if (selected) c.fg else c.fg2)
-        if (item.node.verified) Text("✓", color = c.ok, style = MaterialTheme.typography.labelSmall)
+        if (item.node.verified) Text("✓", color = c.okText, style = MaterialTheme.typography.labelSmall)
     }
 }

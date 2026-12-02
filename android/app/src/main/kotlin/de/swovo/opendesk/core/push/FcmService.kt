@@ -7,7 +7,7 @@ import kotlinx.coroutines.launch
 
 /** Firebase's callbacks: a new registration token, and a message that arrives while the app is open. */
 class FcmService : FirebaseMessagingService() {
-    private val container get() = (application as OpendeskApp).container
+    private val container get() = (application as OpendeskApp).realContainer
 
     override fun onNewToken(token: String) {
         container.scope.launch { container.push.onNewToken(token) }

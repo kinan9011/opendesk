@@ -63,7 +63,7 @@ fun TicketRow(
             .fillMaxWidth()
             .background(if (selected) c.active else if (cursor) c.hover else c.surface)
             .then(if (cursor) Modifier.border(1.dp, c.lineStrong) else Modifier)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, role = androidx.compose.ui.semantics.Role.Button)
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag("ticket-row-${ticket.id}"),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

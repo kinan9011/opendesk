@@ -27,6 +27,7 @@ import de.swovo.opendesk.core.model.KbCollection
 import de.swovo.opendesk.core.model.KbStatus
 import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.SecondaryButton
+import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.richhtml.RichEnv
 import de.swovo.opendesk.ui.richhtml.RichHtml
@@ -86,7 +87,7 @@ fun KbArticleFormContent(
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kb-form"), Arrangement.spacedBy(12.dp)) {
         if (restored) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text(stringResource(R.string.kb_form_draft_restored), style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.fg3, modifier = Modifier.testTag("form-restored"))
-            actions.onDiscardDraft?.let { Chip(stringResource(R.string.kb_form_discard_draft), false, it, tag = "form-discard-draft") }
+            actions.onDiscardDraft?.let { ActionChip(stringResource(R.string.kb_form_discard_draft), it, tag = "form-discard-draft") }
         }
         actions.onDraft?.let { SecondaryButton(stringResource(R.string.kb_draft_with_ollie), it, tag = "form-draft") }
         Field(stringResource(R.string.kb_form_title), form.title, { onChange(form.withTitle(it)) }, "form-title")
@@ -119,16 +120,16 @@ fun ChangelogFormContent(
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).testTag("log-form"), Arrangement.spacedBy(12.dp)) {
         if (restored) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text(stringResource(R.string.kb_form_draft_restored), style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.fg3, modifier = Modifier.testTag("form-restored"))
-            actions.onDiscardDraft?.let { Chip(stringResource(R.string.kb_form_discard_draft), false, it, tag = "form-discard-draft") }
+            actions.onDiscardDraft?.let { ActionChip(stringResource(R.string.kb_form_discard_draft), it, tag = "form-discard-draft") }
         }
         Field(stringResource(R.string.kb_form_title), form.title, { onChange(form.withTitle(it)) }, "form-title")
         Field(stringResource(R.string.kb_form_slug), form.slug, { onChange(form.withSlug(it.lowercase())) }, "form-slug", hint = stringResource(R.string.kb_form_slug_hint))
         Field(stringResource(R.string.kb_form_excerpt), form.excerpt, { onChange(form.copy(excerpt = it, excerptEdited = true)) }, "form-excerpt", singleLine = false)
         Text(stringResource(R.string.kb_form_categories), style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) { form.categories.forEach { c -> Chip("$c ×", true, { onChange(form.removeCategory(c)) }, tag = "form-category-$c") } }
+        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) { form.categories.forEach { c -> ActionChip("$c ×", { onChange(form.removeCategory(c)) }, tag = "form-category-$c", emphasised = true) } }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             OutlinedTextField(category, { category = it; categoryProblem = null }, singleLine = true, label = { Text(stringResource(R.string.kb_form_add_category)) }, modifier = Modifier.weight(1f).trackTyping().testTag("form-category-input"))
-            Chip(stringResource(R.string.kb_form_add), false, { val (next, problem) = form.addCategory(category); if (problem == null) { onChange(next); category = "" } else categoryProblem = problem.message }, tag = "form-category-add")
+            ActionChip(stringResource(R.string.kb_form_add), { val (next, problem) = form.addCategory(category); if (problem == null) { onChange(next); category = "" } else categoryProblem = problem.message }, tag = "form-category-add")
         }
         categoryProblem?.let { Text(it, color = OpendeskTheme.colors.dangerFg, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("form-category-problem")) }
         Text(stringResource(R.string.kb_form_status), style = MaterialTheme.typography.labelLarge)

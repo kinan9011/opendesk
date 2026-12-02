@@ -75,7 +75,8 @@ fun AppShell(
     sectionContent: @Composable (Section) -> Unit = { SectionPlaceholder(it) },
 ) {
     var selected by rememberSaveable { mutableStateOf(Section.Inbox) }
-    androidx.compose.runtime.LaunchedEffect(requestedSection) { if (requestedSection != null) { selected = requestedSection; onSectionRequestHandled() } }
+    // A section the window hides (the demo's unfinished ones, Mail without Collab) is never opened by a link, a key or a push: the request is used up.
+    androidx.compose.runtime.LaunchedEffect(requestedSection) { if (requestedSection != null) { if (requestedSection !in hidden) selected = requestedSection; onSectionRequestHandled() } }
     val layout = navLayoutFor(windowSizeClass)
     val colors = OpendeskTheme.colors
     val chrome = colors.chrome

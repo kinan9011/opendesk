@@ -141,3 +141,24 @@ For the Cloud, set the repository variables `ANDROID_APP_PACKAGE` (`de.swovo.ope
 signing key) so the Pages build writes `/.well-known/assetlinks.json`; and
 `FCM_SERVICE_ACCOUNT` on the API for push. Self-hosted instances set the same variables.
 Nothing here has a default: the fingerprints belong to whoever signs the app.
+
+## Demo mode
+
+"No account? Try the demo" on the first-run sign-in opens a sample workspace on the phone (`demo/`, `ui/demo/`): an in-process backend behind the app's own client, nothing sent, nothing stored, gone on exit or restart (a folder a process death left is swept at the next start). It is a second container; the real one is never touched (`contracts/native.md` "Demo, accessibility and release on Android"). It covers the inbox, tickets, a new ticket, notifications, contacts, the knowledge base and changelog, the wiki, reports, and the settings an agent may read (own pages and the workspace's read-only pages); Spaces, Ollie and Collab mail are hidden in it. The member is an agent, so no admin control and no secret page is drawn. Every control of the ticket screen works over it (`DemoTicketControlsWalkTest` taps them all; delete, merge, side conversations, notes, bulk edits and the rest answer as the Go handlers do). One workspace has data; the second membership exists only for the sign-in picker. It ships in release builds, for Play review and for people without an account.
+
+## Accessibility, dark mode and tablets
+
+`Modifier.tap` (`ui/components/Tap.kt`) is the only way something is tapped: a role and 48 dp. `src/test/.../a11y` holds the semantics audit and `ScreensAuditTest` (the screens at 360, 600 and 840 dp, light and dark, and at font scale 2.0). `ui/theme` holds the palettes: the web's, with the listed Android-only differences for contrast, proven by `ContrastTest`. A chip that can be on or off says which (`Chip`; `ActionChip` is a plain button). TalkBack, text clipping at large fonts and pixel contrast were not run (no device).
+
+## Release runbook (what the maintainer does)
+
+Everything outside the repository is **BLOCKED_ENVIRONMENT** for the person who prepared this release: it needs accounts and secrets.
+
+1. Play Console: create the app `de.swovo.opendesk`, fill the listing from `android/play/` (copy, data safety, content rating, privacy policy address, screenshots from the shot list; screenshots could not be taken without a device). Upload the first bundle by hand once: the API cannot create a release for an app that has none.
+2. Upload key: create a keystore, keep it safe, enrol in Play App Signing. Set the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
+3. Play service account: create one with release rights for the app and set `PLAY_SERVICE_ACCOUNT_JSON`.
+4. Push: create the Firebase project, set the repository variables `FCM_API_KEY`, `FCM_APP_ID`, `FCM_PROJECT_ID`, `FCM_SENDER_ID`, and give the sending server (or the relay) the same project's service account (`FCM_SERVICE_ACCOUNT`). Do not add `google-services.json`.
+5. App Links: set `ANDROID_APP_PACKAGE` and `ANDROID_APP_FINGERPRINTS` (the upload key's and Play's signing key's SHA-256) so `/.well-known/assetlinks.json` is written.
+6. Tag `vN.N.N`: CI builds the signed bundle with `-PversionCode=<run number> -PversionName=N.N.N` and uploads it to the internal track. Without the secrets the job passes and says which are missing. On every push CI builds the release unsigned and runs `android/scripts/check-release.sh`; for a tag the signed build (with the Firebase values) is built next to the bundle and inspected by the same script before the upload. CI is set there, so a check that cannot run fails.
+
+To check a release by hand: `./gradlew assembleRelease bundleRelease -PversionCode=7 -PversionName=1.2.3 && scripts/check-release.sh 7 1.2.3`. It needs the SDK's `aapt2` and python3; a missing tool is reported "NOT RUN" (a failure when `CI` is set or `CHECK_RELEASE_STRICT=1`). It also reads the bundle's own manifest for the version and flags. The file checks are in `scripts/check_release.py`, which `CheckReleaseScriptTest` runs on made-up input.

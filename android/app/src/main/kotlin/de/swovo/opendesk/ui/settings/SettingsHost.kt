@@ -1,6 +1,6 @@
 package de.swovo.opendesk.ui.settings
 
-import androidx.compose.foundation.clickable
+import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,7 +44,7 @@ sealed interface MenuEntry {
 /** The menu for [ctx]: the person's own pages first (Account on top), then each group of the workspace's pages the role and the workspace allow. Only built pages. */
 fun menuEntries(ctx: SettingsContext): List<MenuEntry> = buildList {
     add(MenuEntry.Heading("Your settings"))
-    SettingsCatalog.personal().forEach { add(MenuEntry.Page(it.path, it.title)) }
+    SettingsCatalog.personal(ctx).forEach { add(MenuEntry.Page(it.path, it.title)) }
     SettingsGroup.entries.forEach { group ->
         val pages = SettingsCatalog.visible(group, ctx)
         if (pages.isNotEmpty()) { add(MenuEntry.Heading(group.title)); pages.forEach { add(MenuEntry.Page(it.id, it.title)) } }
@@ -67,7 +67,7 @@ fun SettingsMenu(entries: List<MenuEntry>, selected: String?, onOpen: (String) -
                     style = MaterialTheme.typography.bodyLarge,
                     color = if (e.id == selected) colors.fg else colors.fg2,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .clickable(role = Role.Button) { onOpen(e.id) }
+                        .tap(role = Role.Button) { onOpen(e.id) }
                         .padding(horizontal = 20.dp, vertical = 12.dp)
                         .testTag("settings-menu-${e.id.replace('/', '-')}"),
                 )

@@ -31,7 +31,7 @@ fun InboxSection(container: AppContainer, onSection: (de.swovo.opendesk.ui.shell
     }
     val session by container.session.state.collectAsState()
     val featuresNow by container.features.state.collectAsState()
-    val settingsCtx = session.workspace?.let { de.swovo.opendesk.core.settings.SettingsContext(session.role, it.workspace.ticketsOn, featuresNow.ai.enabled, featuresNow.collabOn) }
+    val settingsCtx = session.workspace?.let { de.swovo.opendesk.core.settings.SettingsContext(session.role, it.workspace.ticketsOn, featuresNow.ai.enabled, featuresNow.collabOn, only = if (container.env.isDemo) de.swovo.opendesk.ui.demo.DemoCatalog.ids else null) }
     InboxHost(
         state = state, counts = counts.counts, lookups = lookups, modifier = modifier,
         callbacks = InboxCallbacks(
