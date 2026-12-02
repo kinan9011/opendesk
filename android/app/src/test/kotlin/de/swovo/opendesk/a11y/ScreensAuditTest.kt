@@ -107,7 +107,7 @@ class ScreensAuditTest(private val screen: Screen, private val width: Int, priva
         }
         if (screen == Screen.Ticket) {
             rule.onNodeWithText("Can't log in on my phone").performClick()
-            walk!!.until(rule, what = "the ticket") { walk!!.container.ticket.value != null && rule.onAllNodesWithText("Details").fetchSemanticsNodes().isNotEmpty() }
+            walk!!.until(rule, what = "the ticket") { walk!!.container.ticket.value != null && rule.onAllNodesWithTag("ticket-details-toggle").fetchSemanticsNodes().isNotEmpty() }
         }
         val findings = SemanticsAudit.run(rule, density!!, // The overflow rule is NOT run over screens: Robolectric measures text without real glyph widths, so every label reads as cut off
         // (checked: "Server:" and "Choose a workspace" do). A large font here proves the roles, names and touch areas still hold; clipping at

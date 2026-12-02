@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Inbox list -->
+    <string name="ip_search">Search</string>
+    <string name="ip_search_in">Search %1$s</string>
+    <string name="ip_clear">Clear</string>
+    <string name="ip_close_search">Close search</string>
+    <string name="ip_filter_sort">Filter and sort</string>
+    <string name="ip_new_ticket">New ticket</string>
+    <string name="ip_team_inbox">Team inbox</string>
+    <string name="ip_ticket_inbox">Ticket inbox</string>
+    <string name="ip_select_tickets">Select tickets</string>
+    <string name="ip_done_selecting">Done selecting</string>
+    <string name="ip_select_all">Select all</string>
+    <string name="ip_deselect_all">Deselect all</string>
+    <string name="ip_assign">Assign</string>
+    <string name="ip_no_results_body">Try another word, a ticket number or a name.</string>
+    <string name="ip_no_match_body">No ticket matches these filters.</string>
+    <string name="ip_clear_filters">Clear filters</string>
+    <string name="ip_scopes_title">Open a list</string>
+    <string name="ip_sort_by">Sort: %1$s</string>
+    <!-- Row menu -->
+    <string name="ip_row_select">Select</string>
+    <string name="ip_row_assign_me">Assign to me</string>
+    <string name="ip_row_assign_to">Assign to</string>
+    <string name="ip_row_status">Status</string>
+    <string name="ip_row_priority">Priority</string>
+    <string name="ip_row_snooze">Snooze</string>
+    <string name="ip_row_spam">Mark as spam</string>
+    <string name="ip_row_not_spam">Not spam</string>
+    <!-- Ticket -->
+    <string name="tp_internal_note">Internal note</string>
+    <string name="tp_ollie">Ollie</string>
+    <string name="tp_sending">Sending</string>
+    <string name="tp_delivered">Delivered</string>
+    <string name="tp_today">Today</string>
+    <string name="tp_yesterday">Yesterday</string>
+    <string name="tp_more">More</string>
+    <string name="tp_add_label">Add a label</string>
+    <string name="tp_snoozed">This ticket is snoozed and will come back on its own.</string>
+    <string name="tp_spam">This ticket is marked as spam.</string>
+    <string name="tp_handoff">Ollie handed this conversation to your team.</string>
+    <string name="tp_mode_reply">Reply</string>
+    <string name="tp_mode_note">Note</string>
+    <string name="tp_send_menu">Send options</string>
+    <string name="tp_close_composer">Close</string>
+    <string name="ip_snooze_later">In 3 hours</string>
+    <string name="ip_snooze_tomorrow">Tomorrow morning</string>
+    <string name="ip_snooze_monday">Monday morning</string>
+</resources>

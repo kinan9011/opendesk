@@ -2,14 +2,13 @@ package de.swovo.opendesk.ui.ticket
 
 import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,7 +21,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.R
 import de.swovo.opendesk.core.model.CustomFieldDef
 import de.swovo.opendesk.core.model.Priority
@@ -36,14 +34,18 @@ import de.swovo.opendesk.core.support.SnoozePresets
 import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.SecondaryButton
 import de.swovo.opendesk.ui.components.ConfirmContent
-import de.swovo.opendesk.ui.components.PickerContent
+import de.swovo.opendesk.ui.components.OdSheet
+import de.swovo.opendesk.ui.components.Panel
+import de.swovo.opendesk.ui.components.MenuRow
+import de.swovo.opendesk.ui.components.SheetHeader
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.items
 import de.swovo.opendesk.ui.components.PickerOption
 import de.swovo.opendesk.ui.inbox.priorityChoices
 import de.swovo.opendesk.ui.inbox.statusChoices
 import de.swovo.opendesk.ui.shortcuts.ShortcutAction
 import de.swovo.opendesk.ui.shortcuts.trackTyping
-import de.swovo.opendesk.ui.theme.OpendeskTheme
-import de.swovo.opendesk.ui.theme.Radius
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -112,14 +114,14 @@ fun TicketActionDialogs(
     now: () -> Instant = Instant::now,
 ) {
     val which = controller.dialog ?: return
-    Dialog(onDismissRequest = controller::dismiss) {
+    OdSheet(controller::dismiss) {
         when (which) {
             is TicketDialog.Pick -> PickContent(which.field, ticket, lookups, onPatch, controller::dismiss)
             is TicketDialog.EditField -> FieldEditorContent(which.def, ticket.fields[which.def.key], { value -> controller.dismiss(); onPatch(TicketPatch(fields = JsonObject(mapOf(which.def.key to value)))) }, controller::dismiss)
             TicketDialog.Snooze -> {
                 val options = SnoozePresets.options(now(), ZoneId.systemDefault())
                 val labels = mapOf("later" to stringResource(R.string.snooze_later), "tomorrow" to stringResource(R.string.snooze_tomorrow), "monday" to stringResource(R.string.snooze_monday))
-                PickerContent(stringResource(R.string.pick_snooze), options.map { PickerOption(it.id, labels[it.id].orEmpty()) }) { o ->
+                SheetPick(stringResource(R.string.pick_snooze), options.map { PickerOption(it.id, labels[it.id].orEmpty()) }) { o ->
                     controller.dismiss(); options.firstOrNull { it.id == o.id }?.let { onPatch(TicketPatch(snoozedUntil = Ref.Set(it.until.toString()))) }
                 }
             }
@@ -133,25 +135,39 @@ fun TicketActionDialogs(
 }
 
 @Composable
+private fun SheetPick(title: String, options: List<PickerOption>, onPick: (PickerOption) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        SheetHeader(title)
+        Box(Modifier.testTag("picker").padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
+            Panel {
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(options, key = { it.id }) { o -> MenuRow(o.label, checked = o.selected, selected = o.selected, tag = "pick-${o.id}", onClick = { onPick(o) }) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PickContent(field: TicketActions.Field, ticket: Ticket, lookups: WorkspaceLookups, onPatch: (TicketPatch) -> Unit, dismiss: () -> Unit) {
     when (field) {
-        TicketActions.Field.Status -> PickerContent(stringResource(R.string.pick_status), statusChoices().map { PickerOption(it.first.name, it.second, it.first == ticket.status) }) { o ->
+        TicketActions.Field.Status -> SheetPick(stringResource(R.string.pick_status), statusChoices().map { PickerOption(it.first.name, it.second, it.first == ticket.status) }) { o ->
             dismiss(); TicketStatus.entries.firstOrNull { it.name == o.id }?.let { onPatch(TicketPatch(status = it)) }
         }
-        TicketActions.Field.Priority -> PickerContent(stringResource(R.string.pick_priority), priorityChoices().map { PickerOption(it.first.name, it.second, it.first == ticket.priority) }) { o ->
+        TicketActions.Field.Priority -> SheetPick(stringResource(R.string.pick_priority), priorityChoices().map { PickerOption(it.first.name, it.second, it.first == ticket.priority) }) { o ->
             dismiss(); Priority.entries.firstOrNull { it.name == o.id }?.let { onPatch(TicketPatch(priority = it)) }
         }
-        TicketActions.Field.Assignee -> PickerContent(
+        TicketActions.Field.Assignee -> SheetPick(
             stringResource(R.string.pick_assignee),
             listOf(PickerOption("none", stringResource(R.string.pick_unassigned), ticket.assignee == null)) + lookups.members.map { PickerOption(it.id, it.user.name.ifEmpty { it.user.email ?: it.id }, it.id == ticket.assignee?.id) },
         ) { o -> dismiss(); onPatch(TicketPatch.assign(o.id.takeIf { it != "none" })) }
-        TicketActions.Field.Team -> PickerContent(
+        TicketActions.Field.Team -> SheetPick(
             stringResource(R.string.pick_team),
             listOf(PickerOption("none", stringResource(R.string.pick_no_team), ticket.teamId == null)) + lookups.teams.map { PickerOption(it.id, it.name, it.id == ticket.teamId) },
         ) { o -> dismiss(); onPatch(TicketPatch(teamId = if (o.id == "none") Ref.Clear else Ref.Set(o.id))) }
         // Labels stay open: each tap adds or removes one, and the ticket's own labels tick as it answers.
-        TicketActions.Field.Labels -> PickerContent(stringResource(R.string.details_labels), lookups.tags.map { t -> PickerOption(t.id, t.name, ticket.tags.any { it.name.equals(t.name, true) }) }) { o ->
-            val tag = lookups.tags.firstOrNull { it.id == o.id } ?: return@PickerContent
+        TicketActions.Field.Labels -> SheetPick(stringResource(R.string.details_labels), lookups.tags.map { t -> PickerOption(t.id, t.name, ticket.tags.any { it.name.equals(t.name, true) }) }) { o ->
+            val tag = lookups.tags.firstOrNull { it.id == o.id } ?: return@SheetPick
             onPatch(if (o.selected) TicketPatch(removeTags = listOf(tag.name)) else TicketPatch(addTags = listOf(tag.name)))
         }
     }
@@ -162,17 +178,17 @@ private fun PickContent(field: TicketActions.Field, ticket: Ticket, lookups: Wor
 fun FieldEditorContent(def: CustomFieldDef, current: JsonElement?, onSave: (JsonElement) -> Unit, onDismiss: () -> Unit) {
     val text = (current as? JsonPrimitive)?.content.orEmpty()
     when {
-        def.isCheckbox -> PickerContent(
+        def.isCheckbox -> SheetPick(
             def.name.ifEmpty { def.key },
             listOf(PickerOption("yes", stringResource(R.string.field_yes), text == "true"), PickerOption("no", stringResource(R.string.field_no), text == "false"), PickerOption("clear", stringResource(R.string.field_clear))),
         ) { o -> onSave(when (o.id) { "yes" -> JsonPrimitive(true); "no" -> JsonPrimitive(false); else -> JsonNull }) }
-        def.type == "select" -> PickerContent(
+        def.type == "select" -> SheetPick(
             def.name.ifEmpty { def.key },
             def.options.map { PickerOption(it.id, it.label.ifEmpty { it.id }, it.id == text) } + PickerOption("clear", stringResource(R.string.field_clear)),
         ) { o -> onSave(if (o.id == "clear") JsonNull else JsonPrimitive(o.id)) }
         def.type == "multiselect" -> {
             val chosen = (current as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
-            PickerContent(
+            SheetPick(
                 def.name.ifEmpty { def.key },
                 def.options.map { PickerOption(it.id, it.label.ifEmpty { it.id }, it.id in chosen) } + PickerOption("clear", stringResource(R.string.field_clear)),
             ) { o ->
@@ -182,9 +198,9 @@ fun FieldEditorContent(def: CustomFieldDef, current: JsonElement?, onSave: (Json
         }
         else -> {
             var value by remember { mutableStateOf(text) }
-            Surface(shape = RoundedCornerShape(Radius.Panel), color = OpendeskTheme.colors.raised, modifier = Modifier.testTag("field-editor")) {
-                Column(Modifier.fillMaxWidth().padding(20.dp), Arrangement.spacedBy(12.dp)) {
-                    Text(def.name.ifEmpty { def.key }, style = MaterialTheme.typography.titleMedium)
+            run {
+                Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp).testTag("field-editor"), Arrangement.spacedBy(12.dp)) {
+                    SheetHeader(def.name.ifEmpty { def.key }, modifier = Modifier.padding(horizontal = 0.dp))
                     OutlinedTextField(
                         value, { value = it }, singleLine = def.type != "textarea",
                         // A number is typed on a number keyboard; the app has no spinner.
@@ -217,9 +233,9 @@ fun MergeContent(from: Ticket, search: suspend (String) -> List<Ticket>, onMerge
     val results by produceState(emptyList<Ticket>(), query) {
         value = if (query.trim().length < 2) emptyList() else { kotlinx.coroutines.delay(250); runCatching { search(query) }.getOrDefault(emptyList()) }
     }
-    Surface(shape = RoundedCornerShape(Radius.Panel), color = OpendeskTheme.colors.raised, modifier = Modifier.testTag("merge")) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.merge_pick), style = MaterialTheme.typography.titleMedium)
+    run {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp).testTag("merge"), Arrangement.spacedBy(8.dp)) {
+            SheetHeader(stringResource(R.string.merge_pick), modifier = Modifier.padding(horizontal = 0.dp))
             OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text(stringResource(R.string.inbox_search_hint)) }, modifier = Modifier.fillMaxWidth().trackTyping().testTag("merge-input"))
             for (t in results.filter { it.id != from.id }.take(6)) {
                 Text("#${t.number} ${t.displaySubject}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, modifier = Modifier.fillMaxWidth().androidxClick { chosen = t }.padding(vertical = 10.dp).testTag("merge-result-${t.id}"))
