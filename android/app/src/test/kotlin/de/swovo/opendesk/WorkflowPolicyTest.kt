@@ -114,7 +114,21 @@ class WorkflowPolicyTest {
         assertEquals("no secret reaches the check job", false, "secrets." in check)
     }
 
-    @Test fun theUploadIsTheInternalTrackWithTheMappingFile() {
-        assertTrue("track: internal" in code && "mappingFile:" in code && "releaseFiles: android/app/build/outputs/bundle/release/app-release.aab" in code)
+    @Test fun theUploadIsTheBetaTrackForAPrereleaseAndProductionForARelease() {
+        assertTrue("mappingFile:" in code && "releaseFiles: android/app/build/outputs/bundle/release/app-release.aab" in code)
+        assertTrue("the track is the one the version chose", "track: \${{ env.TRACK }}" in code)
+        assertTrue("a prerelease (a '-' in the version) is beta, anything else production", "case \"\$version\" in *-*) echo \"TRACK=beta\" ;; *) echo \"TRACK=production\" ;; esac >> \"\$GITHUB_ENV\"" in code)
+        assertFalse("no track is chosen by name next to the upload", "track: internal" in code || "track: production" in code || "track: beta" in code)
+    }
+
+    @Test fun theSignedApkIsAttachedToTheReleaseByAJobThatMayWriteIt() {
+        val play = code.substringAfter("  play:")
+        assertTrue("contents: write" in play.substringBefore("steps:"))
+        assertEquals("only the play job may write", 1, Regex("""contents: write""").findAll(code).count())
+        val step = play.substringAfter("name: Attach the APK to the release")
+        assertTrue("steps.gate.outputs.run == 'true'" in play.substringAfter("name: Attach the APK to the release").substringBefore("run:"))
+        assertTrue("gh release upload \"\$VERSION\"" in step && "--clobber" in step)
+        assertTrue("the APK is the signed release build", "app/build/outputs/apk/release/app-release.apk" in step)
+        assertTrue("the token is the workflow's own, never a secret", "GH_TOKEN: \${{ github.token }}" in step)
     }
 }
