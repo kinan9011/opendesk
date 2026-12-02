@@ -9,7 +9,7 @@ import java.io.File
 class AgentInvariantsTest {
     private val main = File("src/main").takeIf { it.isDirectory } ?: File("app/src/main")
     private val root = File(main, "kotlin/de/swovo/opendesk")
-    private val pageNames = listOf("BotPages", "BotFace", "BotLookEditor", "BehaviourPages", "KnowledgePages", "ProcedurePages", "ToolPages", "PlaygroundPages", "AgentTestPages")
+    private val pageNames = listOf("BotPages", "BotFace", "BotLookEditor", "BehaviourPages", "KnowledgePages", "ProcedurePages", "ToolPages", "PlaygroundPages", "AgentTestPages", "AgentOverviewPages", "PeerPages")
     private val agentFiles: List<File> = root.walkTopDown().filter { it.isFile && it.extension == "kt" }.filter { f ->
         val rel = f.relativeTo(root).path
         rel.startsWith("core/settings/agent/") || rel.startsWith("core/settings/botlook/") || rel.startsWith("core/stores/settings/agent/") ||
@@ -21,7 +21,7 @@ class AgentInvariantsTest {
     private fun file(path: String) = text(File(root, path))
 
     @Test fun theAgentSourcesWereFound() {
-        assertTrue("the page files, the store files and the look renderer", agentFiles.size >= 23)
+        assertTrue("the page files, the store files and the look renderer", agentFiles.size >= 30)
         for (n in pageNames) assertTrue("$n is checked", agentFiles.any { it.name == "$n.kt" })
     }
 
@@ -96,6 +96,26 @@ class AgentInvariantsTest {
     }
 
     @Test fun everyHandlerThatClosesARecordRegistersEscape() {
-        for (p in listOf("ui/settings/BotPages.kt", "ui/settings/KnowledgePages.kt", "ui/settings/ProcedurePages.kt", "ui/settings/ToolPages.kt", "ui/settings/AgentTestPages.kt")) assertTrue("$p registers Escape", "EscapeCloses(" in file(p))
+        for (p in listOf("ui/settings/BotPages.kt", "ui/settings/KnowledgePages.kt", "ui/settings/ProcedurePages.kt", "ui/settings/ToolPages.kt", "ui/settings/AgentTestPages.kt", "ui/settings/AgentOverviewPages.kt", "ui/settings/PeerPages.kt")) assertTrue("$p registers Escape", "EscapeCloses(" in file(p))
+    }
+
+    /** The questions, answers and instructions an overview shows or types are workspace data: memory only, never saveable, never in an intent, never in an idempotency key object, and the server's `href` of a step is never read. */
+    @Test fun theOverviewKeepsWorkspaceTextInMemoryOnlyAndNeverUsesAnAddressOfAStep() {
+        val store = file("core/stores/settings/agent/AgentOverviewStore.kt"); val page = file("ui/settings/AgentOverviewPages.kt"); val rules = file("core/settings/agent/OverviewRules.kt")
+        for ((name, t) in listOf("store" to store, "page" to page, "rules" to rules)) {
+            assertTrue("$name: nothing is saveable or put in an intent", !Regex("""rememberSaveable|SavedStateHandle|\bBundle\b|putExtra|SharedPreferences|DataStore|SealedStore""").containsMatchIn(t))
+            assertTrue("$name never reads a step's address", !Regex("""["']href["']""").containsMatchIn(t))
+        }
+        assertTrue("the improve key is made from a salted digest, never from the body", Regex("""improveKey\.forBody\(ToolsStore\.saltedDigest\(salt, body\.toString\(\)\)\)""").containsMatchIn(store))
+    }
+
+    /** Agent-to-agent: the rules, the asks and what teammates asked are workspace data in memory only, and the only routes this page ever asks are the caller's own and the lists a picker needs. */
+    @Test fun agentToAgentKeepsItsTextInMemoryOnlyAndAsksOnlyTheCallersOwnRoutes() {
+        for (name in listOf("core/stores/settings/agent/PeerStore.kt", "ui/settings/PeerPages.kt", "core/settings/agent/PeerRules.kt", "core/stores/settings/PeopleChoices.kt")) {
+            val t = file(name)
+            assertTrue("$name: nothing is saveable or put in an intent", !Regex("""rememberSaveable|SavedStateHandle|\bBundle\b|putExtra|SharedPreferences|DataStore|SealedStore|AttemptKey""").containsMatchIn(t))
+        }
+        val paths = Regex(""""(v1/[^"$]*)"""").findAll(file("core/stores/settings/agent/PeerStore.kt") + file("core/stores/settings/PeopleChoices.kt")).map { it.groupValues[1] }.toSet()
+        assertEquals(setOf("v1/me/assistant-peer", "v1/me/assistant-peer/asks", "v1/members", "v1/teams"), paths)
     }
 }

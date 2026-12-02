@@ -35,7 +35,11 @@ import de.swovo.opendesk.core.stores.settings.agent.BotsStore
 import de.swovo.opendesk.core.stores.settings.agent.KnowledgeStore
 import de.swovo.opendesk.core.stores.settings.agent.AgentTestsStore
 import de.swovo.opendesk.core.stores.settings.agent.PlaygroundStore
+import de.swovo.opendesk.core.stores.settings.agent.AgentOverviewStore
+import de.swovo.opendesk.core.stores.settings.agent.PeerStore
 import de.swovo.opendesk.core.stores.settings.agent.ProceduresStore
+import de.swovo.opendesk.core.stores.settings.channels.CategoriesStore
+import de.swovo.opendesk.core.stores.settings.channels.MailAccountsStore
 import de.swovo.opendesk.core.stores.settings.agent.ToolsStore
 
 /** The settings stores of the open account, workspace and role, made on first use and forgotten with the hub's key (null until the hub has started). */
@@ -84,4 +88,8 @@ internal fun AppContainer.knowledgeStore(): KnowledgeStore? = settings.store("kn
 internal fun AppContainer.proceduresStore(): ProceduresStore? = settings.store("procedures") { api, b -> ProceduresStore(api, b, settings.gate, scope) }
 internal fun AppContainer.toolsStore(): ToolsStore? = settings.store("tools") { api, b -> ToolsStore(api, b, settings.gate, stepUp, scope) }
 internal fun AppContainer.playgroundStore(): PlaygroundStore? = settings.store("playground") { api, b -> PlaygroundStore(api, b, settings.gate) }
+internal fun AppContainer.agentOverviewStore(): AgentOverviewStore? = settings.store("agent-overview") { api, b -> AgentOverviewStore(api, b, settings.gate, scope) }
+internal fun AppContainer.peerStore(): PeerStore? = settings.store("peer") { api, b -> PeerStore(api, b, settings.gate, scope) }
+internal fun AppContainer.mailAccountsStore(): MailAccountsStore? = settings.store("mail-accounts") { api, b -> MailAccountsStore(api, b, settings.gate, scope) }
+internal fun AppContainer.categoriesStore(): CategoriesStore? = settings.store("mail-categories") { api, b -> CategoriesStore(api, b, settings.gate, scope) }
 internal fun AppContainer.agentTestsStore(): AgentTestsStore? = settings.store("agent-tests") { api, b -> AgentTestsStore(api, b, settings.gate, scope) }

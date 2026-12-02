@@ -72,4 +72,12 @@ class SettingsCatalogTest {
         assertFalse(r.forWorkspace("w2"))
         assertFalse(r.forWorkspace(null))
     }
+
+    @Test fun aPageThatIsNotBuiltIsNeverListedEvenIfEveryRealOneIs() {
+        val ctx = SettingsContext(Role.Admin, aiOn = true, collabOn = true)
+        for (page in SettingsPage.entries) {
+            assertFalse("${page.id} stays out of the menu while it is unbuilt", SettingsCatalog.isVisible(page, ctx, onlyBuilt = true, built = false))
+            assertTrue("${page.id} is listed once built", SettingsCatalog.isVisible(page, ctx, onlyBuilt = true, built = true) == SettingsCatalog.isVisible(page, ctx, onlyBuilt = false))
+        }
+    }
 }

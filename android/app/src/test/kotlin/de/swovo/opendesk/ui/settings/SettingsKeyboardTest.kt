@@ -133,6 +133,9 @@ class SettingsPaletteTest {
         assertNull("not a settings entry", SettingsPalette.pageFor("article:x", admin))
         assertNull("hostile", SettingsPalette.pageFor("settings:ws/../me/x", admin))
         assertNull("a page this role does not see", SettingsPalette.pageFor("settings:ws/api-keys", SettingsContext(Role.Viewer, ticketsOn = true)))
-        assertNull("a page that is not built", SettingsPalette.pageFor("settings:ws/mail-accounts", SettingsContext(Role.Admin, ticketsOn = true, aiOn = true, collabOn = true)))
+        // W6b built the last four pages the catalog had unbuilt (the Overview, agent-to-agent, mail accounts and categories), so no real page is left to name here: a page the catalog does not list is never opened (the same guard), and `SettingsCatalogTest.everyListedPageIsBuilt` keeps a flag from listing an unbuilt one.
+        assertNull("a page the catalog does not list", SettingsPalette.pageFor("settings:ws/not-built-page", SettingsContext(Role.Admin, ticketsOn = true, aiOn = true, collabOn = true)))
+        assertEquals("a built page needing Collab is opened with Collab", "ws/mail-accounts", SettingsPalette.pageFor("settings:ws/mail-accounts", SettingsContext(Role.Admin, ticketsOn = true, aiOn = true, collabOn = true)))
+        assertNull("and not without it", SettingsPalette.pageFor("settings:ws/mail-accounts", SettingsContext(Role.Admin, ticketsOn = true, aiOn = true, collabOn = false)))
     }
 }

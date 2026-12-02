@@ -70,13 +70,13 @@ enum class SettingsPage(
     Mailboxes("mailboxes", SettingsGroup.Channels, "Mailboxes", Need.Agent, Need.Admin, true, ticketsOnly = true),
     Phone("phone", SettingsGroup.Channels, "Phone", Need.Admin, Need.Admin, true, ticketsOnly = true),
     SupportChannels("support-channels", SettingsGroup.Channels, "Support channels", Need.Admin, Need.Admin, true, ticketsOnly = true),
-    MailAccounts("mail-accounts", SettingsGroup.Channels, "Mail accounts", Need.Member, Need.Member, false, needs = Needs.Collab),
-    MailCategories("mail-categories", SettingsGroup.Channels, "Inbox categories", Need.Member, Need.Admin, false, needs = Needs.Collab),
+    MailAccounts("mail-accounts", SettingsGroup.Channels, "Mail accounts", Need.Member, Need.Member, true, needs = Needs.Collab),
+    MailCategories("mail-categories", SettingsGroup.Channels, "Inbox categories", Need.Member, Need.Admin, true, needs = Needs.Collab),
     Routing("routing", SettingsGroup.Channels, "Routing", Need.Admin, Need.Admin, true, ticketsOnly = true),
     Brands("brands", SettingsGroup.Channels, "Brands and widgets", Need.Admin, Need.Admin, true, ticketsOnly = true),
     EmailDesign("email-design", SettingsGroup.Channels, "Email design", Need.Admin, Need.Admin, true, ticketsOnly = true, webOnly = true),
 
-    AgentOverview("ai/agent", SettingsGroup.Agent, "Overview", Need.Admin, Need.Admin, false, needs = Needs.AdminAndAi),
+    AgentOverview("ai/agent", SettingsGroup.Agent, "Overview", Need.Admin, Need.Admin, true, needs = Needs.AdminAndAi),
     Bots("ai/bots", SettingsGroup.Agent, "Bots", Need.Member, Need.Admin, true, needs = Needs.AdminAndAi),
     Behaviour("ai/behaviour", SettingsGroup.Agent, "Behaviour", Need.Admin, Need.Admin, true, needs = Needs.AdminAndAi),
     Knowledge("ai/knowledge", SettingsGroup.Agent, "Knowledge", Need.Admin, Need.Admin, true, needs = Needs.AdminAndAi),
@@ -92,7 +92,7 @@ enum class SettingsPage(
     AuditLog("audit-log", SettingsGroup.Admin, "Audit log", Need.Admin, Need.Admin, true),
 
     /** Personal, but needs Mail and AI together: it sits with the agent pages in the build order. */
-    AgentToAgent("agent-to-agent", null, "Agent-to-agent", Need.Member, Need.Member, false, needs = Needs.AiAndCollab);
+    AgentToAgent("agent-to-agent", null, "Agent-to-agent", Need.Member, Need.Member, true, needs = Needs.AiAndCollab);
 
     /** The id the menu and the saved selection use. */
     val id: String get() = "ws/$path"
@@ -111,8 +111,9 @@ enum class SettingsPage(
 data class SettingsContext(val role: Role, val ticketsOn: Boolean = true, val aiOn: Boolean = false, val collabOn: Boolean = false, val only: Set<String>? = null)
 
 object SettingsCatalog {
-    fun isVisible(page: SettingsPage, ctx: SettingsContext, onlyBuilt: Boolean = true): Boolean {
-        if (onlyBuilt && !page.built) return false
+    /** [built] is the page's own flag; a test passes another value to prove that an unbuilt page is never listed (every page is built now, so no real one could show it). */
+    fun isVisible(page: SettingsPage, ctx: SettingsContext, onlyBuilt: Boolean = true, built: Boolean = page.built): Boolean {
+        if (onlyBuilt && !built) return false
         if (ctx.only != null && page.id !in ctx.only) return false
         if (page.ticketsOnly && !ctx.ticketsOn) return false
         if (!page.minRead.met(ctx.role)) return false

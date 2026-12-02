@@ -149,4 +149,16 @@ class DemoBackendTest {
         rig.raw("GET", "contacts", workspace = DemoSeed.SECOND_WORKSPACE_ID).use { assertEquals(404, it.code) }
         rig.raw("GET", "me", workspace = null).use { assertEquals("what is not a workspace's answers as before", 200, it.code) }
     }
+
+    /** The pages of the W6b wave are not in the demo: the backend serves none of their routes, with any method. A later demo area that serves one of them must change this test on purpose (and the menu test beside it). */
+    @Test fun noRouteOfTheCarriedSettingsPagesIsServedWithAnyMethod() {
+        val routes = listOf(
+            "GET" to "collab/accounts", "GET" to "collab/accounts?manage=true", "PATCH" to "collab/accounts/a1", "DELETE" to "collab/accounts/a1", "POST" to "collab/accounts/a1/sync",
+            "GET" to "collab/categories", "PUT" to "collab/categories/workspace", "DELETE" to "collab/categories/workspace", "PUT" to "collab/categories/teams/t1", "DELETE" to "collab/categories/teams/t1", "PUT" to "collab/categories/team-order",
+            "GET" to "me/assistant-peer", "PUT" to "me/assistant-peer", "GET" to "me/assistant-peer/asks",
+            "GET" to "ai/agent/report?from=2026-01-01&to=2026-01-02", "GET" to "ai/agent/setup", "GET" to "ai/agent/review", "POST" to "ai/agent/review/x1/dismiss", "POST" to "ai/agent/improve",
+            "GET" to "widgets", "PATCH" to "widgets/w1",
+        )
+        for ((method, path) in routes) rig.raw(method, path, if (method == "GET" || method == "DELETE") null else "{}").use { assertEquals("$method $path", 404, it.code) }
+    }
 }

@@ -2,12 +2,15 @@ package de.swovo.opendesk.core.stores.settings.channels
 
 import de.swovo.opendesk.core.settings.Capability
 import de.swovo.opendesk.core.settings.DisplayName
+import de.swovo.opendesk.core.settings.FileTypes
 import de.swovo.opendesk.core.settings.FromName
 import de.swovo.opendesk.core.settings.SettingsPage
 import de.swovo.opendesk.core.settings.spec.FieldSpec
 import de.swovo.opendesk.core.settings.spec.FlagField
+import de.swovo.opendesk.core.settings.spec.MultiField
 import de.swovo.opendesk.core.settings.spec.PickField
 import de.swovo.opendesk.core.settings.spec.ReadOnlyField
+import de.swovo.opendesk.core.settings.spec.RecordsField
 import de.swovo.opendesk.core.settings.spec.RefField
 import de.swovo.opendesk.core.settings.spec.SecretField
 import de.swovo.opendesk.core.settings.spec.SpecPage
@@ -113,7 +116,21 @@ object ChannelSpecs {
         TextField("settings.offline_message", "Message when nobody is online", 300, rule = plain("The message", newlineOk = true)),
         StringListField("settings.allowed_origins", "Sites that may show the widget", maxItems = 20, itemMax = 200, check = ::origin),
         StringListField("settings.suggestions", "Suggested questions", maxItems = 4, itemMax = 60, check = { s -> if (s.trim().codePointCount(0, s.trim().length) < 2) "A suggestion needs at least 2 characters." else plain("A suggestion")(s) }),
+        WholeField("settings.offset_x", "Distance from the side (pixels)", 0..200), WholeField("settings.offset_y", "Distance from the bottom (pixels)", 0..200),
+        MultiField("settings.attachment_types", "File types visitors may send", FileTypes.ids, max = 50),
+        RecordsField("settings.topics", "Topics visitors pick first", 8, check = ::topicProblem),
     )
+
+    /** A topic (`widget/settings.go` `cleanTopics` 288, `cleanLabel` 85): the label has its whitespace collapsed, is 2 to 40 characters and has no `<` `>`, control or format character; the team is none or an id. At most 8 topics. */
+    internal fun topicProblem(t: JsonObject): String? {
+        val label = de.swovo.opendesk.core.settings.agent.AgentRules.fields((t["label"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()).joinToString(" ")
+        val n = label.codePointCount(0, label.length)
+        if (n < 2 || n > 40) return "A topic is 2 to 40 characters."
+        plain("A topic")(label)?.let { return it }
+        val team = (t["team_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+        if (team.isNotEmpty() && !de.swovo.opendesk.core.support.Ids.ok(team)) return "A topic's team isn't valid."
+        return null
+    }
 
     /** A widget is made from its name, brand and team only: the server fills every setting, so a form never draws a setting it would not send (and what is stored is the default). */
     val widgetPage = SpecPage(

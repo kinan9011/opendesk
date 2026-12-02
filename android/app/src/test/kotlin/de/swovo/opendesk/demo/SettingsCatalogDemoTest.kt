@@ -33,4 +33,14 @@ class SettingsCatalogDemoTest {
         val real = SettingsCatalog.menu(SettingsContext(Role.Agent))
         assertTrue("me/security" in real && "ws/mailboxes" in real && "ws/ai-clients" in real)
     }
+
+    /** The pages of the W6b wave need an agent, Collab or an admin's data; none is finished in the demo, so none is listed for any role, with or without the features on. */
+    @Test fun noPageOfTheCarriedWaveAppearsInTheDemoMenuForAnyRole() {
+        val carried = listOf("ws/ai/agent", "agent-to-agent", "ws/mail-accounts", "ws/mail-categories", "ws/support-channels", "ws/brands", "ws/mailboxes").map { it.let { id -> if (id == "agent-to-agent") "ws/agent-to-agent" else id } }
+        for (role in Role.entries) for (ai in listOf(false, true)) for (collab in listOf(false, true)) {
+            val menu = SettingsCatalog.menu(SettingsContext(role, aiOn = ai, collabOn = collab, only = DemoCatalog.ids))
+            assertTrue("$role ai=$ai collab=$collab: ${menu.filter { it in carried }}", menu.none { it in carried })
+        }
+        assertTrue("the allow-list names none of them", DemoCatalog.ids.none { it in carried })
+    }
 }

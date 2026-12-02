@@ -16,7 +16,7 @@ class ChannelsInvariantsTest {
     private val channelStores = File(root, "core/stores/settings/channels").listFiles { f -> f.extension == "kt" }.orEmpty().sortedBy { it.name }
 
     @Test fun theChannelSourcesWereFound() {
-        assertEquals(listOf("BrandsAndWidgetsStore.kt", "ChannelSpecs.kt", "MailboxesStore.kt", "PhoneStore.kt", "SupportChannelsStore.kt"), channelStores.map { it.name })
+        assertEquals(listOf("BrandsAndWidgetsStore.kt", "CategoriesStore.kt", "ChannelSpecs.kt", "MailAccountsStore.kt", "MailboxesStore.kt", "PhoneStore.kt", "SupportChannelsStore.kt"), channelStores.map { it.name })
     }
 
     @Test fun everySecretCredentialBoxIsAPasswordBox() {

@@ -53,6 +53,8 @@ class SpecFormExtras(
     /** For a pick or a reference field: `(value, shown name)` of each choice; a pick without an entry shows its values. */
     val choices: Map<String, List<Pair<String, String>>> = emptyMap(),
     val custom: Map<String, @Composable (value: FieldValue, onChange: (FieldValue) -> Unit, edited: Map<String, FieldValue>, seed: JsonObject) -> Unit> = emptyMap(),
+    /** A field that is not drawn while its predicate (what is typed so far, the stored record) says so: it only depends on another field, and what is not drawn is not sent. */
+    val hidden: Map<String, (edited: Map<String, FieldValue>, seed: JsonObject) -> Boolean> = emptyMap(),
 )
 
 /**
@@ -80,18 +82,22 @@ fun SpecForm(
     val submit = rememberSubmit()
     val scope = rememberCoroutineScope()
     val fields = if (isNew) page.create else page.edit
-    val diff = if (isNew) SpecDiff.create(page, edited.toMap()) else SpecDiff.patch(page, record.seed, edited.toMap())
+    // A field that is not drawn (the file types while files are off) is not edited: what was typed into it earlier is neither judged nor sent.
+    val hiddenKeys = fields.filter { extras.hidden[it.key]?.invoke(edited, record.seed) == true }.map { it.key }.toSet()
+    val effective = edited.toMap().filterKeys { it !in hiddenKeys }
+    val diff = if (isNew) SpecDiff.create(page, effective) else SpecDiff.patch(page, record.seed, effective)
     val changed = diff.body.isNotEmpty()
     val problem = diff.problems.firstOrNull().takeIf { edited.toMap() != defaults }
     SettingsSection(title, modifier) {
         for (spec in fields) {
+            if (extras.hidden[spec.key]?.invoke(edited, record.seed) == true) continue
             val current = edited[spec.key] ?: if (isNew) spec.decode(null) else spec.decode(record.seed.at(spec.key))
             FieldRow(spec, current, canWrite, "$tag-${spec.key}", extras, edited, record.seed, record.generation, isNew) { edited[spec.key] = it }
         }
         (problem ?: submit.error)?.let { ErrorText(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (canWrite) PrimaryButton(
-                "Save", { scope.launch { submit.run { onSave(takeForSend(fields, edited))?.let { throw UiMessage(it) } } } },
+                "Save", { scope.launch { submit.run { onSave(takeForSend(fields, edited).filterKeys { it in effective.keys })?.let { throw UiMessage(it) } } } },
                 enabled = changed && diff.ok, busy = submit.busy, tag = "$tag-save",
             )
             if (onCancel != null) TextLink(if (canWrite) "Cancel" else "Close", onCancel, tag = "$tag-cancel")

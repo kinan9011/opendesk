@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import kotlinx.coroutines.launch
 import de.swovo.opendesk.core.session.Passkeys
 import de.swovo.opendesk.core.settings.PersonalPage
+import de.swovo.opendesk.core.settings.SettingsCatalog
 import de.swovo.opendesk.core.settings.SettingsContext
 import de.swovo.opendesk.ui.account.ReauthHost
 import de.swovo.opendesk.ui.auth.HumanCheck
@@ -26,6 +27,14 @@ import de.swovo.opendesk.ui.settings.BrandWidgetActions
 import de.swovo.opendesk.ui.settings.BrandsPage
 import de.swovo.opendesk.ui.settings.MailboxActions
 import de.swovo.opendesk.ui.settings.PhoneActions
+import de.swovo.opendesk.ui.settings.AgentOverviewPage
+import de.swovo.opendesk.ui.settings.OverviewActions
+import de.swovo.opendesk.ui.settings.CategoriesPage
+import de.swovo.opendesk.ui.settings.CategoryActions
+import de.swovo.opendesk.ui.settings.MailAccountActions
+import de.swovo.opendesk.ui.settings.MailAccountsPage
+import de.swovo.opendesk.ui.settings.PeerActions
+import de.swovo.opendesk.ui.settings.PeerPage
 import de.swovo.opendesk.ui.settings.PhonePage
 import de.swovo.opendesk.ui.settings.RoutingRulesPage
 import de.swovo.opendesk.ui.settings.BehaviourPage
@@ -568,6 +577,73 @@ internal fun SettingsPageContent(container: AppContainer, id: String, back: (() 
                 PlaygroundPage(
                     s, botChoices, remember(refused, state.role) { store.canWrite() },
                     PlayActions({ text -> store.send(text) }, store::cancel, store::newConversation, store::chooseBot, store::setVisitor), formKey = store, onBack = back,
+                )
+            }
+            SettingsPage.AgentOverview -> {
+                val store = remember(epoch) { container.agentOverviewStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val s by store.state.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                val features by container.features.state.collectAsState()
+                val menu = remember(state.role, features.ai.enabled, features.collabOn, state.workspace?.workspace?.ticketsOn) {
+                    SettingsCatalog.menu(SettingsContext(state.role, state.workspace?.workspace?.ticketsOn ?: true, features.ai.enabled, features.collabOn, only = if (container.env.isDemo) de.swovo.opendesk.ui.demo.DemoCatalog.ids else null)).toSet()
+                }
+                val openPage = de.swovo.opendesk.ui.settings.LocalOpenSettingsPage.current
+                AgentOverviewPage(
+                    s, remember(refused, state.role) { store.canWrite() },
+                    OverviewActions(
+                        { r -> container.scope.launch { store.setRange(r) }; Unit }, { container.scope.launch { store.loadReport() }; Unit }, { container.scope.launch { store.loadSetup() }; Unit }, { container.scope.launch { store.loadReview() }; Unit },
+                        { id -> inScope { store.dismiss(id) } }, { m, q, a, t -> inScope { store.improve(m, q, a, t) } },
+                        menu, openPage, { ticket -> state.workspace?.id?.let { container.openIn(it, de.swovo.opendesk.core.support.DeepLink.Ticket(ticket, null)) }; Unit },
+                        { state.workspace?.id?.let { container.openIn(it, de.swovo.opendesk.core.support.DeepLink.Kb) }; Unit },
+                    ),
+                    formKey = store, onBack = back,
+                )
+            }
+            SettingsPage.AgentToAgent -> {
+                val store = remember(epoch) { container.peerStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val s by store.state.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                val features by container.features.state.collectAsState()
+                val menu = remember(state.role, features.ai.enabled, features.collabOn, state.workspace?.workspace?.ticketsOn) {
+                    SettingsCatalog.menu(SettingsContext(state.role, state.workspace?.workspace?.ticketsOn ?: true, features.ai.enabled, features.collabOn, only = if (container.env.isDemo) de.swovo.opendesk.ui.demo.DemoCatalog.ids else null)).toSet()
+                }
+                val openPage = de.swovo.opendesk.ui.settings.LocalOpenSettingsPage.current
+                PeerPage(
+                    s, remember(refused, state.role) { store.canWrite() },
+                    PeerActions(
+                        { f -> store.edit(f) }, { id, m -> store.setAccountMode(id, m) }, store::discard, { inScope { store.save() } }, { container.scope.launch { store.load() }; Unit },
+                        { container.scope.launch { store.loadPeople() }; Unit }, { container.scope.launch { store.loadAsks(true) }; Unit }, menu, openPage, state.role.isAdmin, store.selfId,
+                    ),
+                    formKey = store, onBack = back,
+                )
+            }
+            SettingsPage.MailAccounts -> {
+                val store = remember(epoch) { container.mailAccountsStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val s by store.state.collectAsState()
+                MailAccountsPage(
+                    s,
+                    MailAccountActions(
+                        store::open, { id, e -> inScope { store.save(id, e) } }, { id -> inScope { store.sync(id) } }, { id -> inScope { store.disconnect(id) } }, { container.scope.launch { store.load() }; Unit },
+                        { container.scope.launch { store.loadPeople() }; Unit }, { onWeb(WebTarget.settings(state.instance, SettingsPage.MailAccounts)) }, store.selfId,
+                    ),
+                    formKey = store, onBack = back,
+                )
+            }
+            SettingsPage.MailCategories -> {
+                val store = remember(epoch) { container.categoriesStore() } ?: return Starting()
+                LaunchedEffect(store) { store.load() }
+                val s by store.state.collectAsState()
+                val refused by container.settings.gate.refused.collectAsState()
+                CategoriesPage(
+                    s, remember(refused, state.role) { store.canWrite() },
+                    CategoryActions(
+                        { set, locked -> inScope { store.saveWorkspace(set, locked) } }, { inScope { store.removeWorkspace() } }, { id, set -> inScope { store.saveTeam(id, set) } },
+                        { id -> inScope { store.removeTeam(id) } }, { id, by -> inScope { store.moveTeam(id, by) } }, { container.scope.launch { store.load() }; Unit }, { container.scope.launch { store.loadTeams() }; Unit },
+                    ),
+                    formKey = store, onBack = back,
                 )
             }
             SettingsPage.Tests -> {

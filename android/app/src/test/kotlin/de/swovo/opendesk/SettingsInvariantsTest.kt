@@ -189,8 +189,8 @@ class SettingsInvariantsTest {
     @Test fun everySettingsTextInputTracksTypingAndEveryRecordPageRegistersEscape() {
         assertEquals("every input is the shared field, which tracks typing", emptyList<String>(), offenders(listOf("ui/settings")) { Regex("""\b(Outlined|Basic)?TextField\(""").containsMatchIn(it) })
         assertEquals("the one-line field and the text area both track typing", 2, Regex("""\.trackTyping\(\)""").findAll(file("ui/auth/AuthComponents.kt")).count())
-        for (page in listOf("PeoplePages.kt", "LibraryPages.kt", "DeveloperPages.kt", "InboxPages.kt", "RoutingPages.kt", "AiPages.kt", "MailboxPages.kt", "BrandWidgetPages.kt", "RoutingRulePages.kt", "PhonePages.kt", "SupportChannelPages.kt", "BotPages.kt", "KnowledgePages.kt", "ProcedurePages.kt", "ToolPages.kt", "PlaygroundPages.kt", "AgentTestPages.kt")) assertTrue("$page registers its open records", "EscapeCloses(" in file("ui/settings/$page"))
-        assertEquals("one handler per record state of the pages that have one", 33, sources.filter { rel(it).startsWith("ui/settings/") && rel(it) != "ui/settings/SettingsEscape.kt" }.sumOf { Regex("""EscapeCloses\(""").findAll(text(it)).count() })
+        for (page in listOf("PeoplePages.kt", "LibraryPages.kt", "DeveloperPages.kt", "InboxPages.kt", "RoutingPages.kt", "AiPages.kt", "MailboxPages.kt", "BrandWidgetPages.kt", "RoutingRulePages.kt", "PhonePages.kt", "SupportChannelPages.kt", "BotPages.kt", "KnowledgePages.kt", "ProcedurePages.kt", "ToolPages.kt", "PlaygroundPages.kt", "AgentTestPages.kt", "AgentOverviewPages.kt", "PeerPages.kt", "MailAccountPages.kt", "CategoryPages.kt")) assertTrue("$page registers its open records", "EscapeCloses(" in file("ui/settings/$page"))
+        assertEquals("one handler per record state of the pages that have one", 37, sources.filter { rel(it).startsWith("ui/settings/") && rel(it) != "ui/settings/SettingsEscape.kt" }.sumOf { Regex("""EscapeCloses\(""").findAll(text(it)).count() })
     }
 
     @Test fun thePaletteAndALinkOpenOnlyWhatTheCatalogAllows() {

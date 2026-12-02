@@ -7,6 +7,10 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.serialization.json.booleanOrNull
+import de.swovo.opendesk.core.settings.spec.at
+import de.swovo.opendesk.core.settings.spec.FieldValue
+import de.swovo.opendesk.core.settings.FileTypes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -94,7 +98,12 @@ fun BrandsPage(
             key(formKey) {
                 SpecForm(
                     ChannelSpecs.widgetPage, open, canWrite, "Edit widget", "widget-form", actions.widgets.save, actions.widgets.close,
-                    extras = SpecFormExtras(choices = mapOf("brand_id" to brandChoices, "team_id" to teams)),
+                    extras = SpecFormExtras(
+                        choices = mapOf("brand_id" to brandChoices, "team_id" to teams, "settings.attachment_types" to FileTypes.all.map { it.id to FileTypes.title(it.id) }),
+                        custom = mapOf("settings.topics" to { v, change, _, _ -> TopicsEditor(v, change, teams, "widget-topics") }),
+                        // The file types matter only while files are allowed: what is typed so far, else what is stored.
+                        hidden = mapOf("settings.attachment_types" to { edited, seed -> !((edited["settings.attachments"] as? FieldValue.Flag)?.value ?: ((seed.at("settings.attachments") as? JsonPrimitive)?.booleanOrNull == true)) }),
+                    ),
                 )
             }
             InstallSection(open.seed, actions.copy)

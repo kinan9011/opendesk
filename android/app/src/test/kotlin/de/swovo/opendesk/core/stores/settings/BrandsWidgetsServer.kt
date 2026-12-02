@@ -99,8 +99,11 @@ class BrandsWidgetsServer(private val server: ChannelsServer) {
     private fun colorProblem(s: String) = if (s.trim().isNotEmpty() && !Regex("^#[0-9a-fA-F]{6}$").matches(s.trim())) "color must be a hex colour like #1a2b3c" else null
     private fun localeProblem(s: String) = if (s.trim().isNotEmpty() && !Regex("^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8}){0,3}$").matches(s.trim())) "locale must be a language tag like en or pt-BR" else null
     private fun titleProblem(s: String) = if (s.trim().codePointCount(0, s.trim().length) > 100 || s.any { it == '<' || it == '>' || it == '`' || it.isISOControl() }) "help_center.title must be 100 characters or less, without markup" else null
+    /** `strings.Fields` as this model's own copy: a space is a space separator (Zs, Zl, Zp), a tab, a newline or a no-break space. */
+    private fun goFields(raw: String): List<String> = raw.split(Regex("[\\p{Z}\\u0009-\\u000D\\u0085\\u00A0]+")).filter { it.isNotEmpty() }
+
     private fun labelProblem(field: String, raw: String, min: Int, max: Int): String? {
-        val s = raw.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
+        val s = goFields(raw).joinToString(" ")
         val n = s.codePointCount(0, s.length)
         if (s.isEmpty() && min == 0) return null
         if (n < maxOf(min, 1) || n > max || s.any { it == '<' || it == '>' || it.isISOControl() } || s.codePoints().anyMatch { Character.getType(it) == Character.FORMAT.toInt() }) return "$field must be up to $max characters of plain text"
@@ -308,7 +311,30 @@ class BrandsWidgetsServer(private val server: ChannelsServer) {
                     for (e in v) { val o = originOf((e as JsonPrimitive).content) ?: return invalid("allowed_origins entries must look like https://example.com"); if (o !in out) out += o }
                     settings[k] = JsonArray(out.map { JsonPrimitive(it) })
                 }
-                "topics" -> return invalid("topics are not modelled")
+                "topics" -> {
+                    val list = v as JsonArray
+                    if (list.size > 8) return invalid("at most 8 topics")
+                    val out = mutableListOf<JsonObject>(); val seen = mutableSetOf<String>()
+                    for (e in list) {
+                        val o = e as JsonObject
+                        val label = (o["label"] as? JsonPrimitive)?.content.orEmpty()
+                        labelProblem("each topic label", label, 2, 40)?.let { return invalid(it) }
+                        val clean = goFields(label).joinToString(" ")
+                        var tid = (o["id"] as? JsonPrimitive)?.content?.trim().orEmpty()
+                        if (tid.isEmpty()) tid = "tp_" + (100000 + out.size).toString() else if (!Regex("^[A-Za-z0-9_-]{1,40}$").matches(tid)) return invalid("topic ids are 1 to 40 letters, digits, _ or -")
+                        if (!seen.add(tid)) return invalid("topic ids must be unique")
+                        val team = (o["team_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+                        if (team != null && team !in server.teams) return invalid("team_id does not exist in this workspace")
+                        out += buildJsonObject { put("id", tid); put("label", clean); put("team_id", team?.let { JsonPrimitive(it) } ?: JsonNull) }
+                    }
+                    settings[k] = JsonArray(out)
+                }
+                "attachment_types" -> {
+                    val given = (v as JsonArray).map { (it as JsonPrimitive).content }
+                    val catalog = listOf("png", "jpg", "gif", "webp", "heic", "pdf", "txt", "csv", "rtf", "doc", "docx", "odt", "xls", "xlsx", "ods", "ppt", "pptx", "odp", "mp4", "mov", "mp3", "m4a", "wav", "webm", "ogg", "zip")
+                    given.firstOrNull { it !in catalog }?.let { return invalid("attachment_types has an unknown type: " + it.take(20)) }
+                    settings[k] = JsonArray(catalog.filter { it in given }.map { JsonPrimitive(it) })
+                }
                 else -> settings[k] = v
             }
         }
