@@ -495,6 +495,8 @@ export type Ticket = {
   origin_mailbox_id: string | null;
   /** The exact address the customer wrote to (an alias or the mailbox address). */
   received_at: string;
+  /** The address an agent chose to answer from (an alias of mailbox_id, or the address itself); null follows received_at. */
+  reply_alias?: string | null;
   /** Chat: the page the conversation started on. */
   page_url: string;
   /** Chat: when the visitor last read it in the widget; null until they do. */

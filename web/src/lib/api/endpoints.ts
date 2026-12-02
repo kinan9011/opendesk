@@ -165,6 +165,8 @@ export type SendMessageBody = {
   status?: T.TicketStatus;
   /** Send from another address; it becomes the ticket's reply address. */
   mailbox_id?: string;
+  /** Email replies: answer as the reply address's own address or one of its aliases; the ticket keeps it. */
+  from_alias?: string;
   /** Replies: the agent's own note this reply is written from; it stays as a marker pointing at the reply. */
   from_note_id?: string;
   /** Email replies: send from one of your own Collab addresses instead; the ticket's reply address stays. */
@@ -728,8 +730,8 @@ export const api = {
       http.create<T.Message>(`/v1/tickets/${id}/threads/${threadId}/messages`, b),
     updateThread: (id: string, threadId: string, b: { status: T.Thread["status"] }) => http.patch<T.Thread>(`/v1/tickets/${id}/threads/${threadId}`, b),
     /** The ticket's template values with me as the agent, and the signature my reply from `mailbox_id` carries. */
-    variables: (id: string, mailboxId?: string | null) =>
-      http.get<T.TicketVariables>(`/v1/tickets/${id}/variables`, { query: mailboxId ? { mailbox_id: mailboxId } : undefined }),
+    variables: (id: string, mailboxId?: string | null, alias?: string) =>
+      http.get<T.TicketVariables>(`/v1/tickets/${id}/variables`, { query: mailboxId || alias ? { mailbox_id: mailboxId || undefined, alias } : undefined }),
     /** Fills a saved reply for this ticket; `thread` fills it for a side conversation, without the customer's or the ticket's details. */
     render: (id: string, body_html: string, thread?: boolean) =>
       http.post<{ body_html: string }>(`/v1/tickets/${id}/render`, { body_html, thread: thread || undefined }),

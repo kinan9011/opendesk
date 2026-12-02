@@ -92,6 +92,7 @@ type ticketInfo struct {
 	brandID        uuid.UUID
 	teamID         *uuid.UUID
 	receivedAt     string
+	replyAlias     *string     // the alias an agent chose to answer from, "" the address itself; nil follows receivedAt
 	names          senderNames // team and brand; the caller fills agent and mailbox
 }
 
@@ -100,7 +101,7 @@ func loadTicketInfo(ctx context.Context, q db.Querier, wid, id uuid.UUID) (*tick
 	var blocked *bool
 	var contactName *string
 	err := q.QueryRow(ctx, `SELECT t.id, t.number, t.subject, t.mailbox_id, c.email, c.blocked, c.name, t.brand_id, t.team_id,
-		t.received_at, COALESCE(tm.name, ''), COALESCE(b.name, ''), `+subjectTagSQL+`
+		t.received_at, t.reply_alias, COALESCE(tm.name, ''), COALESCE(b.name, ''), `+subjectTagSQL+`
 		FROM tickets t
 		JOIN workspaces w ON w.id = t.workspace_id
 		LEFT JOIN contacts c ON c.id = t.contact_id AND c.workspace_id = t.workspace_id
@@ -108,13 +109,22 @@ func loadTicketInfo(ctx context.Context, q db.Querier, wid, id uuid.UUID) (*tick
 		LEFT JOIN brands b ON b.id = t.brand_id AND b.workspace_id = t.workspace_id
 		WHERE t.workspace_id = $1 AND t.id = $2 AND t.deleted_at IS NULL`, wid, id).
 		Scan(&t.id, &t.number, &t.subject, &t.mailboxID, &t.contactEmail, &blocked, &contactName, &t.brandID, &t.teamID,
-			&t.receivedAt, &t.names.Team, &t.names.Brand, &t.subjectTag)
+			&t.receivedAt, &t.replyAlias, &t.names.Team, &t.names.Brand, &t.subjectTag)
 	t.contactBlocked = blocked != nil && *blocked
 	if contactName != nil {
 		t.contactName = displayname.Displayable(*contactName)
 	}
 	t.names.Team, t.names.Brand = displayname.Displayable(t.names.Team), displayname.Displayable(t.names.Brand)
 	return &t, err
+}
+
+// answerAs is the address mail on the ticket goes out as: the alias an agent chose, else the
+// one the customer wrote to.
+func (t *ticketInfo) answerAs() string {
+	if t.replyAlias != nil {
+		return *t.replyAlias
+	}
+	return t.receivedAt
 }
 
 // sendingMailbox is the address a message goes out from: the message's own, else the
@@ -483,7 +493,7 @@ func (s *service) composeAndSend(ctx context.Context, wid, mid, ticketID uuid.UU
 			return "", nil, err
 		}
 	}
-	alias := m.alias(t.receivedAt)
+	alias := m.alias(t.answerAs())
 	names := t.names
 	names.Mailbox = m.nameFor(alias)
 	if authorID != nil {
@@ -908,7 +918,7 @@ func (s *service) sendTicketEmail(ctx context.Context, a jobs.SendTicketEmailArg
 	if err != nil {
 		return err
 	}
-	alias := m.alias(t.receivedAt)
+	alias := m.alias(t.answerAs())
 	names := t.names
 	names.Mailbox = m.nameFor(alias)
 	from, replyTo, envFrom := s.addressing(m, fromName(m.FromNameFormat, names), alias)

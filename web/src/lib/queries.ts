@@ -119,7 +119,7 @@ export const qk = {
     return w(["templates", "variables"] as const);
   },
   emailTemplates: (brandId: string) => w(["email-templates", brandId] as const),
-  ticketVariables: (id: string, mailboxId: string | null) => w(["tickets", "variables", id, mailboxId] as const),
+  ticketVariables: (id: string, mailboxId: string | null, alias?: string) => w(["tickets", "variables", id, mailboxId, alias ?? null] as const),
   get views() {
     return w(["views"] as const);
   },
@@ -506,8 +506,8 @@ export const q = {
   savedReplies: () => list(qk.savedReplies, () => api.savedReplies.list({ limit: 100 })),
   templateVariables: () => queryOptions({ queryKey: qk.templateVariables, queryFn: api.templates.variables, staleTime: 5 * 60_000 }),
   emailTemplates: (brandId: string) => queryOptions({ queryKey: qk.emailTemplates(brandId), queryFn: () => api.emailTemplates.get(brandId) }),
-  ticketVariables: (id: string, mailboxId: string | null) =>
-    queryOptions({ queryKey: qk.ticketVariables(id, mailboxId), queryFn: () => api.tickets.variables(id, mailboxId), staleTime: 30_000 }),
+  ticketVariables: (id: string, mailboxId: string | null, alias?: string) =>
+    queryOptions({ queryKey: qk.ticketVariables(id, mailboxId, alias), queryFn: () => api.tickets.variables(id, mailboxId, alias), staleTime: 30_000 }),
   views: () => list(qk.views, () => api.views.list({ limit: 100 })),
   slaPolicies: () => list(qk.slaPolicies, () => api.slaPolicies.list({ limit: 100 })),
   automations: () => list(qk.automations, () => api.automations.list({ limit: 100 })),

@@ -41,6 +41,8 @@ export type Unsent = {
   cc: string[];
   bcc: string[];
   mailboxId?: string;
+  /** Answered as this alias (Draft.fromAlias). */
+  fromAlias?: string;
   /** Sent from one of my own Collab addresses (Draft.fromAccount). */
   fromAccount?: PersonalFrom | null;
   uploads: Upload[];

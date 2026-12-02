@@ -232,6 +232,14 @@ The reply address is `ticket.mailbox_id`:
   Microsoft Graph (`oauth_grant: "api"`, contracts/api.md) answers a conversation it read with
   `Re: <the customer's subject>` and no tag, since Gmail and Outlook keep a reply in the conversation
   only when the subject matches; the headers still thread it into the ticket.
+- A reply answers as the address the customer wrote to (`received_at`), unless an agent chose
+  another: `POST /v1/tickets/{id}/messages` takes `from_alias`, the reply address's own address or
+  one of its aliases (else `422 validation_failed`), and the ticket keeps it as `reply_alias` for its
+  next replies (`""` is the address itself, `null` follows `received_at`). Changing the reply address
+  clears it. Name, signature, brand and From follow the alias as in "Aliases".
+- When an email reached the mailbox through an alias and also names the address itself (a host that
+  files an alias into the main inbox stamps `Delivered-To` with the main address), `received_at` is
+  the alias; an alias only in Cc does not outrank the address in To.
 - A reply goes out from the message's `mailbox_id` when set, else the ticket's, else the address picked
   as for a chat or API ticket (above); an email never goes out from another private team's address.
   After sending, the message records the mailbox, From address and From name it actually used; a

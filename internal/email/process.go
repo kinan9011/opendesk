@@ -532,6 +532,14 @@ func receivedAddress(m *mailboxRow, pm *parsedMail, rcpt string) string {
 		}
 	}
 	cands = append(cands, pm.To...)
+	// An alias the mail was delivered or written to wins over the mailbox's own address:
+	// a host that drops an alias into the main inbox stamps Delivered-To with the main
+	// address, and replies must still go out as the alias.
+	for _, a := range cands {
+		if al := m.alias(strings.Trim(strings.TrimSpace(a), "<>")); al != "" {
+			return al
+		}
+	}
 	cands = append(cands, pm.Cc...)
 	for _, a := range cands {
 		a = strings.ToLower(strings.Trim(strings.TrimSpace(a), "<>"))

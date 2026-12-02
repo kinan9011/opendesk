@@ -107,7 +107,7 @@ func (t *TicketMail) PersonalReply(ctx context.Context, wid, mid uuid.UUID) (*Pe
 		}
 	}
 	if m, err := s.sendingMailbox(ctx, wid, ti, nil); err == nil {
-		r.MailboxAddress = strings.ToLower(firstNonEmpty(m.alias(ti.receivedAt), m.Email))
+		r.MailboxAddress = strings.ToLower(firstNonEmpty(m.alias(ti.answerAs()), m.Email))
 	} else if !isPermanent(err) {
 		return nil, err
 	}

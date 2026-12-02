@@ -368,11 +368,13 @@ func (s *service) preview(ctx context.Context, p *auth.Principal, b previewBody)
 		if err != nil {
 			return nil, httpx.Wrap(err)
 		}
-		if m.alias(alias) == "" {
+		// The address itself previews as the mailbox, even on a ticket written to an alias.
+		own := strings.EqualFold(alias, m.Email)
+		if !own && m.alias(alias) == "" {
 			return nil, httpx.Validation("alias is not an alias of this mailbox")
 		}
 		ref.MailboxEmail = alias
-		if ref.BrandID == nil {
+		if ref.BrandID == nil && !own {
 			ref.BrandID = m.aliasSettings(alias).BrandID
 		}
 	}

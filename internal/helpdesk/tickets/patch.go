@@ -529,6 +529,7 @@ func applyPatch(ctx context.Context, tx pgx.Tx, d *deps.Deps, wid, tid uuid.UUID
 			solved_at = CASE WHEN $5 IN ('solved', 'closed') THEN COALESCE(solved_at, now()) ELSE NULL END,
 			closed_at = CASE WHEN $5 = 'closed' THEN COALESCE(closed_at, now()) ELSE NULL END,
 			brand_id = $15, mailbox_id = $16, routed = $17,
+			reply_alias = CASE WHEN mailbox_id IS DISTINCT FROM $16 THEN NULL ELSE reply_alias END,
 			updated_at = now()
 			WHERE workspace_id = $1 AND id = $2`,
 			wid, tid, next.Subject, next.Alias, next.Status, next.Priority, next.Contact, next.Assignee, next.Team, next.Snoozed, next.Spam, next.Custom, next.Fields, next.Severity,

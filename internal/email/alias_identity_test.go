@@ -185,6 +185,59 @@ func TestAliasIdentityOnReplies(t *testing.T) {
 	}
 }
 
+// TestReplyAliasChosenByAgent: an agent's choice (tickets.reply_alias) decides the identity a
+// reply goes out as, whatever address the customer wrote to: an alias on a ticket written to
+// the main address, and the main address ("") on a ticket written to an alias.
+func TestReplyAliasChosenByAgent(t *testing.T) {
+	w := newWorld(t)
+	m := w.mailbox(InboundForwarding, OutboundSystem, func(m *mailboxRow, _ *credentials) {
+		m.Aliases = []string{"hello@side.test"}
+		m.FromNameFormat = "{agent_first} at {mailbox}"
+		m.AliasSettings = map[string]AliasSettings{"hello@side.test": {DisplayName: "Side Project", SignatureHTML: `<p>side signature</p>`}}
+	})
+	var sent [][]byte
+	w.s.rawSend = func(_ context.Context, _ string, _ []string, raw []byte) error { sent = append(sent, raw); return nil }
+	reply := func(ticket uuid.UUID) *enmime.Envelope {
+		t.Helper()
+		mid := w.agentReply(ticket, "Sure", "")
+		if err := w.s.sendMessage(w.ctx, w.wid, mid, false); err != nil {
+			t.Fatal(err)
+		}
+		env, err := enmime.ReadEnvelope(bytes.NewReader(sent[len(sent)-1]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return env
+	}
+
+	main := w.ticket(w.messageFor(w.receive(m, rawMail("Dan <"+customer()+">", m.Email, "Main question", ""))).TicketID)
+	if _, err := w.d.DB.Pool.Exec(w.ctx, `UPDATE tickets SET reply_alias = 'hello@side.test' WHERE id = $1`, main.ID); err != nil {
+		t.Fatal(err)
+	}
+	env := reply(main.ID)
+	if g := env.GetHeader("From"); g != `"Anna at Side Project" <notifications@opendesk.test>` {
+		t.Errorf("From %q", g)
+	}
+	if g := env.GetHeader("Reply-To"); !strings.Contains(g, "hello@side.test") {
+		t.Errorf("Reply-To %q", g)
+	}
+	if !strings.Contains(env.HTML, "side signature") {
+		t.Errorf("alias signature: %s", env.HTML)
+	}
+
+	side := w.ticket(w.messageFor(w.receive(m, rawMail("Carla <"+customer()+">", "hello@side.test", "Side question", ""))).TicketID)
+	if _, err := w.d.DB.Pool.Exec(w.ctx, `UPDATE tickets SET reply_alias = '' WHERE id = $1`, side.ID); err != nil {
+		t.Fatal(err)
+	}
+	env = reply(side.ID)
+	if g := env.GetHeader("From"); g != `"Anna at Acme Support" <notifications@opendesk.test>` {
+		t.Errorf("From %q", g)
+	}
+	if strings.Contains(env.HTML, "side signature") {
+		t.Errorf("the address itself carries no alias signature: %s", env.HTML)
+	}
+}
+
 // TestGmailSendAsPerGrant: a sync or api grant reads Gmail's send-as list and every alias
 // sends as itself exactly when Gmail lists it verified; a send grant cannot read it (the
 // check answers 422) and takes an admin's word instead.

@@ -45,7 +45,7 @@ import { mergeReplyActions, ReplyActionChips, replyActionLabels } from "./ReplyA
 import { NoFollowUpSender } from "./NoFollowUpSender";
 import { useWhatsAppTicket, WhatsAppTemplateDialog, WhatsAppWindow, whatsAppWindowOpen } from "./WhatsAppTemplate";
 import { ReplyAllButton, useReplyAll } from "./ReplyAll";
-import { addressLabel, followUpMailbox, fromLine, replyAddresses, TeamDot, useTeamsCtx, type TeamsCtx } from "../teams";
+import { addressLabel, followUpMailbox, fromLine, replyAddresses, TeamDot, ticketAlias, useTeamsCtx, type TeamsCtx } from "../teams";
 import { AccountDot } from "@/components/collab/bits";
 import { conversationMaxWidth, useConversationWidth } from "@/lib/conversationWidth";
 import { identitySignature } from "@/lib/collab/identities";
@@ -70,6 +70,8 @@ type Draft = {
   bcc: string[];
   showCc: boolean;
   mailboxId?: string;
+  /** Answer as this address (an alias of the reply address, or the address itself); left out: the ticket's. */
+  fromAlias?: string;
   fromAccount?: PersonalFrom | null;
   threadId?: string;
   threadTo: string[];
@@ -120,7 +122,7 @@ function useTempMessage(ticket: Ticket, ctx: TeamsCtx, personal?: PersonalSender
   return (body: SendMessageBody, tempId: string): Message => {
     const own = body.kind === "reply" && body.from_account ? personal : undefined;
     const mb = body.kind === "reply" && !own ? ctx.mailbox(body.mailbox_id ?? ticket.mailbox_id) : undefined;
-    const from = own ? personalFromLine(own) : mb ? fromLine(ctx, ticket, mb, user.name) : null;
+    const from = own ? personalFromLine(own) : mb ? fromLine(ctx, body.from_alias ? { ...ticket, reply_alias: body.from_alias } : ticket, mb, user.name) : null;
     return {
       id: tempId,
       ticket_id: ticket.id,
@@ -262,7 +264,7 @@ export const Composer = forwardRef<
 
   // Variables in replies: "{{" offers them with this ticket's values, from the address the reply goes out from.
   const catalog = useCatalog("reply");
-  const { data: vars } = useQuery({ ...q.ticketVariables(ticket.id, replyMailboxId), enabled: mode === "reply" });
+  const { data: vars } = useQuery({ ...q.ticketVariables(ticket.id, replyMailboxId, draft.fromAlias), enabled: mode === "reply" });
   const varItems: VarItem[] = catalog.variables.map((v) => {
     const value = vars?.values[v.key];
     return { key: v.key, label: v.label, group: templateGroupLabel(v.group), value: vars ? (v.html && value ? t("composer.valueSet") : (value ?? "")) : undefined };
@@ -524,6 +526,7 @@ export const Composer = forwardRef<
       bcc: unsent.bcc,
       showCc: !!unsent.to || unsent.cc.length + unsent.bcc.length > 0,
       mailboxId: unsent.mailboxId,
+      fromAlias: unsent.fromAlias,
       fromAccount: unsent.fromAccount,
       fromNote: unsent.fromNote,
     });
@@ -601,7 +604,7 @@ export const Composer = forwardRef<
       void backToNote(tempMessage({ kind: "note", body_html: draft.html }, `tmp-${Date.now().toString(36)}`), draft.fromNote, draft.html, attachments, me);
       uploads.forEach((u) => u.preview && URL.revokeObjectURL(u.preview));
       setUploads([]);
-      setDraft({ html: "", to: undefined, cc: [], bcc: [], replyAll: undefined, showCc: false, mailboxId: undefined, fromAccount: undefined, fromNote: undefined, savedReplyIds: undefined, mode: "reply" });
+      setDraft({ html: "", to: undefined, cc: [], bcc: [], replyAll: undefined, showCc: false, mailboxId: undefined, fromAlias: undefined, fromAccount: undefined, fromNote: undefined, savedReplyIds: undefined, mode: "reply" });
       editor.current?.clear();
       ai.dismissSources();
       return;
@@ -615,6 +618,7 @@ export const Composer = forwardRef<
       attachment_ids: uploads.filter((u) => u.attachment).map((u) => u.attachment!.id),
       status,
       mailbox_id: reply && !personalSender && draft.mailboxId && draft.mailboxId !== ticket.mailbox_id ? draft.mailboxId : undefined,
+      from_alias: reply && !personalSender && draft.fromAlias ? draft.fromAlias : undefined,
       from_account:
         reply && personalSender && personalFrom
           ? { account_id: personalSender.account.id, email: personalSender.identity.email, reply_to: personalFrom.replyTo || undefined }
@@ -631,7 +635,7 @@ export const Composer = forwardRef<
       hold(
         temp,
         body,
-        { html: draft.html, to: draft.to, cc: draft.cc, bcc: draft.bcc, mailboxId: draft.mailboxId, fromAccount: draft.fromAccount, uploads, fromNote: draft.fromNote },
+        { html: draft.html, to: draft.to, cc: draft.cc, bcc: draft.bcc, mailboxId: draft.mailboxId, fromAlias: draft.fromAlias, fromAccount: draft.fromAccount, uploads, fromNote: draft.fromNote },
         me,
         undoSeconds,
         { warn },
@@ -643,7 +647,7 @@ export const Composer = forwardRef<
     setSentWith(status);
     setSent(true);
     setUploads([]);
-    setDraft({ html: "", to: undefined, cc: [], bcc: [], replyAll: undefined, showCc: false, mailboxId: undefined, fromAccount: undefined, fromNote: undefined, savedReplyIds: undefined, ...(opts.as ? { mode: "reply" } : {}) });
+    setDraft({ html: "", to: undefined, cc: [], bcc: [], replyAll: undefined, showCc: false, mailboxId: undefined, fromAlias: undefined, fromAccount: undefined, fromNote: undefined, savedReplyIds: undefined, ...(opts.as ? { mode: "reply" } : {}) });
     editor.current?.clear();
     ai.dismissSources();
     // A held reply's toast says what it will do; it sets the status only once it is sent.
@@ -688,7 +692,7 @@ export const Composer = forwardRef<
   const replyFrom = personalSender
     ? { ...personalFromLine(personalSender), replyTo: null as string | null }
     : replyMailbox
-      ? fromLine(teams, ticket, replyMailbox, userName)
+      ? fromLine(teams, draft.fromAlias !== undefined ? { ...ticket, reply_alias: draft.fromAlias } : ticket, replyMailbox, userName)
       : null;
   const [previewing, setPreviewing] = useState(false);
   // The editor opens up while in use or holding a draft, and rests small otherwise.
@@ -955,7 +959,11 @@ export const Composer = forwardRef<
               ctx={teams}
               mailboxId={replyMailboxId}
               chosen={!personalSender && !!draft.mailboxId && draft.mailboxId !== ticket.mailbox_id}
-              onChange={(id) => setDraft({ mailboxId: id === ticket.mailbox_id ? undefined : id, fromAccount: personal.sticky ? null : undefined })}
+              alias={draft.fromAlias}
+              onChange={(id) => setDraft({ mailboxId: id === ticket.mailbox_id ? undefined : id, fromAlias: undefined, fromAccount: personal.sticky ? null : undefined })}
+              onAlias={(id, address) =>
+                setDraft({ mailboxId: id === ticket.mailbox_id ? undefined : id, fromAlias: address, fromAccount: personal.sticky ? null : undefined })
+              }
               senders={personal.senders}
               personal={personalSender && personalFrom ? { sender: personalSender, replyTo: personalFrom.replyTo } : undefined}
               defaultReplyTo={personal.defaultReplyTo}
@@ -1081,6 +1089,7 @@ export const Composer = forwardRef<
             bcc={draft.bcc}
             files={uploads.filter((u) => u.status !== "error").map((u) => u.file.name)}
             mailboxId={replyMailboxId}
+            alias={draft.fromAlias}
             personalSignature={personalSender ? (signature ?? "") : undefined}
             canSend={canSend}
             onSend={() => {
@@ -1094,6 +1103,12 @@ export const Composer = forwardRef<
   );
 });
 
+const aliasValue = (mailboxId: string, address: string) => `alias:${mailboxId}:${address.toLowerCase()}`;
+function parseAliasValue(v: string): { mailboxId: string; address: string } | null {
+  const m = /^alias:([^:]+):(.+)$/.exec(v);
+  return m ? { mailboxId: m[1], address: m[2] } : null;
+}
+
 /**
  * Who the customer sees the reply from, and from which address: the address's From
  * name format filled in. Click to send this reply from another of the brand's
@@ -1105,7 +1120,9 @@ function ReplyingAs({
   ctx,
   mailboxId,
   chosen,
+  alias,
   onChange,
+  onAlias,
   senders,
   personal,
   defaultReplyTo,
@@ -1115,7 +1132,11 @@ function ReplyingAs({
   ctx: TeamsCtx;
   mailboxId: string | null;
   chosen: boolean;
+  /** The alias picked for this reply (or the address itself); left out: the ticket's. */
+  alias?: string;
   onChange: (id: string) => void;
+  /** Answer as one of this address's aliases, or as the address itself. */
+  onAlias: (mailboxId: string, address: string) => void;
   /** My own Collab addresses this reply may go from. */
   senders: PersonalSender[];
   /** The one it goes from, with the Reply-To asked for ("" = the workspace's). */
@@ -1132,10 +1153,12 @@ function ReplyingAs({
   // Without an address of its own, an email ticket still offers mine.
   if (!mailbox && !personal && senders.length === 0) return null;
   if (!personal && ticket.channel !== "email" && !ticket.mailbox_id) return null;
-  const team = mailbox ? fromLine(ctx, ticket, mailbox, user.name) : null;
+  const asTicket = alias !== undefined ? { ...ticket, reply_alias: alias } : ticket;
+  const team = mailbox ? fromLine(ctx, asTicket, mailbox, user.name) : null;
   const from = personal ? { ...personalFromLine(personal.sender), replyTo: null as string | null } : team;
   const moved = chosen || personal || !mailbox ? null : movedTo(activities, messages, mailbox, ctx);
-  const canPick = senders.length > 0 || options.length > 1 || (options.length === 1 && options[0].id !== mailbox?.id);
+  const aliasPick = ticket.channel === "email"; // a chat's follow-up email takes no alias
+  const canPick = senders.length > 0 || options.length > 1 || (aliasPick && options.some((m) => !!m.aliases?.length)) || (options.length === 1 && options[0].id !== mailbox?.id);
   const grouped = senders.length > 0;
   const chip = (
     <button
@@ -1172,17 +1195,32 @@ function ReplyingAs({
           {canPick ? (
             <Picker
               width={340}
-              value={personal ? personalValue(personal.sender.account.id, personal.sender.identity.email) : (mailbox?.id ?? null)}
+              value={
+                personal
+                  ? personalValue(personal.sender.account.id, personal.sender.identity.email)
+                  : mailbox && ticketAlias(mailbox, asTicket)
+                    ? aliasValue(mailbox.id, ticketAlias(mailbox, asTicket)!)
+                    : (mailbox?.id ?? null)
+              }
               placeholder={t("props.searchAddresses")}
               items={[
-                ...options.map((m) => ({
-                  value: m.id,
-                  label: addressLabel(m),
-                  keywords: [m.email, ...(m.aliases ?? [])],
-                  icon: <TeamDot team={ctx.team(m.team_id)} />,
-                  hint: m.private ? <Lock className="size-3" /> : undefined,
-                  group: grouped ? t("composer.teamAddresses") : undefined,
-                })),
+                ...options.flatMap((m) => [
+                  {
+                    value: m.id,
+                    label: addressLabel(m),
+                    keywords: [m.email, ...(m.aliases ?? [])],
+                    icon: <TeamDot team={ctx.team(m.team_id)} />,
+                    hint: m.private ? <Lock className="size-3" /> : undefined,
+                    group: grouped ? t("composer.teamAddresses") : undefined,
+                  },
+                  ...(aliasPick ? (m.aliases ?? []) : []).map((a) => ({
+                    value: aliasValue(m.id, a),
+                    label: `${m.alias_settings?.[a.toLowerCase()]?.display_name || m.display_name || m.name} <${a}>`,
+                    keywords: [a, m.email],
+                    icon: <span className="size-3" aria-hidden />,
+                    group: grouped ? t("composer.teamAddresses") : undefined,
+                  })),
+                ]),
                 ...senders.map((x) => {
                   const line = personalFromLine(x);
                   return {
@@ -1197,7 +1235,10 @@ function ReplyingAs({
               ]}
               onSelect={(v) => {
                 const own = parsePersonalValue(v);
+                const al = parseAliasValue(v);
                 if (own) onPersonal({ ...own, replyTo: personal?.replyTo ?? "" });
+                else if (al) onAlias(al.mailboxId, al.address);
+                else if (v === mailbox?.id && ticketAlias(mailbox, asTicket)) onAlias(v, mailbox.email.toLowerCase());
                 else onChange(v);
               }}
               trigger={chip}

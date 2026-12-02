@@ -211,7 +211,7 @@ Endpoints (backend-email):
 
 Ticket endpoints (backend-helpdesk; the ticket must be visible, `404` otherwise):
 
-- `GET /v1/tickets/{id}/variables?mailbox_id=` (agent+) → `{ values: Record<string, string>, signature_html: string }`:
+- `GET /v1/tickets/{id}/variables?mailbox_id=&alias=` (agent+) → `{ values: Record<string, string>, signature_html: string }`:
   every variable's value for this ticket with the caller as the agent, and the signature their
   reply from `mailbox_id` (else the ticket's address) would carry.
 - `POST /v1/tickets/{id}/render` (agent+) `{ body_html, thread?: boolean }` → `{ body_html }`: filled

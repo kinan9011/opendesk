@@ -492,4 +492,26 @@ func TestReceivedAddress(t *testing.T) {
 	if got := receivedAddress(m, &parsedMail{To: []string{"x@y.test"}}, ""); got != "support@acme.test" {
 		t.Fatalf("fallback %q", got)
 	}
+	// An alias the mail was written to wins over a recipient naming the main address.
+	pm = &parsedMail{To: []string{"billing@acme.test"}}
+	if got := receivedAddress(m, pm, "support@acme.test"); got != "billing@acme.test" {
+		t.Fatalf("alias behind Delivered-To: got %q", got)
+	}
+	// The main address in To keeps the ticket, whatever sits in Cc.
+	if got := receivedAddress(m, &parsedMail{To: []string{"support@acme.test"}, Cc: []string{"sales@acme.test"}}, ""); got != "support@acme.test" {
+		t.Fatalf("alias in Cc: got %q", got)
+	}
+}
+
+func TestAnswerAs(t *testing.T) {
+	main, alias := "", "sales@acme.test"
+	if got := (&ticketInfo{receivedAt: "billing@acme.test"}).answerAs(); got != "billing@acme.test" {
+		t.Fatalf("follows received_at: %q", got)
+	}
+	if got := (&ticketInfo{receivedAt: "billing@acme.test", replyAlias: &alias}).answerAs(); got != alias {
+		t.Fatalf("chosen alias: %q", got)
+	}
+	if got := (&ticketInfo{receivedAt: "billing@acme.test", replyAlias: &main}).answerAs(); got != "" {
+		t.Fatalf("the address itself: %q", got)
+	}
 }
