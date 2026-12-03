@@ -1,7 +1,7 @@
 package de.swovo.opendesk.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -40,7 +40,9 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import de.swovo.opendesk.ui.theme.Feel
 import de.swovo.opendesk.ui.theme.Hue
+import de.swovo.opendesk.ui.theme.LocalReduceMotion
 import de.swovo.opendesk.ui.theme.OdType
 import de.swovo.opendesk.ui.theme.OdWhite
 import de.swovo.opendesk.ui.theme.rememberHaptics
@@ -77,7 +79,8 @@ fun SwipeActionsRow(actions: List<SwipeAction>, modifier: Modifier = Modifier, e
     val cell = 76.dp
     val reveal = with(LocalDensity.current) { (cell * actions.size).toPx() }
     val offset = remember { Animatable(0f) }
-    fun settle(open: Boolean) = scope.launch { offset.animateTo(if (open) -reveal else 0f, spring(dampingRatio = 0.85f, stiffness = 500f)) }
+    val still = LocalReduceMotion.current
+    fun settle(open: Boolean) = scope.launch { offset.animateTo(if (open) -reveal else 0f, if (still) snap() else Feel.Snappy.spec()) }
     val drag = rememberDraggableState { delta -> scope.launch { offset.snapTo((offset.value + delta).coerceIn(-reveal, 0f)) } }
     Box(modifier.clip(shape)) {
         Row(Modifier.matchParentSize(), Arrangement.End) {

@@ -290,6 +290,7 @@ class DemoTicketControlsWalkTest {
         /** Drawn actionable nodes with no request behind them. */
         val NO_ROUTE = mapOf(
             "composer-reply" to "opens the composer; local",
+            "kind-side" to "opens the side conversation sheet, whose requests are the side conversation steps; local",
             "ticket-details-toggle" to "shows or hides the pane; local",
             "chip-status" to "opens the status picker, whose pick is tapped from the details row; local",
             "chip-priority" to "opens the priority picker, whose pick is tapped from the details row; local",

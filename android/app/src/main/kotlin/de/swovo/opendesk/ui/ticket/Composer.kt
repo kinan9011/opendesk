@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.automirrored.outlined.CallSplit
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -70,6 +71,8 @@ class ComposerCallbacks(
     val onUseSharedDraft: () -> Unit = {},
     val onDiscardSharedDraft: () -> Unit = {},
     val onFromAccount: (de.swovo.opendesk.core.model.MessageFromAccount?) -> Unit = {},
+    /** Side: write to someone else about this ticket (opens the side conversation sheet). */
+    val onSide: () -> Unit = {},
 )
 
 /**
@@ -117,6 +120,7 @@ fun Composer(
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                     ModeCapsule(stringResource(R.string.tp_mode_reply), Icons.AutoMirrored.Outlined.Reply, state.kind == MessageKind.Reply, { callbacks.onOpen(MessageKind.Reply) }, "kind-reply")
                     ModeCapsule(stringResource(R.string.tp_mode_note), Icons.Outlined.Notes, note, { callbacks.onOpen(MessageKind.Note) }, "kind-note")
+                    ModeCapsule(stringResource(R.string.tp_mode_side), Icons.AutoMirrored.Outlined.CallSplit, false, callbacks.onSide, "kind-side")
                     Box(Modifier.weight(1f))
                     ToolIcon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.tp_close_composer), callbacks.onClose, "composer-close")
                 }
@@ -138,10 +142,13 @@ fun Composer(
                     )
                 }
                 if (state.attachments.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                    for (a in state.attachments) Chip(
-                        (if (a.uploading) "… " else if (a.error != null) "! " else "") + a.name + (a.error?.let { " · $it" } ?: ""), a.attachment != null,
-                        { callbacks.onRemoveAttachment(a.localId) }, tag = "attachment-chip-${a.localId}",
-                    )
+                    for (a in state.attachments) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        AttachmentThumb(a.uri, a.name)
+                        Chip(
+                            (if (a.uploading) "… " else if (a.error != null) "! " else "") + a.name + (a.error?.let { " · $it" } ?: ""), a.attachment != null,
+                            { callbacks.onRemoveAttachment(a.localId) }, tag = "attachment-chip-${a.localId}",
+                        )
+                    }
                 }
                 state.error?.let { Text(it, style = OdType.text(13f, FontWeight.Medium), color = c.dangerFg, modifier = Modifier.padding(horizontal = 6.dp).testTag("composer-error")) }
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {

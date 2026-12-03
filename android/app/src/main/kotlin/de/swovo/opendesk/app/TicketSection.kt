@@ -203,6 +203,7 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
                     onUseSharedDraft = { state.sharedDraft?.let { composer.takeText(it.text) } },
                     onDiscardSharedDraft = { guard { store.discardDraft() } },
                     onFromAccount = composer::setFromAccount,
+                    onSide = { over = state.threads.lastOrNull()?.let { Over.Thread(it.id) } ?: Over.NewThread },
                 ),
                 personalSenders = if (features.collabOn) store.personalSenders(lookups.mailboxes.firstOrNull { it.id == (composerState.mailboxId ?: state.ticket?.mailboxId) }, sessionWorkspaceSetting, state.ticket?.channel == de.swovo.opendesk.core.model.Channel.Email && !state.ticket?.contact?.email.isNullOrBlank()) else emptyList(),
             )

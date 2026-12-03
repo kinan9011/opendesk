@@ -28,13 +28,13 @@ import org.robolectric.annotation.Config
 class ComposerUiTest {
     @get:Rule val rule = createComposeRule()
     private val opened = mutableListOf<MessageKind>(); private val texts = mutableListOf<String>(); private val sends = mutableListOf<Boolean>()
-    private var closed = 0; private var used = 0; private var discarded = 0; private var attached = 0
+    private var sides = 0; private var closed = 0; private var used = 0; private var discarded = 0; private var attached = 0
 
     private fun show(state: ComposerState, shared: SharedDraft? = null, solve: Boolean = true) = rule.setContent {
         OpendeskTheme {
             Composer(state, shared, solve, ComposerCallbacks(
                 onOpen = { opened += it }, onClose = { closed++ }, onText = { texts += it }, onSend = { sends += it }, onAttach = { attached++ },
-                onUseSharedDraft = { used++ }, onDiscardSharedDraft = { discarded++ },
+                onUseSharedDraft = { used++ }, onDiscardSharedDraft = { discarded++ }, onSide = { sides++ },
             ))
         }
     }
@@ -51,6 +51,18 @@ class ComposerUiTest {
         show(ComposerState(open = true, text = "hi"))
         rule.onAllNodesWithTag("composer-reply").assertCountEquals(0); rule.onAllNodesWithTag("composer-note").assertCountEquals(0); rule.onAllNodesWithTag("composer-collapsed").assertCountEquals(0)
         rule.onNodeWithTag("composer-field").assertIsDisplayed(); rule.onNodeWithTag("kind-reply").assertIsDisplayed()
+    }
+
+    @Test fun sideOpensTheSideConversationAndIsNeverTheSelectedMode() {
+        show(ComposerState(open = true))
+        rule.onNodeWithTag("kind-side").performClick()
+        assertEquals(1, sides)
+        assertEquals(emptyList<MessageKind>(), opened)
+    }
+
+    @Test fun anImageAttachmentWithAnUnreadableUriStillShowsItsChip() {
+        show(ComposerState(open = true, attachments = listOf(AttachmentItem("a", "photo.png", 10, uri = "content://none/1"))))
+        rule.onNodeWithTag("attachment-chip-a").assertIsDisplayed()
     }
 
     @Test fun typingReachesTheStore() {
