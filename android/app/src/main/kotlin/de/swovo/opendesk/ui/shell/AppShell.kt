@@ -106,6 +106,8 @@ fun AppShell(
     endPane: (@Composable () -> Unit)? = null,
     /** Counts on tabs (the unread notifications). */
     badges: Map<Section, Int> = emptyMap(),
+    /** What a long press on a phone tab does (the Account tab opens the account switcher). */
+    onTabLongPress: Map<Section, () -> Unit> = emptyMap(),
     /** Ollie's round button: beside the tab bar on a phone, at the corner of the window otherwise. */
     accessory: (@Composable () -> Unit)? = null,
     /** What the scope sheet adds above the areas (the inbox's folders and views). */
@@ -141,7 +143,7 @@ fun AppShell(
                     }
                     OdVisible(barVisible, Modifier.align(Alignment.BottomCenter).padding(bottom = navBottom + 4.dp), from = Edge.Bottom) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OdTabBar(sectionsFor(layout, hidden), selected.phoneTab, onSelect = { selected = it }, badges = badges, haze = haze)
+                            OdTabBar(sectionsFor(layout, hidden), selected.phoneTab, onSelect = { selected = it }, badges = badges, haze = haze, onLongPress = onTabLongPress)
                             accessory?.invoke()
                         }
                     }

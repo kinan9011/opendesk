@@ -9,7 +9,9 @@ import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.computeWindowSizeClass
@@ -94,5 +96,18 @@ class AppShellTest {
         rule.onNodeWithTag("scope-Wiki").performClick()
         rule.onNodeWithText("section Wiki").assertExists()
         rule.onNodeWithTag("nav-item-Inbox").assertIsSelected()
+    }
+
+    @Test
+    fun aLongPressOnTheAccountTabRunsItsActionAndASimpleTapStillOpensTheTab() {
+        val size = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(400f, 900f)
+        var held = 0
+        rule.setContent { OpendeskTheme { AppShell(windowSizeClass = size, onTabLongPress = mapOf(Section.Settings to { held++ })) } }
+        rule.onNodeWithTag("nav-item-Settings").performTouchInput { longClick() }
+        rule.runOnIdle { org.junit.Assert.assertEquals(1, held) }
+        rule.onNodeWithTag("nav-item-Inbox").assertIsSelected()
+        rule.onNodeWithTag("nav-item-Settings").performClick()
+        rule.onNodeWithTag("nav-item-Settings").assertIsSelected()
+        rule.runOnIdle { org.junit.Assert.assertEquals(1, held) }
     }
 }

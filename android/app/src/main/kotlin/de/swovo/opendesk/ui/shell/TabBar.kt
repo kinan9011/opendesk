@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 import de.swovo.opendesk.ui.components.tapPressed
+import de.swovo.opendesk.ui.components.tapPressedOrHold
 import de.swovo.opendesk.ui.theme.Feel
 import de.swovo.opendesk.ui.theme.Hue
 import de.swovo.opendesk.ui.theme.OdType
@@ -58,10 +59,11 @@ private fun glyph(section: Section, selected: Boolean): ImageVector = when {
 /**
  * The phone's tab bar (`TabBar.swift`): a floating glass capsule with an icon for each tab, and a soft tile that slides to
  * the open one. A count rides the corner of a tab that has something unseen ("99+" past 99). A tab is a button that says
- * whether it is selected, and its name is its description since the bar draws no labels.
+ * whether it is selected, and its name is its description since the bar draws no labels. A tab in [onLongPress] does that on a
+ * long press (the Account tab opens the account switcher).
  */
 @Composable
-fun OdTabBar(sections: List<Section>, selected: Section, onSelect: (Section) -> Unit, modifier: Modifier = Modifier, badges: Map<Section, Int> = emptyMap(), haze: HazeState? = null) {
+fun OdTabBar(sections: List<Section>, selected: Section, onSelect: (Section) -> Unit, modifier: Modifier = Modifier, badges: Map<Section, Int> = emptyMap(), haze: HazeState? = null, onLongPress: Map<Section, () -> Unit> = emptyMap()) {
     val c = OpendeskTheme.colors
     val haptics = rememberHaptics()
     val index = sections.indexOf(selected).coerceAtLeast(0)
@@ -73,9 +75,11 @@ fun OdTabBar(sections: List<Section>, selected: Section, onSelect: (Section) -> 
                 val isSelected = section == selected
                 val source = remember { MutableInteractionSource() }
                 val label = stringResource(section.phoneLabel)
+                val hold = onLongPress[section]
+                val select = { if (!isSelected) haptics.selection(); onSelect(section) }
                 Box(
                     Modifier.size(ItemWidth, ItemHeight).pressScale(source, 0.97f)
-                        .tapPressed(source, role = Role.Tab) { if (!isSelected) haptics.selection(); onSelect(section) }
+                        .let { if (hold == null) it.tapPressed(source, role = Role.Tab) { select() } else it.tapPressedOrHold(source, onLongClick = { haptics.tap(); hold() }, role = Role.Tab) { select() } }
                         .semantics { this.selected = isSelected; contentDescription = label }
                         .testTag("nav-item-${section.name}"),
                     contentAlignment = Alignment.Center,
