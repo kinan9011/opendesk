@@ -35,6 +35,15 @@ class SignInFlowTest {
         assertEquals("ada", f.store.state.value.user?.id)
     }
 
+    @Test fun aSignInWithoutARefreshTokenIsRefusedAndFilesNothing() = runBlocking {
+        f.api.omitRefresh = true
+        f.store.bootstrap()
+        val failure = runCatching { flow().signIn("ada@acme.com", "pw", null) }.exceptionOrNull()
+        assertTrue("got $failure", failure is SignInException && failure.kind == SignInException.Kind.NoRefreshToken)
+        assertEquals(Phase.SignedOut, f.store.state.value.phase)
+        assertTrue(f.store.state.value.accounts.isEmpty())
+    }
+
     @Test fun wrongPasswordIsTheSameAnswerAsAnUnknownUser() = runBlocking {
         f.store.bootstrap()
         val a = runCatching { flow().signIn("ada@acme.com", "nope", null) }.exceptionOrNull() as ApiError.Problem

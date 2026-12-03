@@ -66,9 +66,10 @@ class SignInException(val kind: Kind) : Exception(
         Kind.TooManyAccounts -> "You're signed in to ${AccountKeyring.MAX_ACCOUNTS} accounts, the most this app holds. Sign out of one, then try again."
         Kind.HumanCheckUnavailable -> "This server checks sign-ins with a captcha the app can't show. Use another sign-in option, or sign in on the web."
         Kind.HumanCheckMissing -> "Complete the check first."
+        Kind.NoRefreshToken -> "This server can't keep the Android app signed in yet. Ask its admin to update opendesk, then sign in again."
     },
 ), UserFacing {
-    enum class Kind { TooManyAccounts, HumanCheckUnavailable, HumanCheckMissing }
+    enum class Kind { TooManyAccounts, HumanCheckUnavailable, HumanCheckMissing, NoRefreshToken }
 }
 
 /**

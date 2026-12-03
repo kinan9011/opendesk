@@ -49,6 +49,8 @@ class FakeApi {
     @Volatile var passkeyUserId: String? = null
     /** A sign-in answer without the user (an older or odd server): it cannot be matched to the open account. */
     @Volatile var omitUser = false
+    /** A sign-in answer without the refresh token (a server that does not know the app as a native client). */
+    @Volatile var omitRefresh = false
     /** Answered once by the next login: a captcha refusal, to test how the app reports it. */
     @Volatile var loginError: Pair<Int, String>? = null
 
@@ -64,6 +66,7 @@ class FakeApi {
 
     /** A session as the real server answers it: the tokens and the user the session is for. */
     fun resultJson(s: FakeSession): String {
+        if (omitRefresh) return """{"access_token":"${s.access}","expires_in":900,"user":{"id":"${s.userId}","email":"${users.firstOrNull { it.id == s.userId }?.email.orEmpty()}","name":"${users.firstOrNull { it.id == s.userId }?.name.orEmpty()}"}}"""
         if (omitUser) return tokens(s.access, s.refresh)
         val user = users.firstOrNull { it.id == s.userId } ?: return tokens(s.access, s.refresh)
         return tokens(s.access, s.refresh).dropLast(1) + ""","user":{"id":"${user.id}","email":"${user.email}","name":"${user.name}"}}"""
