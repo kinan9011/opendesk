@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.PersonAddAlt
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -123,6 +124,8 @@ fun TicketPane(
     composer: @Composable () -> Unit = {},
     viewers: List<PresenceViewer> = emptyList(),
     nowMs: Long = System.currentTimeMillis(),
+    /** Copies the ticket's web address (the more menu's "Copy link"); null hides the item. */
+    onCopyLink: (() -> Unit)? = null,
 ) {
     val c = OpendeskTheme.colors
     HideTabBar(layout == InboxLayout.Compact)
@@ -136,7 +139,7 @@ fun TicketPane(
             ticket == null -> EmptyState(stringResource(R.string.ticket_error_title), state.error ?: "", action = { PrimaryButton(stringResource(R.string.action_try_again), onRetry, tag = "ticket-retry") })
             else -> {
                 if (notice != null) Text(notice, color = c.dangerFg, style = OdType.text(13f, FontWeight.Medium), modifier = Modifier.fillMaxWidth().tap(onClick = onDismissNotice).background(c.sunken).padding(12.dp).testTag("ticket-notice"))
-                Loaded(ticket, state, lookups, env, imageMode, layout, onClose, actions, onOpenTicket, onOpenThread, onNewThread, composer, viewers, nowMs)
+                Loaded(ticket, state, lookups, env, imageMode, layout, onClose, actions, onOpenTicket, onOpenThread, onNewThread, composer, viewers, nowMs, onCopyLink)
             }
         }
     }
@@ -157,7 +160,7 @@ private fun Loaded(
     ticket: Ticket, state: TicketState, lookups: WorkspaceLookups, env: MessageEnv, imageMode: (String) -> ImageMode,
     layout: InboxLayout, onClose: () -> Unit, actions: TicketActions?, onOpenTicket: (String) -> Unit,
     onOpenThread: (de.swovo.opendesk.core.model.SideThread) -> Unit, onNewThread: (() -> Unit)?, composer: @Composable () -> Unit,
-    viewers: List<PresenceViewer>, nowMs: Long,
+    viewers: List<PresenceViewer>, nowMs: Long, onCopyLink: (() -> Unit)?,
 ) {
     var detailsPage by rememberSaveable { mutableStateOf(false) }
     var sideOff by rememberSaveable { mutableStateOf(false) }
@@ -205,7 +208,7 @@ private fun Loaded(
         } else {
             main()
         }
-        if (menu && actions != null) TicketMenu(ticket, actions, onNewThread, onDetails = { menu = false; toggleDetails() }, onDismiss = { menu = false })
+        if (menu && actions != null) TicketMenu(ticket, actions, onNewThread, onCopyLink, onDetails = { menu = false; toggleDetails() }, onDismiss = { menu = false })
     }
 }
 
@@ -257,9 +260,9 @@ private fun TopBar(ticket: Ticket, viewers: List<PresenceViewer>, showBack: Bool
     }
 }
 
-/** The more menu, a sheet of the changes that are not on the bar: assign, snooze, status, a side conversation, merge, details, spam, delete. */
+/** The more menu, a sheet of the changes that are not on the bar: assign, snooze, status, a side conversation, merge, details, copy link, spam, delete. */
 @Composable
-private fun TicketMenu(ticket: Ticket, actions: TicketActions, onNewThread: (() -> Unit)?, onDetails: () -> Unit, onDismiss: () -> Unit) {
+private fun TicketMenu(ticket: Ticket, actions: TicketActions, onNewThread: (() -> Unit)?, onCopyLink: (() -> Unit)?, onDetails: () -> Unit, onDismiss: () -> Unit) {
     fun then(run: () -> Unit): () -> Unit = { onDismiss(); run() }
     OdSheet(onDismiss) {
         SheetHeader("#${ticket.number}", subtitle = ticket.displaySubject, onClose = onDismiss)
@@ -273,6 +276,7 @@ private fun TicketMenu(ticket: Ticket, actions: TicketActions, onNewThread: (() 
                 if (onNewThread != null) MenuRow(stringResource(R.string.thread_start), icon = Icons.Outlined.ChatBubbleOutline, tag = "menu-thread", onClick = then(onNewThread))
                 MenuRow(stringResource(R.string.action_merge), icon = Icons.Outlined.CallMerge, tag = "menu-merge", onClick = then { actions.quick(TicketActions.Quick.Merge) })
                 MenuRow(stringResource(R.string.ticket_details), icon = Icons.Outlined.Info, tag = "menu-details", onClick = onDetails)
+                if (onCopyLink != null) MenuRow(stringResource(R.string.ticket_copy_link), icon = Icons.Outlined.Link, tag = "menu-copy-link", onClick = then(onCopyLink))
             }
             MenuGroup(null) {
                 MenuRow(stringResource(if (ticket.spam) R.string.action_not_spam else R.string.bulk_spam), icon = Icons.Outlined.Report, tag = "menu-spam", onClick = then { actions.quick(if (ticket.spam) TicketActions.Quick.NotSpam else TicketActions.Quick.Spam) })

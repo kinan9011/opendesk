@@ -220,6 +220,8 @@
     <string name="ticket_gone_title">This ticket is no longer available</string>
     <string name="ticket_gone_body">It may have been deleted, merged, or moved to a team you can\'t see.</string>
     <string name="ticket_details">Details</string>
+    <string name="ticket_copy_link">Copy link</string>
+    <string name="ticket_link_copied">Link copied</string>
     <string name="ticket_hide_details">Hide details</string>
     <string name="details_ticket">Ticket</string>
     <string name="details_status">Status</string>

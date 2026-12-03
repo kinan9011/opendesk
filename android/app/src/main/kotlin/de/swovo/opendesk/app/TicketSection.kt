@@ -8,6 +8,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
@@ -19,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.R
 import de.swovo.opendesk.core.files.AttachmentRefused
 import de.swovo.opendesk.core.files.ContentResolverSource
@@ -35,6 +35,7 @@ import de.swovo.opendesk.core.realtime.PresenceState
 import de.swovo.opendesk.ui.ticket.LiveStrip
 import de.swovo.opendesk.core.support.HtmlText
 import de.swovo.opendesk.ui.components.ConfirmContent
+import de.swovo.opendesk.ui.components.OdSheet
 import de.swovo.opendesk.ui.components.PickerContent
 import de.swovo.opendesk.ui.components.PickerOption
 import de.swovo.opendesk.ui.inbox.InboxLayout
@@ -161,8 +162,19 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
     }
 
     val presence by container.realtime.presence.collectAsState()
+    val toaster = de.swovo.opendesk.ui.components.LocalToaster.current
+    val haptics = de.swovo.opendesk.ui.theme.rememberHaptics()
+    val copyLink = {
+        // The address the web app opens the ticket at, in the list the person is in (`/inbox/<folder>/<id>`, `/teams/<team>/<id>`).
+        container.session.state.value.instance.appOrigin.resolve(container.inbox.state.value.scope.webPath(state.ticket?.id ?: id))?.let { url ->
+            de.swovo.opendesk.ui.components.copyPlain(context, url.toString())
+            haptics.success()
+            toaster.show(context.getString(R.string.ticket_link_copied))
+        }
+        Unit
+    }
     TicketPane(
-        state = state, lookups = lookups, env = env, viewers = presence[id].orEmpty(),
+        state = state, lookups = lookups, env = env, viewers = presence[id].orEmpty(), onCopyLink = copyLink,
         imageMode = { if (it in allowed) ImageMode.All else ImageMode.OwnOnly },
         layout = layout, onClose = close, onRetry = { scope.launch { store.load(); store.loadAround() } }, modifier = modifier, notice = notice, onDismissNotice = { notice = null },
         actions = controller, onOpenTicket = open, onOpenThread = { over = Over.Thread(it.id) }, onNewThread = { over = Over.NewThread },
@@ -208,7 +220,7 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
     }
 
     aiDialog?.let { which ->
-        Dialog(onDismissRequest = { aiDialog = null }) {
+        OdSheet({ aiDialog = null }) {
             var text by remember { androidx.compose.runtime.mutableStateOf("") }
             if (which == "translate") PickerContent(stringResource(R.string.ollie_translate), de.swovo.opendesk.core.stores.TranslateTargets.all.map { PickerOption(it.first, it.second) }) { o ->
                 aiDialog = null
@@ -219,25 +231,25 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
             )) { o ->
                 aiDialog = null
                 de.swovo.opendesk.core.stores.RewriteMode.entries.firstOrNull { it.wire == o.id }?.let { mode -> scope.launch { ai.rewrite(composerState.text, mode)?.let(composer::replaceWithAi) } }
-            } else androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(de.swovo.opendesk.ui.theme.Radius.Panel), color = de.swovo.opendesk.ui.theme.OpendeskTheme.colors.raised) {
-                Column(androidx.compose.ui.Modifier.padding(20.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
-                    androidx.compose.material3.Text(stringResource(if (which == "ask") R.string.ollie_ask_ticket else R.string.ollie_draft), style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
-                    androidx.compose.material3.OutlinedTextField(text, { text = it }, modifier = androidx.compose.ui.Modifier.fillMaxWidth().testTag("ollie-dialog-input"))
-                    de.swovo.opendesk.ui.auth.PrimaryButton(stringResource(R.string.ollie_send), {
+            } else {
+                Column(androidx.compose.ui.Modifier.imePadding().padding(bottom = 24.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                    de.swovo.opendesk.ui.components.SheetHeader(stringResource(if (which == "ask") R.string.ollie_ask_ticket else R.string.ollie_draft), onClose = { aiDialog = null })
+                    androidx.compose.material3.OutlinedTextField(text, { text = it }, modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = 24.dp).testTag("ollie-dialog-input"))
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(horizontal = 24.dp)) { de.swovo.opendesk.ui.auth.PrimaryButton(stringResource(R.string.ollie_send), {
                         val typed = text; aiDialog = null
                         if (which == "ask") scope.launch { ai.ask(typed) } else scope.launch { ai.draft(typed)?.let { t -> composer.applyAi(MessageKind.Reply, t); composer.open() } }
-                    }, tag = "ollie-dialog-go")
+                    }, tag = "ollie-dialog-go") }
                 }
             }
         }
     }
     when (val dialog = over) {
         null -> Unit
-        Over.NewThread -> Dialog(onDismissRequest = { over = null }) {
+        Over.NewThread -> OdSheet({ over = null }, full = true) {
             NewThreadContent(onCreate = { t -> over = null; guard { store.startThread(t.to, t.cc, t.subject, HtmlText.fromPlain(t.text), t.includeHistory, emptyList()) } }, onDismiss = { over = null })
         }
         is Over.Thread -> state.threads.firstOrNull { it.id == dialog.id }?.let { thread ->
-            Dialog(onDismissRequest = { over = null }) {
+            OdSheet({ over = null }, full = true) {
                 ThreadContent(
                     thread, state.messages.filter { it.threadId == thread.id },
                     onReply = { text -> me?.let { guard { store.replyInThread(thread.id, HtmlText.fromPlain(text), it) } } },
@@ -246,21 +258,21 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
                 )
             }
         }
-        is Over.EditNote -> Dialog(onDismissRequest = { over = null }) {
+        is Over.EditNote -> OdSheet({ over = null }, full = true) {
             EditNoteContent(HtmlText.toPlain(dialog.message.bodyHtml), { text -> over = null; guard { store.editNote(dialog.message, HtmlText.fromPlain(text)) } }, { over = null })
         }
-        is Over.DeleteMessage -> Dialog(onDismissRequest = { over = null }) {
+        is Over.DeleteMessage -> OdSheet({ over = null }) {
             ConfirmContent(stringResource(R.string.note_delete_title), stringResource(R.string.note_delete_body), stringResource(R.string.bulk_delete), { over = null; guard { store.deleteMessage(dialog.message) } }, { over = null }, destructive = true)
         }
-        is Over.Retract -> Dialog(onDismissRequest = { over = null }) {
+        is Over.Retract -> OdSheet({ over = null }) {
             ConfirmContent(stringResource(R.string.retract_title), stringResource(R.string.retract_body), stringResource(R.string.action_take_back), { over = null; guard { store.retract(dialog.message) } }, { over = null })
         }
-        Over.SavedReplies -> Dialog(onDismissRequest = { over = null }) {
+        Over.SavedReplies -> OdSheet({ over = null }) {
             PickerContent(stringResource(R.string.composer_pick_saved), lookups.savedReplies.map { PickerOption(it.id, it.title) }) { o ->
                 over = null; lookups.savedReplies.firstOrNull { it.id == o.id }?.let(composer::useSavedReply)
             }
         }
-        is Over.Preview -> Dialog(onDismissRequest = { over = null }) {
+        is Over.Preview -> OdSheet({ over = null }) {
             ConfirmContent(stringResource(R.string.composer_preview_title), dialog.text, stringResource(R.string.action_done), { over = null }, { over = null })
         }
     }

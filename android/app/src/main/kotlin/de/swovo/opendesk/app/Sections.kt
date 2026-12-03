@@ -103,7 +103,7 @@ fun InboxSection(container: AppContainer, onSection: (de.swovo.opendesk.ui.shell
         detail = { id, layout, close, open -> TicketSection(container, id, layout, close, open) },
     )
     androidx.compose.runtime.LaunchedEffect(state.tickets) { container.realtime.setWatched(state.tickets.take(30).map { it.id }) }
-    if (savedPicker) androidx.compose.ui.window.Dialog(onDismissRequest = { savedPicker = false }) {
+    if (savedPicker) de.swovo.opendesk.ui.components.OdSheet({ savedPicker = false }) {
         de.swovo.opendesk.ui.components.PickerContent(androidx.compose.ui.res.stringResource(de.swovo.opendesk.R.string.composer_pick_saved), lookups.savedReplies.map { de.swovo.opendesk.ui.components.PickerOption(it.id, it.title) }) { o ->
             savedPicker = false; lookups.savedReplies.firstOrNull { it.id == o.id }?.let(container.newTicket::insert)
         }
