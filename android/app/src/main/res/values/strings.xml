@@ -251,6 +251,12 @@
     <string name="bulk_all_selected">All %1$d selected</string>
     <string name="bulk_select_all">Select all %1$d</string>
     <string name="bulk_only_picked">Only the picked ones</string>
+    <string name="bulk_loaded_selected">All %1$d loaded tickets are selected.</string>
+    <string name="bulk_matching_selected">Every ticket matching this list is selected.</string>
+    <string name="bulk_select_matching">Select all matching</string>
+    <string name="bulk_clear">Clear</string>
+    <string name="inbox_search_everywhere_for">Search everywhere for “%1$s”</string>
+    <string name="inbox_search_everywhere">Search everywhere</string>
     <string name="bulk_assign_me">Assign to me</string>
     <string name="bulk_add_label">Add label</string>
     <string name="bulk_spam">Spam</string>

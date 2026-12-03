@@ -43,8 +43,8 @@ data class PaletteItem(val id: String, val title: String, val hint: String? = nu
  * first match, Escape closes it; the window around it also closes on a tap outside.
  */
 @Composable
-fun CommandPaletteContent(commands: List<PaletteItem>, results: List<PaletteItem>, onQuery: (String) -> Unit, onPick: (PaletteItem) -> Unit, onDismiss: () -> Unit) {
-    var query by remember { mutableStateOf("") }
+fun CommandPaletteContent(commands: List<PaletteItem>, results: List<PaletteItem>, onQuery: (String) -> Unit, onPick: (PaletteItem) -> Unit, onDismiss: () -> Unit, initialQuery: String = "") {
+    var query by remember { mutableStateOf(initialQuery) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val shown = commands.filter { query.isBlank() || it.title.contains(query.trim(), ignoreCase = true) } + results

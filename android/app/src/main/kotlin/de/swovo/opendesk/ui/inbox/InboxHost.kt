@@ -148,6 +148,8 @@ fun InboxHost(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     androidx.compose.runtime.LaunchedEffect(state.tickets) { selection = selection.prune(state.tickets.map { it.id }) }
     var dialog by remember { mutableStateOf<String?>(null) }
+    /** What the palette opens with: the text of the list's search when "Search everywhere" opened it. */
+    var paletteSeed by remember { mutableStateOf("") }
     var detailFocused by remember { mutableStateOf(false) }
     val typing = rememberTypingTracker()
     val shortcuts = remember { Shortcuts() }
@@ -192,7 +194,7 @@ fun InboxHost(
             ShortcutAction.ToggleSelect -> { target?.let { selection = selection.toggle(it) }; true }
             ShortcutAction.SelectAll -> { selection = selection.selectAll(state.tickets.map { it.id }); true }
             ShortcutAction.Search -> { searchRequest++; runCatching { searchFocus.requestFocus() }; true }
-            ShortcutAction.Palette -> { dialog = "palette"; true }
+            ShortcutAction.Palette -> { paletteSeed = ""; dialog = "palette"; true }
             ShortcutAction.Escape -> when {
                 dialog != null -> { dialog = null; true }
                 selecting -> { selectMode = false; selection = selection.clear(); true }
@@ -240,6 +242,8 @@ fun InboxHost(
                         allSelected = state.tickets.isNotEmpty() && selection.count >= state.tickets.size,
                         onFilters = pickers.onFilters, onSort = pickers.onSort,
                         canWrite = canWrite, meId = meId, rowActions = rowActions, presence = presence, searchRequest = searchRequest,
+                        allMatching = selection.allMatching, onAllMatching = { selection = selection.matching(it) },
+                        onSearchEverywhere = { q -> paletteSeed = q; navigation.onPaletteQuery(q); dialog = "palette" },
                         bottomBar = {
                             if (selecting) BulkBar(
                                 selection, state.summary?.total, busy || !selection.isActive, onPick = { bulkPicker = it },
@@ -301,7 +305,7 @@ fun InboxHost(
                 val commands = paletteCommands() + navigation.settingsCommands
                 CommandPaletteContent(
                     commands = commands, results = navigation.paletteResults.map { PaletteItem("ticket:${it.id}", it.displaySubject, "#${it.number}") } + navigation.paletteOthers,
-                    onQuery = navigation.onPaletteQuery, onDismiss = { dialog = null },
+                    onQuery = navigation.onPaletteQuery, onDismiss = { dialog = null }, initialQuery = paletteSeed,
                     onPick = { item ->
                         dialog = null
                         when {

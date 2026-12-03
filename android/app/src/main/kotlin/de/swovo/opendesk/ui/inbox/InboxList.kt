@@ -19,6 +19,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import de.swovo.opendesk.ui.components.Hairline
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AlarmAdd
 import androidx.compose.material.icons.outlined.Check
@@ -149,6 +151,11 @@ fun InboxList(
     rowActions: InboxRowActions? = null,
     presence: Map<String, List<PresenceViewer>> = emptyMap(),
     searchRequest: Int = 0,
+    /** The whole list is picked, past the rows loaded: the selection stands for every ticket the filters match. */
+    allMatching: Boolean = false,
+    onAllMatching: (Boolean) -> Unit = {},
+    /** Opens the global search with what is typed in this list's search. */
+    onSearchEverywhere: (String) -> Unit = {},
 ) {
     val c = OpendeskTheme.colors
     HideTabBar(selecting)
@@ -198,7 +205,7 @@ fun InboxList(
                             action = { InkButton(stringResource(R.string.action_try_again), callbacks.onRetry, fullWidth = false, height = 40.dp, tag = "inbox-retry") },
                         )
                         else -> TicketColumn(
-                            state, lookups, selectedId, selection, nowMs, onOpen, onLongPress, callbacks, selecting, cursorId, canWrite, meId, rowActions, presence, onStartSelect, onFilters,
+                            state, lookups, selectedId, selection, nowMs, onOpen, onLongPress, callbacks, selecting, cursorId, canWrite, meId, rowActions, presence, onStartSelect, onFilters, allMatching, onAllMatching, onSearchEverywhere,
                         )
                     }
                 }
@@ -275,6 +282,7 @@ private fun TicketColumn(
     onOpen: (String) -> Unit, onLongPress: (String) -> Unit, callbacks: InboxCallbacks, selecting: Boolean, cursorId: String?,
     canWrite: Boolean, meId: String?, rowActions: InboxRowActions?, presence: Map<String, List<PresenceViewer>>,
     onStartSelect: (String?) -> Unit, onFilters: (InboxFilters) -> Unit,
+    allMatching: Boolean, onAllMatching: (Boolean) -> Unit, onSearchEverywhere: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val toaster = LocalToaster.current
@@ -312,6 +320,12 @@ private fun TicketColumn(
     PullToRefreshBox(isRefreshing = pulled, onRefresh = { pulled = true; callbacks.onRetry() }, modifier = Modifier.fillMaxSize()) {
         val inset = LocalTabBarInset.current
         LazyColumn(Modifier.fillMaxSize().testTag("ticket-list"), listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = inset + (if (selecting) 150.dp else 12.dp))) {
+            if (selecting && (allMatching || (state.nextCursor != null && rows.isNotEmpty() && selection.size == rows.size))) item(key = "all-matching") {
+                AllMatchingRow(allMatching, rows.size) { haptics.selection(); onAllMatching(!allMatching) }
+            }
+            if (state.search.isNotEmpty() && !selecting) item(key = "search-everywhere") {
+                SearchEverywhereRow(state.search) { onSearchEverywhere(state.search) }
+            }
             if (waiting.isNotEmpty() && state.search.isEmpty() && !selecting) item(key = "waiting") {
                 val longest = waiting.minByOrNull { chatWaitOf(it, nowMs)?.sinceMs ?: Long.MAX_VALUE } ?: waiting.first()
                 WaitingBanner(waiting.size, onOpen = { onOpen(longest.id) })
@@ -335,7 +349,7 @@ private fun TicketColumn(
             }
             if (state.loadingMore) item(key = "more") { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { de.swovo.opendesk.ui.components.Busy(color = OpendeskTheme.colors.fg3) } }
             if (rows.isEmpty()) item(key = "empty") {
-                EmptyForList(state, lookups, callbacks, onFilters)
+                EmptyForList(state, lookups, callbacks, onFilters, onSearchEverywhere)
             }
         }
     }
@@ -400,9 +414,33 @@ private fun SwipeCell(icon: ImageVector, label: String, fill: androidx.compose.u
     }
 }
 
+/** Shown while every loaded row is picked and more are to come (`allMatchingRow`): one tap makes the pick every ticket the list matches. */
+@Composable
+private fun AllMatchingRow(allMatching: Boolean, loaded: Int, onToggle: () -> Unit) {
+    val c = OpendeskTheme.colors
+    Row(Modifier.fillMaxWidth().background(c.sunken).padding(horizontal = 16.dp, vertical = 10.dp).testTag("all-matching-row"), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(if (allMatching) R.string.bulk_matching_selected else R.string.bulk_loaded_selected, loaded), style = OdType.text(13f), color = c.fg2, modifier = Modifier.weight(1f))
+        Text(stringResource(if (allMatching) R.string.bulk_clear else R.string.bulk_select_matching), style = OdType.text(13f, FontWeight.SemiBold), color = c.fg, modifier = Modifier.tap(onClick = onToggle).testTag("all-matching-toggle"))
+    }
+}
+
+/** "Search everywhere for …": the list's own search stays on this list; this opens the global one (`searchEverywhereRow`). */
+@Composable
+private fun SearchEverywhereRow(query: String, onOpen: () -> Unit) {
+    val c = OpendeskTheme.colors
+    Column(Modifier.fillMaxWidth().tap(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen).testTag("search-everywhere")) {
+        Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Search, contentDescription = null, tint = c.fg3, modifier = Modifier.size(15.dp))
+            Text(stringResource(R.string.inbox_search_everywhere_for, query), style = OdType.text(13.5f), color = c.fg2, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, tint = c.fg4, modifier = Modifier.size(13.dp))
+        }
+        Hairline()
+    }
+}
+
 /** The empty list's words, per folder, view, team or ticket inbox (`InboxView.emptyState`). */
 @Composable
-private fun EmptyForList(state: InboxState, lookups: WorkspaceLookups, callbacks: InboxCallbacks, onFilters: (InboxFilters) -> Unit) {
+private fun EmptyForList(state: InboxState, lookups: WorkspaceLookups, callbacks: InboxCallbacks, onFilters: (InboxFilters) -> Unit, onSearchEverywhere: (String) -> Unit) {
     val scope = state.scope
     val name = scopeTitle(scope, lookups)
     val (icon, title, body) = when {
@@ -413,6 +451,7 @@ private fun EmptyForList(state: InboxState, lookups: WorkspaceLookups, callbacks
     EmptyState(
         title, body, modifier = Modifier.padding(top = 24.dp), icon = icon,
         action = when {
+            state.search.isNotEmpty() -> ({ OutlineButton(stringResource(R.string.inbox_search_everywhere), { onSearchEverywhere(state.search) }, fullWidth = false, height = 38.dp, tag = "empty-search-everywhere") })
             state.search.isEmpty() && !state.filters.isEmpty -> ({ OutlineButton(stringResource(R.string.ip_clear_filters), { onFilters(InboxFilters()) }, fullWidth = false, height = 38.dp, tag = "empty-clear-filters") })
             else -> null
         },

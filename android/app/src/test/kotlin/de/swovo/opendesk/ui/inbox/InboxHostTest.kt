@@ -14,6 +14,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.performTextInput
 import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.computeWindowSizeClass
@@ -197,5 +201,31 @@ class InboxHostTest {
         assertTrue("go-spaces" in ids)
         assertEquals(de.swovo.opendesk.ui.shell.Section.Spaces, paletteSection("go-spaces"))
         assertEquals(null, paletteSection("go-inbox"))
+    }
+
+    @Test fun aTypedSearchOffersToSearchEverywhere() {
+        show(400f, InboxState(tickets = listOf(t1), loadedOnce = true, search = "refund"))
+        rule.onNodeWithTag("search-everywhere").assertIsDisplayed().assertHasClickAction()
+        rule.onNodeWithText("Search everywhere for “refund”").assertIsDisplayed()
+    }
+
+    @Test fun anEmptySearchOffersToSearchEverywhereToo() {
+        show(400f, InboxState(tickets = emptyList(), loadedOnce = true, search = "zzz"))
+        rule.onNodeWithTag("empty-search-everywhere").assertIsDisplayed()
+    }
+
+    @Test fun noSearchEverywhereRowWithoutASearch() {
+        show(400f, state(t1))
+        rule.onAllNodesWithTag("search-everywhere").assertCountEquals(0)
+    }
+
+    @Test fun aWholePickedListWithMoreToLoadOffersEveryMatchingTicket() {
+        show(400f, InboxState(scope = InboxScope.FolderOf(Folder.Mine), tickets = listOf(t1, t2), loadedOnce = true, nextCursor = "next"))
+        rule.onNodeWithTag("ticket-row-t1").performTouchInput { longClick() }
+        rule.onAllNodesWithTag("all-matching-row").assertCountEquals(0)
+        rule.onNodeWithTag("ticket-row-t2").performClick()
+        rule.onNodeWithText("All 2 loaded tickets are selected.").assertIsDisplayed()
+        rule.onNodeWithTag("all-matching-toggle").performClick()
+        rule.onNodeWithText("Every ticket matching this list is selected.").assertIsDisplayed()
     }
 }
