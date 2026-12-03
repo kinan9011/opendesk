@@ -151,7 +151,7 @@ fun AutomationsPage(
         if (state.loaded && state.items.isEmpty() && state.open == null) Text("No automations yet.", style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3, modifier = Modifier.testTag("automations-empty"))
         for (a in state.items) {
             val id = a.text("id")
-            SettingsSection(null) {
+            de.swovo.opendesk.ui.components.SwipeActionsRow(listOf(de.swovo.opendesk.ui.components.SwipeAction("Delete", de.swovo.opendesk.ui.components.SwipeIcon.Delete, de.swovo.opendesk.ui.components.SwipeTone.Delete, "automation-delete-$id") { deleting = a }), enabled = canWrite, shape = androidx.compose.foundation.shape.RoundedCornerShape(de.swovo.opendesk.ui.theme.OdRadius.Card)) { SettingsSection(null) {
                 SettingsRow(
                     PlainText.clean(a.text("name"), 80), tag = "automation-$id",
                     subtitle = listOfNotNull(triggerTitles[a.text("trigger")] ?: "A trigger", if (!a.flag("enabled")) "Off" else null, "ran ${a.number("run_count") ?: 0} times").joinToString(" · "),
@@ -161,9 +161,8 @@ fun AutomationsPage(
                     TextLink("Edit", { actions.open(id) }, tag = "automation-edit-$id")
                     TextLink(if (a.flag("enabled")) "Turn off" else "Turn on", { run { actions.change(id, mapOf("enabled" to FieldValue.Flag(!a.flag("enabled")))) } }, tag = "automation-toggle-$id")
                     TextLink("Edit rules on the web", onWeb, tag = "automation-rules-web-$id")
-                    TextLink("Delete", { deleting = a }, tag = "automation-delete-$id")
                 }
-            }
+            } }
         }
     }
     deleting?.let { a ->

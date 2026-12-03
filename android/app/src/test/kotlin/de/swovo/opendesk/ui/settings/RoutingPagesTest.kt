@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import de.swovo.opendesk.core.settings.spec.FieldValue
@@ -162,7 +163,7 @@ class RoutingPagesTest {
     @Test fun theSwitchAndDeleteAreTheStoresOwnCalls() {
         automations()
         rule.onNodeWithTag("automation-toggle-a1").performClick()
-        rule.onNodeWithTag("automation-delete-a1").performClick(); rule.onNodeWithTag("confirm-plan-ok").performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("automation-delete-a1").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.onNodeWithTag("confirm-plan-ok").performClick(); rule.waitForIdle()
         assertEquals(listOf("change:a1:enabled=Flag(value=false)@0", "delete:a1"), log)
     }
 

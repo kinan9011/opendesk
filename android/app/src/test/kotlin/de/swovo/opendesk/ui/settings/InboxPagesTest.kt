@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import de.swovo.opendesk.core.settings.spec.FieldValue
 import de.swovo.opendesk.core.stores.settings.spec.InboxSpecs
@@ -112,7 +113,7 @@ class InboxPagesTest {
 
     @Test fun deletingAsksWhatGoesAndOnlyThenSends() {
         page()
-        rule.onNodeWithTag("label-delete-t1").performClick()
+        rule.onNodeWithTag("label-delete-t1").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         rule.onNodeWithTag("confirm-plan-line-1").assertTextContains("3 tickets", substring = true)
         assertTrue(log.isEmpty())
         rule.onNodeWithTag("confirm-plan-ok").performClick()
@@ -134,7 +135,7 @@ class InboxPagesTest {
 
     @Test fun moveAndArchiveAreTheStoresOwnCalls() {
         page()
-        rule.onNodeWithTag("label-up-t1").performClick(); rule.onNodeWithTag("label-archive-t1").performClick()
+        rule.onNodeWithTag("label-up-t1").performClick(); rule.onNodeWithTag("label-archive-t1").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         rule.waitForIdle()
         assertEquals(listOf("tag:move:t1:-1", "tag:change:t1:archived=Flag(value=true)"), log)
     }
@@ -222,7 +223,7 @@ class InboxPagesTest {
 
     @Test fun deletingAFieldAsksWhatGoes() {
         fields(SpecListState(listOf(tier), loaded = true))
-        rule.onNodeWithTag("field-delete-f1").performClick()
+        rule.onNodeWithTag("field-delete-f1").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         rule.onNodeWithTag("confirm-plan-line-1").assertTextContains("every record", substring = true)
         rule.onNodeWithTag("confirm-plan-ok").performClick(); rule.waitForIdle()
         assertEquals(listOf("field:delete:f1"), log)
@@ -273,7 +274,7 @@ class InboxPagesTest {
     @Test fun aPolicyCanBeTurnedOffAndDeletedAfterAsking() {
         slas(SpecListState(listOf(sla1), loaded = true))
         rule.onNodeWithTag("sla-toggle-s1").performClick()
-        rule.onNodeWithTag("sla-delete-s1").performClick()
+        rule.onNodeWithTag("sla-delete-s1").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         rule.onNodeWithTag("confirm-plan-ok").performClick(); rule.waitForIdle()
         assertEquals(listOf("sla:change:s1:enabled=Flag(value=false)", "sla:delete:s1"), log)
     }

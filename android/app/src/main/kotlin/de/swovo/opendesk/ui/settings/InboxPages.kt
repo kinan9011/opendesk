@@ -84,19 +84,17 @@ fun LabelsPage(
             val usage = (t["usage"] as? JsonObject)
             // The run it moves in: the labels of its group that are shown (the server lists a group's labels together, and an archived one is out of sight).
             val sameRun = { o: JsonObject -> o.text("group_id") == t.text("group_id") && (showArchived || !o.flag("archived")) }
-            SettingsSection(null) {
+            de.swovo.opendesk.ui.components.SwipeActionsRow(listOf(de.swovo.opendesk.ui.components.SwipeAction(if (t.flag("archived")) "Restore" else "Archive", de.swovo.opendesk.ui.components.SwipeIcon.Archive, de.swovo.opendesk.ui.components.SwipeTone.Archive, "label-archive-$id") { run { tagActions.change(id, mapOf("archived" to FieldValue.Flag(!t.flag("archived")))) } }, de.swovo.opendesk.ui.components.SwipeAction("Delete", de.swovo.opendesk.ui.components.SwipeIcon.Delete, de.swovo.opendesk.ui.components.SwipeTone.Delete, "label-delete-$id") { deleting = false to t }), enabled = canWrite, shape = androidx.compose.foundation.shape.RoundedCornerShape(de.swovo.opendesk.ui.theme.OdRadius.Card)) { SettingsSection(null) {
                 SettingsRow(
                     nameOf(t), subtitle = listOfNotNull(groupName, if (t.flag("archived")) "Archived" else null, usage?.let { "${it.number("tickets") ?: 0} tickets" }).joinToString(" · "), tag = "label-$id",
                 )
                 if (canWrite) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TextLink("Edit", { tagActions.open(id) }, tag = "label-edit-$id")
-                    TextLink(if (t.flag("archived")) "Restore" else "Archive", { run { tagActions.change(id, mapOf("archived" to FieldValue.Flag(!t.flag("archived")))) } }, tag = "label-archive-$id")
                     if (tags.items.size > 1) TextLink("Merge", { merging = t to null }, tag = "label-merge-$id")
                     TextLink("Up", { run { tagActions.moveIn(id, -1, sameRun) } }, tag = "label-up-$id")
                     TextLink("Down", { run { tagActions.moveIn(id, 1, sameRun) } }, tag = "label-down-$id")
-                    TextLink("Delete", { deleting = false to t }, tag = "label-delete-$id")
                 }
-            }
+            } }
         }
         SettingsSection("Groups", footer = "A group sorts labels. An exclusive group allows one of its labels per record.") {
             if (canWrite && groups.open == null) SecondaryButton("New group", { groupActions.open(null) }, tag = "group-new")
@@ -192,19 +190,17 @@ fun CustomFieldsPage(
         for (f in state.items.filter { showArchived || !it.flag("archived") }) {
             val id = f.text("id")
             val shown = { o: JsonObject -> showArchived || !o.flag("archived") }
-            SettingsSection(null) {
+            de.swovo.opendesk.ui.components.SwipeActionsRow(listOf(de.swovo.opendesk.ui.components.SwipeAction(if (f.flag("archived")) "Restore" else "Archive", de.swovo.opendesk.ui.components.SwipeIcon.Archive, de.swovo.opendesk.ui.components.SwipeTone.Archive, "field-archive-$id") { run { actions.change(id, mapOf("archived" to FieldValue.Flag(!f.flag("archived")))) } }, de.swovo.opendesk.ui.components.SwipeAction("Delete", de.swovo.opendesk.ui.components.SwipeIcon.Delete, de.swovo.opendesk.ui.components.SwipeTone.Delete, "field-delete-$id") { deleting = f }), enabled = canWrite, shape = androidx.compose.foundation.shape.RoundedCornerShape(de.swovo.opendesk.ui.theme.OdRadius.Card)) { SettingsSection(null) {
                 SettingsRow(
                     PlainText.clean(f.text("name"), 60), tag = "field-$id",
                     subtitle = listOfNotNull(PlainText.clean(f.text("type"), 20).replace('_', ' '), if (f.flag("required_on_solve")) "Required to solve" else null, if (f.flag("archived")) "Archived" else null).joinToString(" · "),
                 )
                 if (canWrite) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TextLink("Edit", { actions.open(id) }, tag = "field-edit-$id")
-                    TextLink(if (f.flag("archived")) "Restore" else "Archive", { run { actions.change(id, mapOf("archived" to FieldValue.Flag(!f.flag("archived")))) } }, tag = "field-archive-$id")
                     TextLink("Up", { run { actions.moveIn(id, -1, shown) } }, tag = "field-up-$id")
                     TextLink("Down", { run { actions.moveIn(id, 1, shown) } }, tag = "field-down-$id")
-                    TextLink("Delete", { deleting = f }, tag = "field-delete-$id")
                 }
-            }
+            } }
         }
     }
     deleting?.let { f ->
@@ -257,7 +253,7 @@ fun SlaPage(
         for (p in state.items) {
             val id = p.text("id")
             val team = teams.firstOrNull { it.first == p.text("team_id") }?.second
-            SettingsSection(null) {
+            de.swovo.opendesk.ui.components.SwipeActionsRow(listOf(de.swovo.opendesk.ui.components.SwipeAction("Delete", de.swovo.opendesk.ui.components.SwipeIcon.Delete, de.swovo.opendesk.ui.components.SwipeTone.Delete, "sla-delete-$id") { deleting = p }), enabled = canWrite, shape = androidx.compose.foundation.shape.RoundedCornerShape(de.swovo.opendesk.ui.theme.OdRadius.Card)) { SettingsSection(null) {
                 SettingsRow(
                     PlainText.clean(p.text("name"), 80), tag = "sla-$id",
                     subtitle = listOfNotNull(
@@ -268,9 +264,8 @@ fun SlaPage(
                 if (canWrite) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TextLink("Edit", { actions.open(id) }, tag = "sla-edit-$id")
                     TextLink(if (p.flag("enabled")) "Turn off" else "Turn on", { run { actions.change(id, mapOf("enabled" to FieldValue.Flag(!p.flag("enabled")))) } }, tag = "sla-toggle-$id")
-                    TextLink("Delete", { deleting = p }, tag = "sla-delete-$id")
                 }
-            }
+            } }
         }
     }
     deleting?.let { p ->

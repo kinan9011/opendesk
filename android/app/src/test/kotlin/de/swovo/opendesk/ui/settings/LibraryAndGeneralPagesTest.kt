@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import de.swovo.opendesk.core.model.SavedReplyItem
@@ -82,7 +83,7 @@ class LibraryAndGeneralPagesTest {
         rule.onNodeWithTag("view-edit-v1").assertIsDisplayed()
         rule.onNodeWithTag("view-edit-v2").assertDoesNotExist()
         rule.onNodeWithTag("view-delete-v2").assertDoesNotExist()
-        rule.onNodeWithTag("view-copy-v2").assertIsDisplayed().performClick()
+        rule.onNodeWithTag("view-copy-v2").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         rule.onNodeWithTag("view-down-v1").assertIsDisplayed()
         rule.onNodeWithTag("view-up-v1").assertDoesNotExist()
         rule.onNodeWithTag("views-web").performClick()

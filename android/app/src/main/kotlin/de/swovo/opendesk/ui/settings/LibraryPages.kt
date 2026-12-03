@@ -61,14 +61,14 @@ fun SavedRepliesPage(replies: List<SavedReplyItem>, teams: List<Pair<String, Str
         if (loaded && replies.isEmpty() && editing != "new") Text("No saved replies yet. Type / in a reply to use one.", style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3, modifier = Modifier.testTag("replies-empty"))
         for (r in replies) {
             if (editing == r.id && canWrite) ReplyForm(r, teams, actions, { editing = null }, key = r.id)
-            else SettingsSection(null) {
+            else de.swovo.opendesk.ui.components.SwipeActionsRow(listOf(de.swovo.opendesk.ui.components.SwipeAction("Delete", de.swovo.opendesk.ui.components.SwipeIcon.Delete, de.swovo.opendesk.ui.components.SwipeTone.Delete, "reply-delete-${r.id}") { deleting = r }), enabled = canWrite, shape = androidx.compose.foundation.shape.RoundedCornerShape(de.swovo.opendesk.ui.theme.OdRadius.Card)) { SettingsSection(null) {
                 Row(Modifier.settingsBleed().padding(end = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
                         SettingsRow(PlainText.clean(r.title, 80), subtitle = r.shortcut?.takeIf { it.isNotEmpty() }?.let { "/${PlainText.clean(it, 32)}" }, tag = "reply-${r.id}")
                     }
-                    if (canWrite) { TextLink("Edit", { editing = r.id }, tag = "reply-edit-${r.id}"); TextLink("Delete", { deleting = r }, tag = "reply-delete-${r.id}") }
+                    if (canWrite) TextLink("Edit", { editing = r.id }, tag = "reply-edit-${r.id}")
                 }
-            }
+            } }
         }
     }
     deleting?.let { r ->
@@ -132,16 +132,14 @@ fun ViewsPage(views: List<SavedView>, teams: List<Pair<String, String>>, canEdit
         views.forEachIndexed { index, v ->
             val editable = canEdit(v)
             if (editing == v.id && editable) ViewForm(v, teams, canShare, { edit -> actions.save(v, edit) }, { editing = null })
-            else SettingsSection(null) {
+            else de.swovo.opendesk.ui.components.SwipeActionsRow(buildList { add(de.swovo.opendesk.ui.components.SwipeAction("Copy", de.swovo.opendesk.ui.components.SwipeIcon.Copy, de.swovo.opendesk.ui.components.SwipeTone.Duplicate, "view-copy-${v.id}") { run { actions.copy(v) } }); if (editable) add(de.swovo.opendesk.ui.components.SwipeAction("Delete", de.swovo.opendesk.ui.components.SwipeIcon.Delete, de.swovo.opendesk.ui.components.SwipeTone.Delete, "view-delete-${v.id}") { deleting = v }) }, enabled = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(de.swovo.opendesk.ui.theme.OdRadius.Card)) { SettingsSection(null) {
                 SettingsRow(PlainText.clean(v.name, 80), subtitle = listOfNotNull(if (v.teamId != null) "Team" else if (v.shared == true) "Everyone" else "Only you", v.section?.takeIf { it.isNotEmpty() }?.let { PlainText.clean(it, 40) }).joinToString(" · "), tag = "view-${v.id}")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (editable) TextLink("Edit", { editing = v.id }, tag = "view-edit-${v.id}")
-                    TextLink("Copy", { run { actions.copy(v) } }, tag = "view-copy-${v.id}")
                     if (editable && index > 0) TextLink("Up", { run { actions.move(v.id, true) } }, tag = "view-up-${v.id}")
                     if (editable && index < views.lastIndex) TextLink("Down", { run { actions.move(v.id, false) } }, tag = "view-down-${v.id}")
-                    if (editable) TextLink("Delete", { deleting = v }, tag = "view-delete-${v.id}")
                 }
-            }
+            } }
         }
     }
     deleting?.let { v ->
