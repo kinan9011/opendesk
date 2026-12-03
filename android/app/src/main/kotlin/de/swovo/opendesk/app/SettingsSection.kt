@@ -166,7 +166,7 @@ fun SettingsSection(
     }
     val escape = remember { de.swovo.opendesk.ui.settings.SettingsEscape() }
     de.swovo.opendesk.ui.settings.SettingsKeyScope(escape, onSection, modifier.fillMaxSize()) {
-    Box(Modifier.fillMaxSize()) {
+    de.swovo.opendesk.ui.components.ChromeMenuScreen(panel = selected != null) {
         androidx.compose.runtime.CompositionLocalProvider(de.swovo.opendesk.ui.auth.LocalOpenSecurity provides { selected = PersonalPage.Security.path }, de.swovo.opendesk.ui.settings.LocalOpenSettingsPage provides { page -> selected = page }, de.swovo.opendesk.ui.settings.LocalChooseBrandImage provides { brandId, slot -> brandImageFor = container.session.state.value.let { de.swovo.opendesk.core.stores.PhotoTarget(it.activeAccountId, it.workspace?.id, "$brandId:$slot") }; pickBrandImage.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
         val lookups by container.lookups.state.collectAsState()
         val myAvailability = lookups.members.firstOrNull { it.user.id == state.user?.id }?.availability

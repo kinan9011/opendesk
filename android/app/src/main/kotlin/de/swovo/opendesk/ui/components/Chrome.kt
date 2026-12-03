@@ -3,9 +3,11 @@ package de.swovo.opendesk.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -77,4 +79,25 @@ fun ChromeScreen(header: @Composable () -> Unit, modifier: Modifier = Modifier, 
             PanelSurface(Modifier.weight(1f)) { content() }
         }
     }
+}
+
+
+/**
+ * The Account tab's frame (`AccountView`): its menu sits straight on the grey chrome, and a page opened from it is the white panel
+ * ([panel] true). One frame that only changes its look, so the move from the menu to a page keeps what is inside. Clear of the tab
+ * bar either way. Beside a rail or drawer the shell's inset panel is already there, so this adds nothing.
+ */
+@Composable
+fun ChromeMenuScreen(panel: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (LocalShellInset.current) {
+        Box(modifier.fillMaxSize()) { content() }
+        return
+    }
+    val c = OpendeskTheme.colors
+    val shape = RoundedCornerShape(topStart = OdRadius.Card, topEnd = OdRadius.Card)
+    Box(
+        modifier.fillMaxSize().background(c.chrome).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .then(if (panel) Modifier.clip(shape).background(c.surface).border(BorderStroke(1.dp, c.line), shape).testTag("panel-surface") else Modifier)
+            .padding(bottom = LocalTabBarInset.current),
+    ) { content() }
 }
