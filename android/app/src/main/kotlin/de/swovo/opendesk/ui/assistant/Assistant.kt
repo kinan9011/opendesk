@@ -126,6 +126,7 @@ fun MarkdownText(text: String, onLink: (LinkAction) -> Unit, modifier: Modifier 
             is MdBlock.Code -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(OdRadius.Control)).background(c.sunken).border(BorderStroke(1.dp, c.line), RoundedCornerShape(OdRadius.Control))) {
                 Text(b.text, style = mono, modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 11.dp))
             }
+            is MdBlock.Table -> MarkdownTable(b, tapped, size)
             is MdBlock.Bullets -> Column(Modifier.fillMaxWidth(), Arrangement.spacedBy((size * 0.32f).dp)) {
                 b.items.forEach { item ->
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
@@ -141,6 +142,29 @@ fun MarkdownText(text: String, onLink: (LinkAction) -> Unit, modifier: Modifier 
                         Text(annotated(item, tapped, size), style = body)
                     }
                 }
+            }
+        }
+    }
+}
+
+/** A table the model wrote (`MarkdownTable`): a header on the sunken wash, rows split by hairlines, a rounded border, and a sideways scroll when it is wider than the screen. */
+@Composable
+private fun MarkdownTable(table: MdBlock.Table, onLink: (String, LinkAction) -> Unit, size: Float) {
+    val c = OpendeskTheme.colors
+    val shape = RoundedCornerShape(OdRadius.Control)
+    val columns = maxOf(table.header.size, table.rows.maxOfOrNull { it.size } ?: 0)
+    val cell = size * 0.88f
+    @Composable fun Cell(spans: List<MdSpan>, heading: Boolean) = Text(
+        annotated(spans, onLink, cell, if (heading) FontWeight.Medium else null),
+        style = OdType.text(cell).copy(color = if (heading) c.fg2 else c.fg, lineHeight = (cell * 1.35f).sp), maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        modifier = Modifier.width(128.dp).padding(horizontal = 10.dp, vertical = 7.dp),
+    )
+    Box(Modifier.clip(shape).border(BorderStroke(1.dp, c.line), shape).testTag("md-table")) {
+        Column(Modifier.horizontalScroll(rememberScrollState()).width(IntrinsicSize.Max)) {
+            Row(Modifier.background(c.sunken)) { for (i in 0 until columns) Cell(table.header.getOrElse(i) { emptyList() }, heading = true) }
+            for (row in table.rows) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(c.lineSoft))
+                Row { for (i in 0 until columns) Cell(row.getOrElse(i) { emptyList() }, heading = false) }
             }
         }
     }

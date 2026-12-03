@@ -14,10 +14,12 @@ sealed interface MdBlock {
     data class Numbered(val items: List<List<MdSpan>>) : MdBlock
     data class Quote(val spans: List<MdSpan>) : MdBlock
     data class Code(val text: String) : MdBlock
+    /** A table: its header cells and its rows, every cell inline spans (a row may be shorter or longer than the header). */
+    data class Table(val header: List<List<MdSpan>>, val rows: List<List<List<MdSpan>>>) : MdBlock
 }
 
 /**
- * The few markdown forms Ollie writes (paragraphs, headings, lists, quotes, code, bold, italic, inline code, links) as blocks and
+ * The few markdown forms Ollie writes (paragraphs, headings, lists, quotes, code, tables, bold, italic, inline code, links) as blocks and
  * spans. Text from a model is untrusted: this is a line scanner that never builds HTML, never fetches an image (an image becomes its
  * alt text), keeps every other character literally, and is linear in its input (the input is cut at [MAX_CHARS], and one block's
  * inline scan at [MAX_INLINE] characters).
@@ -25,6 +27,8 @@ sealed interface MdBlock {
 object SafeMarkdown {
     const val MAX_CHARS = 64_000
     const val MAX_INLINE = 4_000
+    const val MAX_TABLE_ROWS = 200
+    const val MAX_TABLE_COLUMNS = 12
 
     fun parse(input: String): List<MdBlock> {
         val lines = input.take(MAX_CHARS).replace("\r\n", "\n").replace('\r', '\n').split('\n')
@@ -42,6 +46,13 @@ object SafeMarkdown {
                     out += MdBlock.Code(code.toString())
                 }
                 t.isEmpty() -> flush()
+                // A table: a line of cells, then a separator line (`| --- | :-: |`), then the rows that start with a bar.
+                t.startsWith("|") && i + 1 < lines.size && isTableSeparator(lines[i + 1].trim()) -> {
+                    flush(); val header = cells(t); i += 2
+                    val rows = mutableListOf<List<List<MdSpan>>>()
+                    while (i < lines.size && lines[i].trim().startsWith("|") && rows.size < MAX_TABLE_ROWS) { rows += cells(lines[i].trim()); i++ }
+                    i--; out += MdBlock.Table(header, rows)
+                }
                 t.startsWith("#") && t.dropWhile { it == '#' }.startsWith(" ") && t.takeWhile { it == '#' }.length <= 6 -> { flush(); out += MdBlock.Heading(inline(t.dropWhile { it == '#' }.trim())) }
                 isBullet(t) -> {
                     flush(); val items = mutableListOf<List<MdSpan>>()
@@ -61,6 +72,9 @@ object SafeMarkdown {
         flush()
         return out
     }
+
+    private fun isTableSeparator(t: String) = t.startsWith("|") && t.contains('-') && t.all { it == '|' || it == '-' || it == ':' || it == ' ' }
+    private fun cells(line: String): List<List<MdSpan>> = line.removePrefix("|").removeSuffix("|").split('|').take(MAX_TABLE_COLUMNS).map { inline(it.trim()) }
 
     private fun isBullet(t: String) = t.length > 1 && (t[0] == '-' || t[0] == '*' || t[0] == '+') && t[1] == ' '
     /** The length of `12. ` at the start of a line, or 0. */
