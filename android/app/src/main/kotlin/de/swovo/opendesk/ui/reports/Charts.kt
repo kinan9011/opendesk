@@ -1,5 +1,13 @@
 package de.swovo.opendesk.ui.reports
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import de.swovo.opendesk.ui.components.Hairline
+import de.swovo.opendesk.ui.theme.OdRadius
+import de.swovo.opendesk.ui.theme.OdType
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -54,8 +62,8 @@ object ChartText {
 fun ChartCard(title: String, description: String, headers: List<String>, rows: List<List<String>>, modifier: Modifier = Modifier, tag: String = "chart", chart: @Composable () -> Unit) {
     val c = OpendeskTheme.colors
     var showData by remember { mutableStateOf(false) }
-    Column(modifier.fillMaxWidth().testTag(tag), Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall)
+    Column(modifier.fillMaxWidth().reportCard().testTag(tag), Arrangement.spacedBy(8.dp)) {
+        Text(title, style = OdType.text(15f, FontWeight.SemiBold), color = c.fg)
         Column(Modifier.semantics { contentDescription = description }.testTag("$tag-drawing")) { chart() }
         Chip(stringResource(if (showData) R.string.reports_hide_data else R.string.reports_show_data), showData, { showData = !showData }, tag = "$tag-data-toggle")
         if (showData) ChartTable(headers, rows, Modifier.testTag("$tag-table"))
@@ -65,10 +73,21 @@ fun ChartCard(title: String, description: String, headers: List<String>, rows: L
 @Composable
 fun ChartTable(headers: List<String>, rows: List<List<String>>, modifier: Modifier = Modifier) {
     val c = OpendeskTheme.colors
-    Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { headers.forEach { Text(it, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = c.fg3) } }
-        rows.forEach { row -> Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { row.forEach { Text(it, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall) } } }
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(OdRadius.Control)).border(1.dp, c.line, RoundedCornerShape(OdRadius.Control))) {
+        Row(Modifier.fillMaxWidth().background(c.sunken).padding(horizontal = 10.dp, vertical = 6.dp)) { headers.forEach { Text(it, Modifier.weight(1f), style = OdType.text(11.5f, FontWeight.Medium), color = c.fg3) } }
+        rows.forEach { row ->
+            Hairline()
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) { row.forEachIndexed { i, cell -> Text(cell, Modifier.weight(1f), style = if (i == 0) OdType.callout else OdType.mono(12.5f), color = c.fg) } }
+        }
     }
+}
+
+/** The card a report figure or chart sits on: sunken grey with a hairline, on the white panel. */
+@Composable
+fun Modifier.reportCard(): Modifier {
+    val c = OpendeskTheme.colors
+    val shape = RoundedCornerShape(OdRadius.Card)
+    return this.clip(shape).background(c.sunken).border(1.dp, c.line, shape).padding(12.dp)
 }
 
 /** Lines over a baseline, one per series, drawn on a Compose Canvas. The scale is for the drawing only; no number is shown here that the API did not send. */
@@ -97,7 +116,7 @@ fun LineChart(labels: List<String>, series: List<ChartSeries>, modifier: Modifie
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            series.forEach { s -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { Canvas(Modifier.height(10.dp).padding(top = 3.dp).fillMaxWidth(0.0001f)) { drawCircle(s.color, 5f) }; Text(s.name, style = MaterialTheme.typography.labelSmall, color = c.fg2) } }
+            series.forEach { s -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { Canvas(Modifier.height(10.dp).padding(top = 3.dp).fillMaxWidth(0.0001f)) { drawCircle(s.color, 5f) }; Text(s.name, style = OdType.mono(11f), color = c.fg2) } }
         }
     }
 }

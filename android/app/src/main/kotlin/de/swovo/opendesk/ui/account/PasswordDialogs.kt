@@ -1,11 +1,11 @@
 package de.swovo.opendesk.ui.account
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,9 +15,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.R
 import de.swovo.opendesk.core.stores.ReauthStep
 import de.swovo.opendesk.core.support.Secret
@@ -30,8 +31,10 @@ import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.TextLink
 import de.swovo.opendesk.ui.auth.rememberHumanCheck
 import de.swovo.opendesk.ui.auth.rememberSubmit
+import de.swovo.opendesk.ui.components.OdSheet
+import de.swovo.opendesk.ui.components.Panel
 import de.swovo.opendesk.ui.theme.OpendeskTheme
-import de.swovo.opendesk.ui.theme.Radius
+import de.swovo.opendesk.ui.theme.OdType
 import kotlinx.coroutines.launch
 
 /** The length the server accepts for a new password (`auth.CheckPassword`); the server's own refusal text is shown for anything else. */
@@ -40,17 +43,17 @@ const val PASSWORD_MAX = 128
 
 fun passwordLengthOk(password: String) = password.length in PASSWORD_MIN..PASSWORD_MAX
 
-/** A form on a raised panel; the dialogs below put it in a window, tests and other hosts use it as is. */
+/** A form on a white panel; the dialogs below put it in a sheet, tests and other hosts use it as is. */
 @Composable
 private fun FormPanel(content: @Composable () -> Unit) {
-    Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(Radius.Panel), color = OpendeskTheme.colors.raised) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
+    Panel(Modifier.padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(20.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) { content() }
     }
 }
 
 @Composable
 fun ChangePasswordDialog(required: Boolean, onSave: suspend (current: String, new: String) -> Unit, onDismiss: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss) { ChangePasswordForm(required, onSave, onDismiss) }
+    OdSheet(onDismiss) { Box(Modifier.padding(bottom = 16.dp)) { ChangePasswordForm(required, onSave, onDismiss) } }
 }
 
 /** Change password: the current one and a new one. Other devices are signed out by the server. */
@@ -74,11 +77,11 @@ fun ChangePasswordForm(
     }
 
     FormPanel {
-        Text(stringResource(if (required) R.string.password_required_title else R.string.password_title), style = MaterialTheme.typography.titleMedium)
-        if (required) Text(stringResource(R.string.password_required_body), style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3)
+        Text(stringResource(if (required) R.string.password_required_title else R.string.password_title), style = OdType.title, color = OpendeskTheme.colors.fg, modifier = Modifier.semantics { heading() })
+        if (required) Text(stringResource(R.string.password_required_body), style = OdType.callout, color = OpendeskTheme.colors.fg3)
         OdTextField(stringResource(R.string.password_current), current, { current = it }, FieldKind.Password, tag = "current-password")
         OdTextField(stringResource(R.string.password_new), next, { next = it; tooShort = false }, FieldKind.NewPassword, imeAction = ImeAction.Done, onImeAction = ::save, tag = "new-password")
-        Text(stringResource(R.string.password_hint), style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.fg3)
+        Text(stringResource(R.string.password_hint), style = OdType.footnote, color = OpendeskTheme.colors.fg3)
         if (tooShort) ErrorText(stringResource(R.string.password_length))
         submit.error?.let { ErrorText(it) }
         PrimaryButton(stringResource(R.string.password_save), ::save, enabled = current.isNotEmpty() && next.isNotEmpty(), busy = submit.busy, tag = "password-save")
@@ -99,7 +102,7 @@ fun ReauthDialog(
     onPasskey: (suspend () -> ReauthStep)? = null,
     onActivity: () -> Unit = {},
 ) {
-    Dialog(onDismissRequest = onDismiss) { ReauthForm(needsMfa, siteKey, appOrigin, humanCheck, onPassword, onCode, onDone, onDismiss, onPasskey, onActivity) }
+    OdSheet(onDismiss) { Box(Modifier.padding(bottom = 16.dp)) { ReauthForm(needsMfa, siteKey, appOrigin, humanCheck, onPassword, onCode, onDone, onDismiss, onPasskey, onActivity) } }
 }
 
 /** Signing in again for a change that needs a recent sign-in: the password, then a code when the account has two-factor. */
@@ -162,8 +165,8 @@ fun ReauthForm(
     }
 
     FormPanel {
-        Text(stringResource(R.string.reauth_title), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(if (askCode) R.string.reauth_body_code else R.string.reauth_body), style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3)
+        Text(stringResource(R.string.reauth_title), style = OdType.title, color = OpendeskTheme.colors.fg, modifier = Modifier.semantics { heading() })
+        Text(stringResource(if (askCode) R.string.reauth_body_code else R.string.reauth_body), style = OdType.callout, color = OpendeskTheme.colors.fg3)
         if (askCode) {
             OdTextField(stringResource(R.string.mfa_code), code, { code = it; onActivity() }, FieldKind.OneTimeCode, imeAction = ImeAction.Go, onImeAction = ::go, tag = "reauth-code")
         } else {

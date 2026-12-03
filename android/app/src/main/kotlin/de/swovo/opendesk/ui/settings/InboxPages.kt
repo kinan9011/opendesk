@@ -1,6 +1,8 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.OdSheet
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.MaterialTheme
@@ -14,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.core.settings.ConfirmPlan
 import de.swovo.opendesk.core.settings.PlainText
 import de.swovo.opendesk.core.settings.spec.FieldValue
@@ -83,19 +84,17 @@ fun LabelsPage(
             val usage = (t["usage"] as? JsonObject)
             // The run it moves in: the labels of its group that are shown (the server lists a group's labels together, and an archived one is out of sight).
             val sameRun = { o: JsonObject -> o.text("group_id") == t.text("group_id") && (showArchived || !o.flag("archived")) }
-            SettingsSection(null) {
+            de.swovo.opendesk.ui.components.SwipeActionsRow(listOf(de.swovo.opendesk.ui.components.SwipeAction(if (t.flag("archived")) "Restore" else "Archive", de.swovo.opendesk.ui.components.SwipeIcon.Archive, de.swovo.opendesk.ui.components.SwipeTone.Archive, "label-archive-$id") { run { tagActions.change(id, mapOf("archived" to FieldValue.Flag(!t.flag("archived")))) } }, de.swovo.opendesk.ui.components.SwipeAction("Delete", de.swovo.opendesk.ui.components.SwipeIcon.Delete, de.swovo.opendesk.ui.components.SwipeTone.Delete, "label-delete-$id") { deleting = false to t }), enabled = canWrite, shape = androidx.compose.foundation.shape.RoundedCornerShape(de.swovo.opendesk.ui.theme.OdRadius.Card)) { SettingsSection(null) {
                 SettingsRow(
                     nameOf(t), subtitle = listOfNotNull(groupName, if (t.flag("archived")) "Archived" else null, usage?.let { "${it.number("tickets") ?: 0} tickets" }).joinToString(" · "), tag = "label-$id",
                 )
                 if (canWrite) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TextLink("Edit", { tagActions.open(id) }, tag = "label-edit-$id")
-                    TextLink(if (t.flag("archived")) "Restore" else "Archive", { run { tagActions.change(id, mapOf("archived" to FieldValue.Flag(!t.flag("archived")))) } }, tag = "label-archive-$id")
                     if (tags.items.size > 1) TextLink("Merge", { merging = t to null }, tag = "label-merge-$id")
                     TextLink("Up", { run { tagActions.moveIn(id, -1, sameRun) } }, tag = "label-up-$id")
                     TextLink("Down", { run { tagActions.moveIn(id, 1, sameRun) } }, tag = "label-down-$id")
-                    TextLink("Delete", { deleting = false to t }, tag = "label-delete-$id")
                 }
-            }
+            } }
         }
         SettingsSection("Groups", footer = "A group sorts labels. An exclusive group allows one of its labels per record.") {
             if (canWrite && groups.open == null) SecondaryButton("New group", { groupActions.open(null) }, tag = "group-new")
@@ -117,15 +116,15 @@ fun LabelsPage(
         val usage = record["usage"] as? JsonObject
         val plan = if (isGroup) ConfirmPlan("Delete this group?", listOf("The group “${nameOf(record, 40)}”", "Its ${record.number("tag_count") ?: 0} labels stay, without a group"), "Delete")
         else ConfirmPlan("Delete this label?", listOf("The label “${nameOf(record, 40)}”", "Its use on ${usage?.number("tickets") ?: 0} tickets, ${usage?.number("contacts") ?: 0} contacts and ${usage?.number("companies") ?: 0} companies"), "Delete")
-        Dialog(onDismissRequest = { deleting = null }) {
+        OdSheet({ deleting = null }) {
             ConfirmPlanContent(plan, { deleting = null; run { if (isGroup) groupActions.delete(record.text("id")) else tagActions.delete(record.text("id")) } }, { deleting = null })
         }
     }
     merging?.let { (source, target) ->
-        Dialog(onDismissRequest = { merging = null }) {
+        OdSheet({ merging = null }) {
             val into = tags.items.firstOrNull { it.text("id") == target }
             if (into == null) {
-                SettingsSection("Merge “${nameOf(source, 40)}” into", Modifier.testTag("merge-picker")) {
+                SettingsSection("Merge “${nameOf(source, 40)}” into", Modifier.padding(16.dp).testTag("merge-picker")) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         for (other in tags.items.filter { it.text("id") != source.text("id") }) ActionChip(nameOf(other, 30), { merging = source to other.text("id") }, tag = "merge-into-${other.text("id")}")
                     }
@@ -191,23 +190,21 @@ fun CustomFieldsPage(
         for (f in state.items.filter { showArchived || !it.flag("archived") }) {
             val id = f.text("id")
             val shown = { o: JsonObject -> showArchived || !o.flag("archived") }
-            SettingsSection(null) {
+            de.swovo.opendesk.ui.components.SwipeActionsRow(listOf(de.swovo.opendesk.ui.components.SwipeAction(if (f.flag("archived")) "Restore" else "Archive", de.swovo.opendesk.ui.components.SwipeIcon.Archive, de.swovo.opendesk.ui.components.SwipeTone.Archive, "field-archive-$id") { run { actions.change(id, mapOf("archived" to FieldValue.Flag(!f.flag("archived")))) } }, de.swovo.opendesk.ui.components.SwipeAction("Delete", de.swovo.opendesk.ui.components.SwipeIcon.Delete, de.swovo.opendesk.ui.components.SwipeTone.Delete, "field-delete-$id") { deleting = f }), enabled = canWrite, shape = androidx.compose.foundation.shape.RoundedCornerShape(de.swovo.opendesk.ui.theme.OdRadius.Card)) { SettingsSection(null) {
                 SettingsRow(
                     PlainText.clean(f.text("name"), 60), tag = "field-$id",
                     subtitle = listOfNotNull(PlainText.clean(f.text("type"), 20).replace('_', ' '), if (f.flag("required_on_solve")) "Required to solve" else null, if (f.flag("archived")) "Archived" else null).joinToString(" · "),
                 )
                 if (canWrite) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TextLink("Edit", { actions.open(id) }, tag = "field-edit-$id")
-                    TextLink(if (f.flag("archived")) "Restore" else "Archive", { run { actions.change(id, mapOf("archived" to FieldValue.Flag(!f.flag("archived")))) } }, tag = "field-archive-$id")
                     TextLink("Up", { run { actions.moveIn(id, -1, shown) } }, tag = "field-up-$id")
                     TextLink("Down", { run { actions.moveIn(id, 1, shown) } }, tag = "field-down-$id")
-                    TextLink("Delete", { deleting = f }, tag = "field-delete-$id")
                 }
-            }
+            } }
         }
     }
     deleting?.let { f ->
-        Dialog(onDismissRequest = { deleting = null }) {
+        OdSheet({ deleting = null }) {
             ConfirmPlanContent(
                 ConfirmPlan("Delete this field?", listOf("The field “${PlainText.clean(f.text("name"), 40)}”", "Its value on every record that has one"), "Delete"),
                 { deleting = null; run { actions.delete(f.text("id")) } }, { deleting = null },
@@ -256,7 +253,7 @@ fun SlaPage(
         for (p in state.items) {
             val id = p.text("id")
             val team = teams.firstOrNull { it.first == p.text("team_id") }?.second
-            SettingsSection(null) {
+            de.swovo.opendesk.ui.components.SwipeActionsRow(listOf(de.swovo.opendesk.ui.components.SwipeAction("Delete", de.swovo.opendesk.ui.components.SwipeIcon.Delete, de.swovo.opendesk.ui.components.SwipeTone.Delete, "sla-delete-$id") { deleting = p }), enabled = canWrite, shape = androidx.compose.foundation.shape.RoundedCornerShape(de.swovo.opendesk.ui.theme.OdRadius.Card)) { SettingsSection(null) {
                 SettingsRow(
                     PlainText.clean(p.text("name"), 80), tag = "sla-$id",
                     subtitle = listOfNotNull(
@@ -267,13 +264,12 @@ fun SlaPage(
                 if (canWrite) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TextLink("Edit", { actions.open(id) }, tag = "sla-edit-$id")
                     TextLink(if (p.flag("enabled")) "Turn off" else "Turn on", { run { actions.change(id, mapOf("enabled" to FieldValue.Flag(!p.flag("enabled")))) } }, tag = "sla-toggle-$id")
-                    TextLink("Delete", { deleting = p }, tag = "sla-delete-$id")
                 }
-            }
+            } }
         }
     }
     deleting?.let { p ->
-        Dialog(onDismissRequest = { deleting = null }) {
+        OdSheet({ deleting = null }) {
             ConfirmPlanContent(
                 ConfirmPlan("Delete this policy?", listOf("The policy “${PlainText.clean(p.text("name"), 40)}”", "Its due times on tickets that follow it"), "Delete"),
                 { deleting = null; run { actions.delete(p.text("id")) } }, { deleting = null },

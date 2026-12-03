@@ -1,6 +1,12 @@
 package de.swovo.opendesk.app
 
 import de.swovo.opendesk.ui.components.tap
+import de.swovo.opendesk.ui.components.tapPressed
+import de.swovo.opendesk.ui.theme.glass
+import de.swovo.opendesk.ui.theme.pressScale
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -10,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
@@ -67,15 +74,14 @@ fun AssistantHost(container: AppContainer, onNavigate: (RefTarget) -> Unit, onCl
     }
     renaming?.let { target ->
         var title by remember(target.id) { mutableStateOf(target.title.orEmpty()) }
-        androidx.compose.ui.window.Dialog(onDismissRequest = { renaming = null }) {
-            androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(de.swovo.opendesk.ui.theme.Radius.Panel), color = de.swovo.opendesk.ui.theme.OpendeskTheme.colors.raised) {
-                androidx.compose.foundation.layout.Column(Modifier.padding(20.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
-                    androidx.compose.material3.OutlinedTextField(title, { title = it }, singleLine = true, modifier = Modifier.testTag("ollie-rename-input"))
-                    de.swovo.opendesk.ui.auth.PrimaryButton(androidx.compose.ui.res.stringResource(R.string.action_save), {
-                        val t = title; renaming = null
-                        scope.launch { runCatching { suite.history.rename(target.id, t)?.let(suite.chat::renamed) } }
-                    }, tag = "ollie-rename-save")
-                }
+        de.swovo.opendesk.ui.components.OdSheet(onDismiss = { renaming = null }) {
+            androidx.compose.foundation.layout.Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                de.swovo.opendesk.ui.components.SheetHeader(androidx.compose.ui.res.stringResource(R.string.ollie_history_rename))
+                androidx.compose.material3.OutlinedTextField(title, { title = it }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("ollie-rename-input"))
+                de.swovo.opendesk.ui.components.InkButton(androidx.compose.ui.res.stringResource(R.string.action_save), {
+                    val t = title; renaming = null
+                    scope.launch { runCatching { suite.history.rename(target.id, t)?.let(suite.chat::renamed) } }
+                }, tag = "ollie-rename-save")
             }
         }
     }
@@ -96,14 +102,17 @@ fun AssistantHost(container: AppContainer, onNavigate: (RefTarget) -> Unit, onCl
     )
 }
 
-/** The round way into Ollie when its panel is closed. */
+/** The round way into Ollie when its panel is closed: a 56 dp glass circle with Ollie's mark, beside the tab bar. */
 @Composable
 fun OllieFab(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    androidx.compose.material3.Text(
-        androidx.compose.ui.res.stringResource(de.swovo.opendesk.R.string.ollie_open),
-        modifier = modifier.androidx_clip().androidx_bg().tap(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp).testTag("ollie-fab"),
-        color = de.swovo.opendesk.ui.theme.OpendeskTheme.colors.inverseFg, style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
-    )
+    val label = androidx.compose.ui.res.stringResource(de.swovo.opendesk.R.string.ollie_open)
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    androidx.compose.foundation.layout.Box(
+        modifier.pressScale(source, 0.9f).tapPressed(source, onClick = onClick).semantics { contentDescription = label }.testTag("ollie-fab"),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        androidx.compose.foundation.layout.Box(Modifier.size(56.dp).glass(androidx.compose.foundation.shape.CircleShape), contentAlignment = androidx.compose.ui.Alignment.Center) {
+            de.swovo.opendesk.ui.components.OllieMark(28.dp)
+        }
+    }
 }
-private fun Modifier.androidx_clip(): Modifier = this.clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
-@Composable private fun Modifier.androidx_bg(): Modifier = this.background(de.swovo.opendesk.ui.theme.OpendeskTheme.colors.violet)

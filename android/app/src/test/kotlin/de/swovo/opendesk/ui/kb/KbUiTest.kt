@@ -33,7 +33,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], qualifiers = "w400dp-h900dp-xhdpi")
 class KbListTest {
     @get:Rule val rule = createComposeRule()
     private val calls = mutableListOf<String>()

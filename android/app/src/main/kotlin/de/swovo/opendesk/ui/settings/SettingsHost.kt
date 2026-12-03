@@ -39,6 +39,7 @@ import de.swovo.opendesk.ui.components.MenuGroup
 import de.swovo.opendesk.ui.components.MenuItems
 import de.swovo.opendesk.ui.components.MenuRow
 import de.swovo.opendesk.ui.components.PageHeader
+import de.swovo.opendesk.ui.account.accountHue
 import de.swovo.opendesk.ui.theme.OpendeskTheme
 
 /** One row of the settings menu: a heading or a page. The id of a page is its catalog id (`me/profile`, `ws/members`). */
@@ -62,7 +63,13 @@ fun menuEntries(ctx: SettingsContext): List<MenuEntry> = buildList {
 
 /** The menu on its own (tested directly). A group per heading: a card of rows with hairlines, each row an icon tile, the page's title and a chevron. Rows are tagged by page id. */
 @Composable
-fun SettingsMenu(entries: List<MenuEntry>, selected: String?, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+fun SettingsMenu(
+    entries: List<MenuEntry>, selected: String?, onOpen: (String) -> Unit, modifier: Modifier = Modifier,
+    /** The Account home's top (title, profile, accounts) in place of the plain "Settings" title; null keeps the title. */
+    header: (@Composable () -> Unit)? = null,
+    /** The Account home's bottom (sign out, delete account, version). */
+    footer: (@Composable () -> Unit)? = null,
+) {
     val groups = remember(entries) {
         buildList<Pair<String?, List<MenuEntry.Page>>> {
             var title: String? = null
@@ -76,15 +83,16 @@ fun SettingsMenu(entries: List<MenuEntry>, selected: String?, onOpen: (String) -
         }
     }
     LazyColumn(modifier.fillMaxSize().testTag("settings-menu"), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item(key = "title") { PageHeader(stringResource(R.string.nav_settings)) }
+        item(key = "title") { if (header != null) header() else PageHeader(stringResource(R.string.nav_settings)) }
         items(groups, key = { (title, rows) -> "h:${title ?: rows.firstOrNull()?.id}" }) { (title, rows) ->
             MenuGroup(title) {
                 MenuItems(rows) { e ->
-                    val (icon, tone) = settingsIcon(e.id)
-                    MenuRow(e.title, icon = icon, tone = tone, chevron = true, selected = e.id == selected, tag = "settings-menu-${e.id.replace('/', '-')}", onClick = { onOpen(e.id) })
+                    val (icon, hue) = settingsIcon(e.id)
+                    MenuRow(e.title, icon = icon, hue = accountHue(e.id) ?: hue, chevron = true, selected = e.id == selected, tag = "settings-menu-${e.id.replace('/', '-')}", onClick = { onOpen(e.id) })
                 }
             }
         }
+        if (footer != null) item(key = "footer") { footer() }
     }
 }
 
@@ -100,6 +108,9 @@ fun SettingsHost(
     modifier: Modifier = Modifier,
     adaptiveInfo: WindowAdaptiveInfo = currentWindowAdaptiveInfo(),
     escape: SettingsEscape? = null,
+    /** The Account home's top and bottom around the menu (`AccountHomeProvider`); without them the menu starts with a plain title. */
+    homeHeader: (@Composable () -> Unit)? = null,
+    homeFooter: (@Composable () -> Unit)? = null,
     page: @Composable (id: String, compact: Boolean, close: () -> Unit) -> Unit,
 ) {
     val wide = adaptiveInfo.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
@@ -110,7 +121,7 @@ fun SettingsHost(
     ListDetailHost(
         selected = effective, onSelected = onSelected, listWidthDp = 280f, modifier = modifier, adaptiveInfo = adaptiveInfo,
         empty = { EmptyState("Settings", "Pick a page from the list.") },
-        list = { open -> SettingsMenu(entries, effective, open) },
+        list = { open -> SettingsMenu(entries, effective, open, header = homeHeader, footer = homeFooter) },
         detail = { id, compact, close ->
             // On a phone the page is the whole screen: Escape (after any open record) goes back to the menu. Beside the menu it never empties the pane.
             if (escape != null) DisposableEffect(compact, close, escape) {

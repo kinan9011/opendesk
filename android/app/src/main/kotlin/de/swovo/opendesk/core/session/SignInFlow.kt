@@ -161,6 +161,8 @@ class SignInFlow(
         val mfa = result.mfaToken
         if (result.mfaRequired && mfa != null) return SignInOutcome.Mfa(mfa)
         if (result.accessToken == null) throw ApiError.Decoding()
+        // A server that does not know this app as a native client answers with the refresh token in a cookie this app never keeps: the session would end with the app.
+        if (result.refreshToken?.isEmpty != false) throw SignInException(SignInException.Kind.NoRefreshToken)
         val client = api
         client.adopt(result)
         // The session now belongs to the account; another try starts on a client of its own.

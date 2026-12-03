@@ -2,15 +2,18 @@ package de.swovo.opendesk.ui.ticket
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import de.swovo.opendesk.ui.theme.OdType
 import de.swovo.opendesk.R
 import de.swovo.opendesk.core.realtime.LiveReply
 import de.swovo.opendesk.core.realtime.PresenceState
@@ -33,15 +36,18 @@ fun LiveStrip(
         live?.let {
             Text(
                 if (it.displayText.isEmpty()) stringResource(R.string.live_ollie_thinking, it.bot.ifEmpty { "Ollie" }) else it.displayText,
-                style = MaterialTheme.typography.bodySmall, color = c.violet, maxLines = 4, modifier = Modifier.testTag("live-reply"),
+                style = OdType.text(13f), color = c.violet, maxLines = 4, modifier = Modifier.testTag("live-reply"),
             )
         }
-        if (customerTyping) Text(stringResource(R.string.live_customer_typing), style = MaterialTheme.typography.labelSmall, color = c.fg3, modifier = Modifier.testTag("live-customer-typing"))
-        if (typing.isNotEmpty()) Text(stringResource(R.string.live_agents_typing, typing.joinToString(", ") { it.name }), style = MaterialTheme.typography.labelSmall, color = c.fg3, modifier = Modifier.testTag("live-agents-typing"))
+        if (customerTyping) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TypingDots()
+            Text(stringResource(R.string.live_customer_typing), style = OdType.text(12f, FontWeight.Medium), color = c.fg3, modifier = Modifier.testTag("live-customer-typing"))
+        }
+        if (typing.isNotEmpty()) Text(stringResource(R.string.live_agents_typing, typing.joinToString(", ") { it.name }), style = OdType.text(12f, FontWeight.Medium), color = c.fg3, modifier = Modifier.testTag("live-agents-typing"))
         val others = viewers.filter { it.state != PresenceState.Idle }
         if (others.isNotEmpty()) Text(
             stringResource(if (others.any { it.state == PresenceState.Replying }) R.string.live_replying else R.string.live_viewing, others.joinToString(", ") { it.name }),
-            style = MaterialTheme.typography.labelSmall, color = c.fg3, modifier = Modifier.testTag("live-viewers"),
+            style = OdType.text(12f, FontWeight.Medium), color = c.fg3, modifier = Modifier.testTag("live-viewers"),
         )
     }
 }

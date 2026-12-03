@@ -39,16 +39,15 @@ class NavLayoutTest {
     }
 
     @Test
-    fun theBarCarriesThePhoneTabsAndTheRestEverySectionButMore() {
-        assertEquals(
-            listOf(Section.Inbox, Section.Notifications, Section.Mail, Section.Contacts, Section.More),
-            sectionsFor(NavigationSuiteType.NavigationBar),
-        )
-        assertEquals("mail is hidden while the workspace has no Collab", listOf(Section.Inbox, Section.Notifications, Section.Contacts, Section.More), sectionsFor(NavigationSuiteType.NavigationBar, setOf(Section.Mail)))
+    fun theBarCarriesTheIPhonesThreeTabsAndTheRestEverySection() {
+        assertEquals(listOf(Section.Inbox, Section.Notifications, Section.Settings), sectionsFor(NavigationSuiteType.NavigationBar))
+        assertEquals("a hidden section has no tab", listOf(Section.Inbox, Section.Notifications), sectionsFor(NavigationSuiteType.NavigationBar, setOf(Section.Settings)))
         assertEquals(9, sectionsFor(NavigationSuiteType.NavigationRail).size)
         assertEquals(9, sectionsFor(NavigationSuiteType.NavigationDrawer).size)
-        assertFalse("More is the phone's tab only", Section.More in sectionsFor(NavigationSuiteType.NavigationRail))
-        assertEquals("a section the bar has no tab for lights More", Section.More, Section.Wiki.phoneTab)
-        assertEquals(Section.Inbox, Section.Inbox.phoneTab)
+        assertEquals("mail is hidden while the workspace has no Collab", 8, sectionsFor(NavigationSuiteType.NavigationRail, setOf(Section.Mail)).size)
+        assertEquals("a section the bar has no tab for lights the Inbox tab", Section.Inbox, Section.Wiki.phoneTab)
+        assertEquals(Section.Inbox, Section.Mail.phoneTab)
+        assertEquals(Section.Settings, Section.Settings.phoneTab)
+        assertFalse(Section.Wiki.compact)
     }
 }

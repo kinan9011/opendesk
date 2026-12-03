@@ -1,5 +1,6 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.OdSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,7 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.core.settings.ConfirmPlan
 import de.swovo.opendesk.core.settings.PlainText
 import de.swovo.opendesk.core.settings.spec.FieldValue
@@ -48,7 +48,7 @@ private fun SpecSingletonState.asOpen(id: String) = record?.let { OpenRecord(id,
 
 @Composable
 private fun Loading(loaded: Boolean, error: String?) {
-    if (error != null) ErrorText(error) else if (!loaded) Text("Loading", style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3)
+    if (error != null) ErrorText(error) else if (!loaded) SettingsLoading()
 }
 
 @Composable
@@ -151,7 +151,7 @@ fun AutomationsPage(
         if (state.loaded && state.items.isEmpty() && state.open == null) Text("No automations yet.", style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3, modifier = Modifier.testTag("automations-empty"))
         for (a in state.items) {
             val id = a.text("id")
-            SettingsSection(null) {
+            de.swovo.opendesk.ui.components.SwipeActionsRow(listOf(de.swovo.opendesk.ui.components.SwipeAction("Delete", de.swovo.opendesk.ui.components.SwipeIcon.Delete, de.swovo.opendesk.ui.components.SwipeTone.Delete, "automation-delete-$id") { deleting = a }), enabled = canWrite, shape = androidx.compose.foundation.shape.RoundedCornerShape(de.swovo.opendesk.ui.theme.OdRadius.Card)) { SettingsSection(null) {
                 SettingsRow(
                     PlainText.clean(a.text("name"), 80), tag = "automation-$id",
                     subtitle = listOfNotNull(triggerTitles[a.text("trigger")] ?: "A trigger", if (!a.flag("enabled")) "Off" else null, "ran ${a.number("run_count") ?: 0} times").joinToString(" · "),
@@ -161,13 +161,12 @@ fun AutomationsPage(
                     TextLink("Edit", { actions.open(id) }, tag = "automation-edit-$id")
                     TextLink(if (a.flag("enabled")) "Turn off" else "Turn on", { run { actions.change(id, mapOf("enabled" to FieldValue.Flag(!a.flag("enabled")))) } }, tag = "automation-toggle-$id")
                     TextLink("Edit rules on the web", onWeb, tag = "automation-rules-web-$id")
-                    TextLink("Delete", { deleting = a }, tag = "automation-delete-$id")
                 }
-            }
+            } }
         }
     }
     deleting?.let { a ->
-        Dialog(onDismissRequest = { deleting = null }) {
+        OdSheet({ deleting = null }) {
             ConfirmPlanContent(
                 ConfirmPlan("Delete this automation?", listOf("The automation “${PlainText.clean(a.text("name"), 40)}” and its rules", "It stops running on new tickets"), "Delete"),
                 { deleting = null; run { actions.delete(a.text("id")) } }, { deleting = null },
@@ -240,6 +239,9 @@ private fun HoursForm(hours: Hours, generation: Int, canWrite: Boolean, onSave: 
         if (holidays.isEmpty() && !canWrite) Text("None", style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3)
         if (canWrite && holidays.size < 100) TextLink("Add a day", { edit = edit.copy(holidays = holidays + Holiday("", "")) }, tag = "holiday-add")
     }
-    (problem ?: submit.error)?.let { ErrorText(it) }
-    if (canWrite) PrimaryButton("Save", { scope.launch { submit.run { onSave(edit, generation)?.let { throw UiMessage(it) } } } }, enabled = changed && problem == null, busy = submit.busy, tag = "hours-save")
+    submit.error?.let { ErrorText(it) }
+    SettingsSaveBar(
+        dirty = canWrite && changed, saving = submit.busy, problem = problem, canSave = problem == null, saveTag = "hours-save",
+        onSave = { scope.launch { submit.run { onSave(edit, generation)?.let { throw UiMessage(it) } } } }, onDiscard = { edit = HoursEdit() },
+    )
 }

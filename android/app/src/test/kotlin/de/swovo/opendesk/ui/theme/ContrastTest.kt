@@ -97,4 +97,26 @@ class ContrastTest {
         assertTrue("toneColor maps the six tones to these text colours", "Tone.Neutral -> c.fg3; Tone.Info -> c.info; Tone.Ok -> c.okText; Tone.Warn -> c.warnText; Tone.Danger -> c.dangerFg; Tone.Violet -> c.violet" in text)
         assertTrue("the pill's tint is 6% of its colour (what the contrast pairs above are computed with)", "background(color.copy(alpha = ${'$'}{PILL_TINT}f))" in text || "background(color.copy(alpha = 0.06f))" in text)
     }
+
+    /** A hue's text colour on its own 10% wash, over every ground a pill, an avatar or a tile sits on, in both themes (the iPhone's palette, `Hues.kt`). */
+    @Test fun everyHueHasFourAndAHalfOnItsOwnWashOverEveryGround() {
+        val misses = mutableListOf<String>()
+        for ((theme, p) in themes) {
+            val dark = theme == "dark"
+            for (hue in Hue.entries) for ((ground, bg) in pillGrounds(p)) {
+                val fg = hue.text(dark)
+                val r = ratio(fg, over(hue.solid(dark), Hue.SOFT, bg))
+                if (r < 4.5) misses += "%s %s on %s = %.2f".format(theme, hue.name, ground, r)
+            }
+        }
+        assertEquals(emptyList<String>(), misses)
+    }
+
+    @Test fun theAvatarHueIsTheIPhonesDjb2OfTheSeed() {
+        // The iPhone: hash = 5381; hash = hash &* 33 &+ byte (64-bit, wrapping); the hue is the list's [hash % 10]. Reference values computed with the same loop.
+        assertEquals(Hue.Violet, avatarHue(""))
+        assertEquals(Hue.Blue, avatarHue("a"))
+        assertEquals(Hue.Green, avatarHue("Ada Lovelace"))
+        assertEquals(Hue.Teal, avatarHue("support@opendesk.sh"))
+    }
 }

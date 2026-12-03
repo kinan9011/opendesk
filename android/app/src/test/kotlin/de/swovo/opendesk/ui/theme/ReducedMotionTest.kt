@@ -70,7 +70,7 @@ class ReducedMotionTest {
         val spinner = sources.filter { it.name != "Busy.kt" }.flatMap { f -> code(f).filter { it.contains("CircularProgressIndicator(") || it.contains("LinearProgressIndicator(") }.map { f.name + ": " + it.trim().take(80) } }
         assertEquals("use Busy() (one place decides what a busy mark does when motion is reduced)", emptyList<String>(), spinner)
         val own = Regex("""animate\w*AsState|AnimatedVisibility|AnimatedContent|rememberInfiniteTransition|animateContentSize|Crossfade|\btween\(|\bspring\(|updateTransition|Animatable\(""")
-        val offenders = sources.filter { it.name != "Busy.kt" && it.name != "Motion.kt" }.flatMap { f -> code(f).filter { own.containsMatchIn(it) }.map { f.name + ": " + it.trim().take(80) } }
+        val offenders = sources.filter { it.name != "Busy.kt" && it.name != "Motion.kt" && it.name != "SwipeActions.kt" }.flatMap { f -> code(f).filter { own.containsMatchIn(it) }.map { f.name + ": " + it.trim().take(80) } }
         assertEquals("a new animation must honour LocalReduceMotion (use Motion.kt) and be added here", emptyList<String>(), offenders)
     }
 }

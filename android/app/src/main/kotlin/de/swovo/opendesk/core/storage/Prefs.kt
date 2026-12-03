@@ -44,6 +44,10 @@ class Prefs(private val store: DataStore<Preferences>, private val allowDevHosts
     suspend fun themeMode(): String = store.data.first()[stringPreferencesKey("appearance.theme")]?.takeIf { it in THEME_MODES } ?: "system"
     suspend fun setThemeMode(mode: String) { if (mode in THEME_MODES) store.edit { it[stringPreferencesKey("appearance.theme")] = mode } }
 
+    /** Which notice about notifications the person put away (`denied` or `ask`): a plain word, nothing about the person. */
+    suspend fun pushNoticeHidden(): String = store.data.first()[stringPreferencesKey("notifications.pushNotice.hidden")] ?: ""
+    suspend fun setPushNoticeHidden(kind: String) { store.edit { it[stringPreferencesKey("notifications.pushNotice.hidden")] = kind } }
+
     suspend fun askedForPush(): Boolean = store.data.first()[askedPushKey] ?: false
     suspend fun setAskedForPush(value: Boolean) { store.edit { it[askedPushKey] = value } }
 

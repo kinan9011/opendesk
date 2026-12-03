@@ -20,6 +20,19 @@ class SafeMarkdownTest {
         assertEquals(MdSpan.Link("e", "https://x.example/p"), s.last())
     }
 
+    @Test fun aTableNeedsItsSeparatorLine() {
+        val b = SafeMarkdown.parse("Before\n\n| Name | Open |\n| --- | :-: |\n| Ada | **3** |\n| Bo |\n\nAfter")
+        assertEquals(3, b.size)
+        val t = b[1] as MdBlock.Table
+        assertEquals(listOf(MdSpan.Text("Name")), t.header[0])
+        assertEquals(2, t.rows.size)
+        assertEquals(listOf(MdSpan.Text("3", bold = true)), t.rows[0][1])
+        assertEquals("a short row stays short", 1, t.rows[1].size)
+        assertTrue(b[2] is MdBlock.Paragraph)
+        // A bar line with no separator under it is only text.
+        assertTrue(SafeMarkdown.parse("| a | b |\n| c | d |").single() is MdBlock.Paragraph)
+    }
+
     @Test fun blocks() {
         val b = SafeMarkdown.parse("# Title\n\npara\n\n- one\n- two\n\n1. a\n2. b\n\n> quoted\n\n```\ncode <b>\nmore\n```")
         assertTrue(b[0] is MdBlock.Heading); assertTrue(b[1] is MdBlock.Paragraph); assertEquals(2, (b[2] as MdBlock.Bullets).items.size); assertEquals(2, (b[3] as MdBlock.Numbered).items.size)

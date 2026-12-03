@@ -1,5 +1,6 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.OdSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.core.settings.ConfirmPlan
 import de.swovo.opendesk.core.settings.PlainText
 import de.swovo.opendesk.core.settings.spec.FieldValue
@@ -65,7 +65,7 @@ fun AiPage(
     val off = features.available == false
     val writable = canWrite && features.available == true && features.error == null
     SettingsPageScaffold("AI", modifier, onBack) {
-        if (features.error != null) ErrorText(features.error) else if (!features.loaded) Text("Loading", style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3)
+        if (features.error != null) ErrorText(features.error) else if (!features.loaded) SettingsLoading()
         if (off) Text("AI is off on this server for this workspace. Nothing here can be changed until it is set up.", style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3, modifier = Modifier.testTag("ai-off"))
         else if (!canWrite) ReadOnlyNote("You can see how AI is set up. Changing it is for admins.")
         features.record?.let { record ->
@@ -116,7 +116,7 @@ private fun ProviderSection(provider: ProviderState, actions: ProviderActions) {
             PrimaryButton("Save the key", { run(actions.save) }, enabled = key.isNotBlank(), busy = submit.busy, tag = "ai-key-save")
         }
     }
-    if (removing) Dialog(onDismissRequest = { removing = false }) {
+    if (removing) OdSheet({ removing = false }) {
         ConfirmPlanContent(
             ConfirmPlan("Remove your provider key?", listOf("The key saved for this workspace", "AI goes back to the instance's provider, and its costs"), "Remove"),
             { removing = false; scope.launch { notice = actions.remove() } }, { removing = false },
@@ -168,7 +168,7 @@ fun IntegrationsPage(
         }
     }
     deleting?.let { i ->
-        Dialog(onDismissRequest = { deleting = null }) {
+        OdSheet({ deleting = null }) {
             ConfirmPlanContent(
                 ConfirmPlan("Disconnect this product?", listOf("The connection “${PlainText.clean(i.text("name"), 40)}”", "Its tools, which Ollie can then no longer use"), "Disconnect"),
                 { deleting = null; run { actions.delete(i.text("id")) } }, { deleting = null },
@@ -201,7 +201,7 @@ fun StarterSpaceSection(state: StarterState, spaces: List<Pair<String, String>>,
             if (state.name != null) TextLink("Remove the starter space", { removing = true }, tag = "starter-remove")
         }
     }
-    if (removing) Dialog(onDismissRequest = { removing = false }) {
+    if (removing) OdSheet({ removing = false }) {
         ConfirmPlanContent(
             ConfirmPlan("Remove the starter space?", listOf("The starter space “${PlainText.clean(state.name, 40)}”", "People who already have a copy keep theirs"), "Remove"),
             { removing = false; scope.launch { notice = actions.remove() } }, { removing = false },

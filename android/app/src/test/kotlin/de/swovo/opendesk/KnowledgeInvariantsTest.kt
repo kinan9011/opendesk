@@ -87,7 +87,7 @@ class KnowledgeInvariantsTest {
         assertEquals(3, Regex("""forWorkspace\(workspaceKey\)""").findAll(glue).count())
         val activity = text(File(root, "MainActivity.kt"))
         assertTrue("a pending link becomes a stamped request only once the account is open", "PendingLink.Decision.Open" in activity && "KnowledgeRequest(it, d)" in activity)
-        for (file in listOf("app/Sections.kt", "MainActivity.kt")) assertTrue("$file stamps what it asks for", "KnowledgeRequest(" in text(File(root, file)))
+        for (file in listOf("app/NotificationsSection.kt", "MainActivity.kt")) assertTrue("$file stamps what it asks for", "KnowledgeRequest(" in text(File(root, file)))
     }
 
     @Test fun theHubIsRestartedByTheScreensAndTheSessionCallbackWhicheverRunsFirst() {

@@ -7,7 +7,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import de.swovo.opendesk.ui.components.Notice
+import de.swovo.opendesk.ui.components.SectionLabel
+import de.swovo.opendesk.ui.theme.OdRadius
+import de.swovo.opendesk.ui.theme.OdType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,12 +52,12 @@ fun KbBodyEditor(markdown: String, onChange: (String) -> Unit, env: RichEnv, doc
     LaunchedEffect(markdown) { if (value.text != markdown) value = TextFieldValue(markdown, TextRange(markdown.length)) }
     Column(modifier.fillMaxWidth().testTag("body-editor"), Arrangement.spacedBy(6.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text(stringResource(R.string.kb_form_body), style = MaterialTheme.typography.labelLarge)
+            SectionLabel(stringResource(R.string.kb_form_body))
             Chip(stringResource(R.string.kb_form_write), !preview, { preview = false }, tag = "body-write")
             Chip(stringResource(R.string.kb_form_preview), preview, { preview = true }, tag = "body-preview")
         }
         if (preview) {
-            if (markdown.isBlank()) Text(stringResource(R.string.kb_form_nothing_to_preview), style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.fg3, modifier = Modifier.testTag("body-preview-empty"))
+            if (markdown.isBlank()) Notice(stringResource(R.string.kb_form_nothing_to_preview), Modifier.testTag("body-preview-empty"))
             else RichHtml(KbMarkdown.toHtml(markdown), docId, env, RichKind.Article)
         } else {
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
@@ -69,7 +73,7 @@ fun KbBodyEditor(markdown: String, onChange: (String) -> Unit, env: RichEnv, doc
                 }
             }
             OutlinedTextField(
-                value, { value = it; if (it.text != markdown) onChange(it.text) }, minLines = 8, textStyle = TextStyle(fontFamily = FontFamily.Monospace),
+                value, { value = it; if (it.text != markdown) onChange(it.text) }, minLines = 8, textStyle = OdType.mono(14f), shape = RoundedCornerShape(OdRadius.Control),
                 placeholder = { Text(stringResource(R.string.kb_form_body_hint)) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp).trackTyping().testTag("body-field"),
             )

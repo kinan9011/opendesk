@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -193,7 +194,7 @@ class AiPagesTest {
     @Test fun aPageThatHasNotBeenReadYetOffersNothingAndDoesNotSayAiIsOff() {
         rule.setContent { OpendeskTheme { AiPage(SpecSingletonState(), ProviderState(loaded = true), true, { _, _ -> null }, providerActions) } }
         rule.onNodeWithTag("ai-off").assertDoesNotExist(); rule.onNodeWithTag("ai-key-field").assertDoesNotExist(); rule.onNodeWithTag("ai-form-save").assertDoesNotExist()
-        rule.onNodeWithText("Loading").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Loading").assertIsDisplayed()
     }
 
     @Test fun aFailedReadIsAnErrorRowAndNeverTheAiOffNote() {

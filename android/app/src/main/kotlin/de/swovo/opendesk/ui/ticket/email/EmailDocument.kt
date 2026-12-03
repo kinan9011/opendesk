@@ -33,6 +33,7 @@ object EmailDocument {
 html,body{margin:0;padding:0;background:transparent;color:${theme.fg};font:15px/1.5 sans-serif;overflow-wrap:anywhere;word-break:break-word}
 a{color:${theme.link}}img{max-width:100%;height:auto}table{max-width:100%}pre{white-space:pre-wrap}
 blockquote{margin:8px 0;padding-left:12px;border-left:3px solid ${theme.quote};color:${theme.quote}}
+[data-type=mention]{background:rgba(59,130,246,.16);color:${theme.link};border-radius:5px;padding:0 .3em}
 $extraCss</style></head><body>$bodyHtml</body></html>"""
 
     private val remote = Regex("""<img\b[^>]*\bsrc\s*=\s*["']?\s*(https?:|//)|url\s*\(|<link\b|@import""", RegexOption.IGNORE_CASE)

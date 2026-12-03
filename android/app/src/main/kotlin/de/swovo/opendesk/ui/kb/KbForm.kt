@@ -25,8 +25,17 @@ import androidx.compose.ui.unit.dp
 import de.swovo.opendesk.R
 import de.swovo.opendesk.core.model.KbCollection
 import de.swovo.opendesk.core.model.KbStatus
-import de.swovo.opendesk.ui.auth.PrimaryButton
-import de.swovo.opendesk.ui.auth.SecondaryButton
+import de.swovo.opendesk.ui.components.InkButton
+import de.swovo.opendesk.ui.components.Notice
+import de.swovo.opendesk.ui.components.SectionLabel
+import de.swovo.opendesk.ui.directory.DetailScreen
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.foundation.shape.RoundedCornerShape
+import de.swovo.opendesk.ui.theme.Hue
+import de.swovo.opendesk.ui.theme.OdRadius
+import de.swovo.opendesk.ui.theme.OdType
+import de.swovo.opendesk.ui.components.OutlineButton
 import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.richhtml.RichEnv
@@ -48,7 +57,7 @@ private fun Field(label: String, value: String, onChange: (String) -> Unit, tag:
     OutlinedTextField(
         value, onChange, label = { Text(label) }, singleLine = singleLine, minLines = if (singleLine) 1 else 3, placeholder = hint?.let { { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = keyboard, autoCorrectEnabled = false),
-        modifier = Modifier.fillMaxWidth().trackTyping().testTag(tag),
+        shape = RoundedCornerShape(OdRadius.Control), modifier = Modifier.fillMaxWidth().trackTyping().testTag(tag),
     )
 }
 
@@ -56,8 +65,8 @@ private fun Field(label: String, value: String, onChange: (String) -> Unit, tag:
 private fun Problems(problems: List<FormProblem>, saveError: String?) {
     val c = OpendeskTheme.colors
     Column(Modifier.testTag("form-problems"), Arrangement.spacedBy(2.dp)) {
-        problems.forEach { Text(it.message, color = c.dangerFg, style = MaterialTheme.typography.bodySmall) }
-        saveError?.let { Text(it, color = c.dangerFg, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("form-save-error")) }
+        problems.forEach { Text(it.message, color = c.dangerFg, style = OdType.footnote) }
+        saveError?.let { Text(it, color = c.dangerFg, style = OdType.footnote, modifier = Modifier.testTag("form-save-error")) }
     }
 }
 
@@ -73,7 +82,7 @@ private fun StatusChips(status: KbStatus, onStatus: (KbStatus) -> Unit) {
 @Composable
 private fun UneditableBody(html: String, docId: String, env: RichEnv, noun: String) {
     Column(Modifier.testTag("body-uneditable"), Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(R.string.kb_edit_on_web_note, noun), style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.fg3)
+        Notice(stringResource(R.string.kb_edit_on_web_note, noun))
         RichHtml(html, docId, env, RichKind.Article)
     }
 }
@@ -84,29 +93,29 @@ fun KbArticleFormContent(
     form: KbArticleForm, onChange: (KbArticleForm) -> Unit, collections: List<KbCollection>, saving: Boolean, saveError: String?, restored: Boolean, env: RichEnv, docId: String, actions: FormActions, modifier: Modifier = Modifier,
 ) {
     val problems = form.problems(collections.map { it.id }.toSet())
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kb-form"), Arrangement.spacedBy(12.dp)) {
+    DetailScreen("Article", actions.onCancel, modifier, tag = "kb-form") { Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
         if (restored) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text(stringResource(R.string.kb_form_draft_restored), style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.fg3, modifier = Modifier.testTag("form-restored"))
+            Notice(stringResource(R.string.kb_form_draft_restored), Modifier.weight(1f).testTag("form-restored"), hue = Hue.Violet)
             actions.onDiscardDraft?.let { ActionChip(stringResource(R.string.kb_form_discard_draft), it, tag = "form-discard-draft") }
         }
-        actions.onDraft?.let { SecondaryButton(stringResource(R.string.kb_draft_with_ollie), it, tag = "form-draft") }
+        actions.onDraft?.let { OutlineButton(stringResource(R.string.kb_draft_with_ollie), it, icon = Icons.Outlined.AutoAwesome, tag = "form-draft") }
         Field(stringResource(R.string.kb_form_title), form.title, { onChange(form.withTitle(it)) }, "form-title")
         Field(stringResource(R.string.kb_form_slug), form.slug, { onChange(form.withSlug(it.lowercase())) }, "form-slug", hint = stringResource(R.string.kb_form_slug_hint))
         Field(stringResource(R.string.kb_form_excerpt), form.excerpt, { onChange(form.copy(excerpt = it)) }, "form-excerpt", singleLine = false)
-        Text(stringResource(R.string.kb_form_collection), style = MaterialTheme.typography.labelLarge)
+        SectionLabel(stringResource(R.string.kb_form_collection))
         Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
             Chip(stringResource(R.string.kb_form_no_collection), form.collectionId == null, { onChange(form.copy(collectionId = null)) }, tag = "form-collection-none")
             collections.forEach { c -> Chip(c.name, form.collectionId == c.id, { onChange(form.copy(collectionId = c.id)) }, tag = "form-collection-${c.id}") }
         }
-        Text(stringResource(R.string.kb_form_status), style = MaterialTheme.typography.labelLarge)
+        SectionLabel(stringResource(R.string.kb_form_status))
         StatusChips(form.status) { onChange(form.copy(status = it)) }
         if (form.bodyEditable) KbBodyEditor(form.markdown, { onChange(form.copy(markdown = it)) }, env, "$docId-preview") else UneditableBody(form.originalHtml, docId, env, stringResource(R.string.kb_articles).lowercase().removeSuffix("s"))
         Problems(problems, saveError)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryButton(stringResource(if (saving) R.string.kb_form_saving else R.string.kb_form_save), actions.onSave, Modifier.weight(1f), enabled = problems.isEmpty() && !saving, tag = "form-save")
-            SecondaryButton(stringResource(R.string.kb_form_cancel), actions.onCancel, Modifier.weight(1f), tag = "form-cancel")
+            InkButton(stringResource(if (saving) R.string.kb_form_saving else R.string.kb_form_save), actions.onSave, Modifier.weight(1f), enabled = problems.isEmpty() && !saving, tag = "form-save")
+            OutlineButton(stringResource(R.string.kb_form_cancel), actions.onCancel, Modifier.weight(1f), tag = "form-cancel")
         }
-    }
+    } }
 }
 
 /** The changelog entry form: title, address, categories, status, the date it carries, the summary and the body. */
@@ -117,22 +126,22 @@ fun ChangelogFormContent(
     val problems = form.problems()
     var category by remember { mutableStateOf("") }
     var categoryProblem by remember { mutableStateOf<String?>(null) }
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).testTag("log-form"), Arrangement.spacedBy(12.dp)) {
+    DetailScreen("Update", actions.onCancel, modifier, tag = "log-form") { Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
         if (restored) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text(stringResource(R.string.kb_form_draft_restored), style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.fg3, modifier = Modifier.testTag("form-restored"))
+            Notice(stringResource(R.string.kb_form_draft_restored), Modifier.weight(1f).testTag("form-restored"), hue = Hue.Violet)
             actions.onDiscardDraft?.let { ActionChip(stringResource(R.string.kb_form_discard_draft), it, tag = "form-discard-draft") }
         }
         Field(stringResource(R.string.kb_form_title), form.title, { onChange(form.withTitle(it)) }, "form-title")
         Field(stringResource(R.string.kb_form_slug), form.slug, { onChange(form.withSlug(it.lowercase())) }, "form-slug", hint = stringResource(R.string.kb_form_slug_hint))
         Field(stringResource(R.string.kb_form_excerpt), form.excerpt, { onChange(form.copy(excerpt = it, excerptEdited = true)) }, "form-excerpt", singleLine = false)
-        Text(stringResource(R.string.kb_form_categories), style = MaterialTheme.typography.labelLarge)
+        SectionLabel(stringResource(R.string.kb_form_categories))
         Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) { form.categories.forEach { c -> ActionChip("$c ×", { onChange(form.removeCategory(c)) }, tag = "form-category-$c", emphasised = true) } }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             OutlinedTextField(category, { category = it; categoryProblem = null }, singleLine = true, label = { Text(stringResource(R.string.kb_form_add_category)) }, modifier = Modifier.weight(1f).trackTyping().testTag("form-category-input"))
             ActionChip(stringResource(R.string.kb_form_add), { val (next, problem) = form.addCategory(category); if (problem == null) { onChange(next); category = "" } else categoryProblem = problem.message }, tag = "form-category-add")
         }
-        categoryProblem?.let { Text(it, color = OpendeskTheme.colors.dangerFg, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("form-category-problem")) }
-        Text(stringResource(R.string.kb_form_status), style = MaterialTheme.typography.labelLarge)
+        categoryProblem?.let { Text(it, color = OpendeskTheme.colors.dangerFg, style = OdType.footnote, modifier = Modifier.testTag("form-category-problem")) }
+        SectionLabel(stringResource(R.string.kb_form_status))
         StatusChips(form.status) { onChange(form.copy(status = it)) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) { Field(stringResource(R.string.kb_form_date), form.date, { onChange(form.withDate(it)) }, "form-date", hint = stringResource(R.string.kb_form_date_hint), keyboard = KeyboardType.Ascii) }
@@ -141,8 +150,8 @@ fun ChangelogFormContent(
         if (form.bodyEditable) KbBodyEditor(form.markdown, { onChange(form.copy(markdown = it)) }, env, "$docId-preview") else UneditableBody(form.originalHtml, docId, env, "update")
         Problems(problems, saveError)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryButton(stringResource(if (saving) R.string.kb_form_saving else R.string.kb_form_save), actions.onSave, Modifier.weight(1f), enabled = problems.isEmpty() && !saving, tag = "form-save")
-            SecondaryButton(stringResource(R.string.kb_form_cancel), actions.onCancel, Modifier.weight(1f), tag = "form-cancel")
+            InkButton(stringResource(if (saving) R.string.kb_form_saving else R.string.kb_form_save), actions.onSave, Modifier.weight(1f), enabled = problems.isEmpty() && !saving, tag = "form-save")
+            OutlineButton(stringResource(R.string.kb_form_cancel), actions.onCancel, Modifier.weight(1f), tag = "form-cancel")
         }
-    }
+    } }
 }

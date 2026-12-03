@@ -211,7 +211,15 @@ class DemoTicketControlsWalkTest {
         done.get()!!.getOrThrow()
     }
 
-    private fun select(vararg ids: String) { for (id in ids) rule.onNodeWithTag("ticket-row-$id").performTouchInput { longClick() }; awaitTag("bulk-bar") }
+    /** A long press opens the row's menu (Select is its first row); once tickets are picked a long press adds the next. */
+    private fun select(vararg ids: String) {
+        for (id in ids) {
+            rule.onNodeWithTag("ticket-row-$id").performTouchInput { longClick() }
+            idle()
+            if (present("row-menu-select")) tap("row-menu-select")
+        }
+        awaitTag("bulk-bar")
+    }
     /** The bar clears its selection when the request has answered; its chips ignore taps until then. */
     private fun bulkDone() {
         try { settle("the bulk request to finish") { !present("bulk-bar") } } catch (e: AssertionError) {
@@ -225,7 +233,7 @@ class DemoTicketControlsWalkTest {
 
     private fun bulkBar() {
         // The default list is the person's own few tickets: the wider "All open" folder has enough to select from.
-        tapNow("scope-title"); awaitTag("scope-picker"); tapNow("scope-folder:open")
+        tapNow("header-menu"); awaitTag("scope-picker"); tapNow("scope-folder:open")
         walk.until(rule, what = "the open folder's rows") { rule.onAllNodes(SemanticsMatcher("a ticket row") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("ticket-row-") == true }).fetchSemanticsNodes().size >= 6 }
         // The rows drawn (a lazy list draws what fits), minus the open ticket: five of them, disjoint for each step.
         val rows = rule.onAllNodes(SemanticsMatcher("a ticket row") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("ticket-row-") == true }).fetchSemanticsNodes()
@@ -282,7 +290,13 @@ class DemoTicketControlsWalkTest {
         /** Drawn actionable nodes with no request behind them. */
         val NO_ROUTE = mapOf(
             "composer-reply" to "opens the composer; local",
+            "kind-side" to "opens the side conversation sheet, whose requests are the side conversation steps; local",
             "ticket-details-toggle" to "shows or hides the pane; local",
+            "chip-status" to "opens the status picker, whose pick is tapped from the details row; local",
+            "chip-priority" to "opens the priority picker, whose pick is tapped from the details row; local",
+            "chip-assignee" to "opens the assignee picker, whose pick is tapped from the details row; local",
+            "chip-team" to "opens the team picker, whose pick is tapped from the details row; local",
+            "chip-add-label" to "opens the label picker, whose pick is tapped in the labels step; local",
             "ticket-back-icon" to "closes the pane on a compact screen; local",
             "composer-from-team" to "which address a reply goes from; only with a personal sender, which the demo has none of",
             "thread-cancel" to "closes the new-thread form; local",

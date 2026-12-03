@@ -1,32 +1,40 @@
 package de.swovo.opendesk.ui.directory
 
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.heading
-import de.swovo.opendesk.ui.components.tap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.swovo.opendesk.R
@@ -41,16 +49,37 @@ import de.swovo.opendesk.core.stores.ContactDetailState
 import de.swovo.opendesk.core.stores.DirectoryListState
 import de.swovo.opendesk.ui.auth.FieldKind
 import de.swovo.opendesk.ui.auth.OdTextField
-import de.swovo.opendesk.ui.auth.PrimaryButton
-import de.swovo.opendesk.ui.auth.SecondaryButton
-import de.swovo.opendesk.ui.components.ActionChip
-import de.swovo.opendesk.ui.components.Chip
+import de.swovo.opendesk.ui.components.Avatar
+import de.swovo.opendesk.ui.components.ChipButton
+import de.swovo.opendesk.ui.components.ChromeScreen
 import de.swovo.opendesk.ui.components.EmptyState
-import de.swovo.opendesk.ui.components.Initials
-import de.swovo.opendesk.ui.components.Pill
-import de.swovo.opendesk.ui.components.Tone
+import de.swovo.opendesk.ui.components.GlassHeaderBar
+import de.swovo.opendesk.ui.components.Hairline
+import de.swovo.opendesk.ui.components.HeaderPrimaryButton
+import de.swovo.opendesk.ui.components.HeaderSearch
+import de.swovo.opendesk.ui.components.InkButton
+import de.swovo.opendesk.ui.components.LabelChip
+import de.swovo.opendesk.ui.components.LocalTabBarInset
+import de.swovo.opendesk.ui.components.MenuGroup
+import de.swovo.opendesk.ui.components.MenuItems
+import de.swovo.opendesk.ui.components.MenuRow
+import de.swovo.opendesk.ui.components.MenuTone
+import de.swovo.opendesk.ui.components.Notice
+import de.swovo.opendesk.ui.components.OdSheet
+import de.swovo.opendesk.ui.components.OutlineButton
+import de.swovo.opendesk.ui.components.Panel
+import de.swovo.opendesk.ui.components.Segment
+import de.swovo.opendesk.ui.components.Segmented
+import de.swovo.opendesk.ui.components.SectionLabel
+import de.swovo.opendesk.ui.components.SheetHeader
+import de.swovo.opendesk.ui.components.SkeletonRows
+import de.swovo.opendesk.ui.components.StatusPill
+import de.swovo.opendesk.ui.components.TonePill
+import de.swovo.opendesk.ui.components.tap
+import de.swovo.opendesk.ui.theme.Hue
+import de.swovo.opendesk.ui.theme.OdRadius
+import de.swovo.opendesk.ui.theme.OdType
 import de.swovo.opendesk.ui.theme.OpendeskTheme
-import de.swovo.opendesk.ui.theme.Radius
 import de.swovo.opendesk.ui.ticket.email.LinkAction
 import de.swovo.opendesk.ui.ticket.email.LinkPolicy
 import kotlinx.serialization.json.JsonPrimitive
@@ -58,69 +87,75 @@ import kotlinx.serialization.json.JsonPrimitive
 /** Which list the directory shows. */
 enum class DirectoryTab { People, Companies }
 
-/** A row of the contacts list. Names come from the API (already cleaned there); they are only ever shown. */
+/** A row of the contacts list (`ContactRow` of the iPhone). Names come from the API (already cleaned there); they are only ever shown. */
 @Composable
 fun ContactRow(contact: Contact, selected: Boolean, onClick: () -> Unit) {
     val c = OpendeskTheme.colors
-    Row(
-        Modifier.fillMaxWidth().tap(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("contact-row-${contact.id}"),
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-    ) {
-        Initials(contact.displayName)
-        Column(Modifier.weight(1f)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(contact.displayName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (contact.blocked) Pill(stringResource(R.string.dir_blocked), Tone.Danger)
-            }
-            val sub = listOfNotNull(contact.company?.name?.takeIf { it.isNotEmpty() }, contact.email).joinToString(" · ")
-            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = c.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    ListRow(selected = selected, tag = "contact-row-${contact.id}", onClick = onClick, leading = { Avatar(contact.displayName, size = 38.dp, seed = contact.id, modifier = Modifier.alpha(if (contact.blocked) 0.55f else 1f)) }) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(contact.displayName, style = OdType.text(15.5f, FontWeight.SemiBold, -0.01f), color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (contact.blocked) TonePill(stringResource(R.string.dir_blocked), Hue.Red)
         }
+        val sub = listOfNotNull(contact.company?.name?.takeIf { it.isNotEmpty() }, contact.email).joinToString(" · ")
+        if (sub.isNotEmpty()) Text(sub, style = OdType.footnote, color = c.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
+/** A row of the companies list: a soft square logo, the domain in mono, the head count at the end. */
 @Composable
 fun CompanyRow(company: Company, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().tap(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("company-row-${company.id}"),
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-    ) {
-        Initials(company.name)
-        Column(Modifier.weight(1f)) {
-            Text(company.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (company.domain.isNotEmpty()) Text(company.domain, style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val c = OpendeskTheme.colors
+    ListRow(tag = "company-row-${company.id}", onClick = onClick, leading = { Avatar(company.name, size = 38.dp, seed = company.id) }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(company.name, style = OdType.text(15.5f, FontWeight.SemiBold, -0.01f), color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (company.contactCount > 0) Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Person, contentDescription = null, tint = c.fg3, modifier = Modifier.size(11.dp))
+                Text("${company.contactCount}", style = OdType.mono(11.5f), color = c.fg3)
+            }
         }
-        Text("${company.contactCount}", style = MaterialTheme.typography.labelSmall, color = OpendeskTheme.colors.fg3)
+        if (company.domain.isNotEmpty()) Text(company.domain, style = OdType.mono(12.5f), color = c.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** The list pane: the tab, a search field, the rows, a load-more row. */
+/**
+ * The list pane (`ContactsListView`): the glass header with the count and a search, People and Companies as a segmented control on
+ * the grey, the rows on the white panel with a hairline under each, a load-more row, and pull to refresh where [onRefresh] is given.
+ */
 @Composable
 fun <T> DirectoryListPane(
     tab: DirectoryTab, onTab: (DirectoryTab) -> Unit,
     state: DirectoryListState<T>, onSearch: (String) -> Unit, onLoadMore: () -> Unit, onRetry: () -> Unit, onNew: (() -> Unit)?,
-    key: (T) -> String, row: @Composable (T) -> Unit,
+    key: (T) -> String, onRefresh: (suspend () -> Unit)? = null, row: @Composable (T) -> Unit,
 ) {
     var query by remember { mutableStateOf(state.search) }
-    Column(Modifier.fillMaxSize().testTag("directory-list")) {
-        Text(stringResource(R.string.nav_contacts), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 10.dp).semantics { heading() })
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Chip(stringResource(R.string.dir_people), tab == DirectoryTab.People, { onTab(DirectoryTab.People) }, tag = "tab-people")
-            Chip(stringResource(R.string.dir_companies), tab == DirectoryTab.Companies, { onTab(DirectoryTab.Companies) }, tag = "tab-companies")
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
-                if (onNew != null) ActionChip(stringResource(if (tab == DirectoryTab.People) R.string.dir_new_contact else R.string.dir_new_company), onNew, tag = "directory-new")
+    val c = OpendeskTheme.colors
+    val inset = if (tab == DirectoryTab.People) 66.dp else 66.dp
+    ChromeScreen(
+        header = {
+            Column(Modifier.testTag("directory-list")) {
+                GlassHeaderBar(
+                    title = stringResource(R.string.nav_contacts),
+                    subtitle = if (state.loadedOnce && state.items.isNotEmpty()) "${state.items.size}${if (state.nextCursor != null) "+" else ""} ${if (tab == DirectoryTab.People) "people" else "companies"}" else null,
+                    search = HeaderSearch(query, { query = it; onSearch(it) }, stringResource(R.string.dir_search)),
+                    trailing = { if (onNew != null) HeaderPrimaryButton(Icons.Filled.Add, stringResource(if (tab == DirectoryTab.People) R.string.dir_new_contact else R.string.dir_new_company), onNew, tag = "directory-new") },
+                )
+                Segmented(
+                    listOf(Segment(stringResource(R.string.dir_people), tag = "tab-people"), Segment(stringResource(R.string.dir_companies), tag = "tab-companies")),
+                    tab.ordinal, { onTab(DirectoryTab.entries[it]) }, Modifier.padding(horizontal = 16.dp),
+                )
             }
-        }
-        OutlinedTextField(
-            query, { query = it; onSearch(it) }, singleLine = true, placeholder = { Text(stringResource(R.string.dir_search)) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("directory-search"),
-        )
+        },
+    ) {
         when {
-            state.error != null && state.items.isEmpty() -> EmptyState(state.error, "", action = { SecondaryButton(stringResource(R.string.action_try_again), onRetry, tag = "directory-retry") })
-            state.loadedOnce && state.items.isEmpty() -> if (state.isFiltered) EmptyState(stringResource(R.string.dir_filtered_title), stringResource(R.string.dir_filtered_body))
-                else EmptyState(stringResource(R.string.dir_empty_title), stringResource(R.string.dir_empty_body))
-            else -> LazyColumn(Modifier.fillMaxSize()) {
-                items(state.items, key = key) { item -> row(item); HorizontalDivider(color = OpendeskTheme.colors.line) }
-                if (state.nextCursor != null) item { SecondaryButton(stringResource(R.string.dir_load_more), onLoadMore, Modifier.padding(16.dp), tag = "directory-more") }
+            !state.loadedOnce && state.error == null -> SkeletonRows()
+            state.error != null && state.items.isEmpty() -> EmptyState(state.error, "", icon = Icons.Outlined.Group, action = { OutlineButton(stringResource(R.string.action_try_again), onRetry, fullWidth = false, height = 38.dp, tag = "directory-retry") })
+            state.loadedOnce && state.items.isEmpty() -> if (state.isFiltered) EmptyState(stringResource(R.string.dir_filtered_title), stringResource(R.string.dir_filtered_body), icon = Icons.Outlined.Search)
+                else EmptyState(stringResource(R.string.dir_empty_title), stringResource(R.string.dir_empty_body), icon = Icons.Outlined.Group)
+            else -> PullRefresh(onRefresh) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LocalTabBarInset.current + 16.dp)) {
+                    items(state.items, key = key) { item -> row(item); Hairline(inset = inset) }
+                    if (state.nextCursor != null) item { OutlineButton(stringResource(R.string.dir_load_more), onLoadMore, Modifier.padding(16.dp), height = 40.dp, tag = "directory-more") }
+                }
             }
         }
     }
@@ -140,11 +175,12 @@ class DetailActions(
     val onRemovePhoto: (() -> Unit)? = null,
 )
 
+/** A titled card of a record: the small grey heading above, the content in a white panel. */
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
-        Text(title, style = MaterialTheme.typography.labelMedium, color = OpendeskTheme.colors.fg3)
-        content()
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+        SectionLabel(title)
+        Panel { Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(6.dp)) { content() } }
     }
 }
 
@@ -152,56 +188,77 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 @Composable
 private fun PhotoRow(actions: DetailActions, hasPhoto: Boolean, kind: String) {
     val photo = actions.onPhoto ?: return
-    Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(4.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(stringResource(R.string.dir_photo_change), style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.info, modifier = Modifier.tap { photo() }.testTag("$kind-photo"))
-            if (hasPhoto && actions.onRemovePhoto != null) Text(stringResource(R.string.dir_photo_remove), style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.info, modifier = Modifier.tap { actions.onRemovePhoto.invoke() }.testTag("$kind-photo-remove"))
+    Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChipButton(stringResource(R.string.dir_photo_change), photo, tag = "$kind-photo")
+            if (hasPhoto && actions.onRemovePhoto != null) ChipButton(stringResource(R.string.dir_photo_remove), { actions.onRemovePhoto.invoke() }, tag = "$kind-photo-remove")
         }
-        Text(stringResource(R.string.dir_photo_where), style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.fg3)
+        Text(stringResource(R.string.dir_photo_where), style = OdType.footnote, color = OpendeskTheme.colors.fg3, textAlign = TextAlign.Center)
     }
 }
 
 /** An address or number as a tap that goes through [LinkPolicy] (decoded once, strict) and never builds an intent from the text itself. */
 @Composable
 private fun LinkText(label: String, scheme: String, onLink: (LinkAction) -> Unit, tag: String) {
-    Text(label, style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.info, modifier = Modifier.tap { onLink(LinkPolicy.decide("$scheme:$label")) }.testTag(tag))
+    Text(label, style = OdType.body, color = OpendeskTheme.colors.info, modifier = Modifier.tap { onLink(LinkPolicy.decide("$scheme:$label")) }.testTag(tag))
+}
+
+/** The top of a record: a 64 dp picture, the name at 22 SemiBold and a line under it. */
+@Composable
+private fun Hero(name: String, seed: String, subtitle: String?, blocked: Boolean = false) {
+    val c = OpendeskTheme.colors
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+        Avatar(name, size = 64.dp, seed = seed)
+        Text(name, style = OdType.text(22f, FontWeight.SemiBold, -0.02f), color = c.fg, textAlign = TextAlign.Center)
+        if (!subtitle.isNullOrEmpty()) Text(subtitle, style = OdType.mono(12.5f), color = c.fg3, textAlign = TextAlign.Center)
+        if (blocked) TonePill(stringResource(R.string.dir_blocked), Hue.Red)
+    }
 }
 
 @Composable
-fun ContactDetailContent(state: ContactDetailState, canWrite: Boolean, actions: DetailActions, nowMs: Long = 0L) {
+private fun ErrorNotice(text: String) {
+    Notice(text, Modifier.padding(horizontal = 16.dp).testTag("directory-notice"), hue = Hue.Red)
+}
+
+@Composable
+fun ContactDetailContent(state: ContactDetailState, canWrite: Boolean, actions: DetailActions, nowMs: Long = 0L, onBack: (() -> Unit)? = null) {
     val c = state.contact
     when {
-        state.gone -> EmptyState(stringResource(R.string.dir_gone_title), stringResource(R.string.dir_gone_body))
-        c == null -> if (state.error != null) EmptyState(state.error, "") else Unit
-        else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("contact-detail")) {
-            Row(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Initials(c.displayName, size = 48.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(c.displayName, style = MaterialTheme.typography.titleMedium)
-                    if (c.blocked) Pill(stringResource(R.string.dir_blocked), Tone.Danger)
-                }
-            }
+        state.gone -> DetailScreen("", onBack) { EmptyState(stringResource(R.string.dir_gone_title), stringResource(R.string.dir_gone_body), icon = Icons.Outlined.Person) }
+        c == null -> if (state.error != null) DetailScreen("", onBack) { EmptyState(state.error, "", icon = Icons.Outlined.Person) } else Unit
+        else -> DetailScreen(c.displayName, onBack, tag = "contact-detail") {
+            Hero(c.displayName, c.id, c.company?.name?.takeIf { it.isNotEmpty() }, c.blocked)
             if (canWrite) PhotoRow(actions, c.avatarUrl != null, "contact")
-            state.notice?.let { Text(it, color = OpendeskTheme.colors.dangerFg, modifier = Modifier.padding(horizontal = 16.dp).testTag("directory-notice")) }
+            state.notice?.let { ErrorNotice(it) }
             Section(stringResource(R.string.dir_email)) {
                 c.email?.let { LinkText(it, "mailto", actions.onLink, "contact-email") }
                 if (c.emails.isNotEmpty()) c.emails.forEach { LinkText(it, "mailto", actions.onLink, "contact-extra-email") }
             }
             if (c.phone.isNotEmpty()) Section(stringResource(R.string.dir_phone)) { LinkText(c.phone, "tel", actions.onLink, "contact-phone") }
             c.company?.takeIf { it.id.isNotEmpty() }?.let { co ->
-                Section(stringResource(R.string.dir_company)) { Text(co.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.tap { actions.onOpenCompany(co.id) }.testTag("contact-company")) }
+                Section(stringResource(R.string.dir_company)) {
+                    Row(Modifier.fillMaxWidth().tap { actions.onOpenCompany(co.id) }.testTag("contact-company"), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                        Avatar(co.name, size = 28.dp, seed = co.id)
+                        Text(co.name, style = OdType.body, color = OpendeskTheme.colors.fg)
+                    }
+                }
             }
-            if (c.tags.isNotEmpty()) Section(stringResource(R.string.dir_labels)) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { c.tags.forEach { Pill(it.name) } } }
-            if (c.notes.isNotEmpty()) Section(stringResource(R.string.dir_notes)) { Text(c.notes, style = MaterialTheme.typography.bodyMedium) }
+            if (c.tags.isNotEmpty()) Section(stringResource(R.string.dir_labels)) { ChipFlow { c.tags.forEach { LabelChip(it.name, tagHue(it.color, it.name)) } } }
+            if (c.notes.isNotEmpty()) Section(stringResource(R.string.dir_notes)) { Text(c.notes, style = OdType.body, color = OpendeskTheme.colors.fg) }
             FieldValues(state.fields, c.fields)
             Section(stringResource(R.string.dir_tickets)) {
-                if (state.tickets.isEmpty()) Text(stringResource(R.string.dir_no_tickets), color = OpendeskTheme.colors.fg3, style = MaterialTheme.typography.bodySmall)
-                state.tickets.forEach { t -> TicketLine(t) { actions.onOpenTicket(t.id) } }
+                if (state.tickets.isEmpty()) Text(stringResource(R.string.dir_no_tickets), color = OpendeskTheme.colors.fg3, style = OdType.footnote)
+                state.tickets.forEachIndexed { i, t -> if (i > 0) Hairline(); TicketLine(t) { actions.onOpenTicket(t.id) } }
             }
-            if (canWrite) Row(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
-                SecondaryButton(stringResource(R.string.action_edit), actions.onEdit, tag = "contact-edit")
-                SecondaryButton(stringResource(if (c.blocked) R.string.dir_unblock else R.string.dir_block), { actions.onBlock(!c.blocked) }, tag = "contact-block")
-                SecondaryButton(stringResource(R.string.dir_delete), actions.onDelete, tag = "contact-delete")
+            if (canWrite) {
+                val rows = listOf(
+                    Triple(stringResource(R.string.action_edit), Icons.Outlined.Edit, "contact-edit") to actions.onEdit,
+                    Triple(stringResource(if (c.blocked) R.string.dir_unblock else R.string.dir_block), Icons.Outlined.Block, "contact-block") to { actions.onBlock(!c.blocked) },
+                    Triple(stringResource(R.string.dir_delete), Icons.Outlined.Delete, "contact-delete") to actions.onDelete,
+                )
+                MenuGroup(null) {
+                    MenuItems(rows) { (r, go) -> MenuRow(r.first, icon = r.second, tone = if (r.third == "contact-delete") MenuTone.Danger else MenuTone.Neutral, tag = r.third, onClick = go) }
+                }
             }
         }
     }
@@ -209,99 +266,106 @@ fun ContactDetailContent(state: ContactDetailState, canWrite: Boolean, actions: 
 
 @Composable
 private fun TicketLine(t: Ticket, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().tap(onClick = onClick).padding(vertical = 4.dp).testTag("directory-ticket-${t.id}"), Arrangement.spacedBy(8.dp)) {
-        Text("#${t.number}", style = MaterialTheme.typography.labelSmall, color = OpendeskTheme.colors.fg3)
-        Text(t.displaySubject, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Pill(t.status.title)
+    Row(Modifier.fillMaxWidth().tap(onClick = onClick).padding(vertical = 4.dp).testTag("directory-ticket-${t.id}"), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Text("#${t.number}", style = OdType.mono(11.5f), color = OpendeskTheme.colors.fg3)
+        Text(t.displaySubject, style = OdType.callout, color = OpendeskTheme.colors.fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        StatusPill(t.status)
     }
 }
 
 @Composable
 private fun FieldValues(defs: List<CustomFieldDef>, values: kotlinx.serialization.json.JsonObject) {
     val shown = defs.mapNotNull { d -> (values[d.key] as? JsonPrimitive)?.content?.takeIf { it.isNotEmpty() }?.let { d to it } }
-    shown.forEach { (d, v) -> Section(d.name.ifEmpty { d.key }) { Text(v, style = MaterialTheme.typography.bodyMedium) } }
+    shown.forEach { (d, v) -> Section(d.name.ifEmpty { d.key }) { Text(v, style = OdType.body, color = OpendeskTheme.colors.fg) } }
 }
 
 @Composable
-fun CompanyDetailContent(state: CompanyDetailState, canWrite: Boolean, actions: DetailActions) {
+fun CompanyDetailContent(state: CompanyDetailState, canWrite: Boolean, actions: DetailActions, onBack: (() -> Unit)? = null) {
     val c = state.company
     when {
-        state.gone -> EmptyState(stringResource(R.string.dir_gone_title), stringResource(R.string.dir_gone_body))
-        c == null -> if (state.error != null) EmptyState(state.error, "") else Unit
-        else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("company-detail")) {
-            Row(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Initials(c.name, size = 48.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(c.name, style = MaterialTheme.typography.titleMedium)
-                    if (c.domain.isNotEmpty()) Text(c.domain, style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.fg3)
-                }
-            }
+        state.gone -> DetailScreen("", onBack) { EmptyState(stringResource(R.string.dir_gone_title), stringResource(R.string.dir_gone_body), icon = Icons.Outlined.Group) }
+        c == null -> if (state.error != null) DetailScreen("", onBack) { EmptyState(state.error, "", icon = Icons.Outlined.Group) } else Unit
+        else -> DetailScreen(c.name, onBack, tag = "company-detail") {
+            Hero(c.name, c.id, c.domain.takeIf { it.isNotEmpty() })
             if (canWrite) PhotoRow(actions, c.avatarUrl != null, "company")
-            state.notice?.let { Text(it, color = OpendeskTheme.colors.dangerFg, modifier = Modifier.padding(horizontal = 16.dp).testTag("directory-notice")) }
-            if (c.tags.isNotEmpty()) Section(stringResource(R.string.dir_labels)) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { c.tags.forEach { Pill(it.name) } } }
-            if (c.notes.isNotEmpty()) Section(stringResource(R.string.dir_notes)) { Text(c.notes, style = MaterialTheme.typography.bodyMedium) }
+            state.notice?.let { ErrorNotice(it) }
+            if (c.tags.isNotEmpty()) Section(stringResource(R.string.dir_labels)) { ChipFlow { c.tags.forEach { LabelChip(it.name, tagHue(it.color, it.name)) } } }
+            if (c.notes.isNotEmpty()) Section(stringResource(R.string.dir_notes)) { Text(c.notes, style = OdType.body, color = OpendeskTheme.colors.fg) }
             FieldValues(state.fields, c.fields)
             Section(stringResource(R.string.dir_people_of)) {
-                state.people.forEach { p -> Text(p.displayName, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().tap { actions.onOpenContact(p.id) }.padding(vertical = 6.dp).testTag("company-person-${p.id}")) }
+                state.people.forEachIndexed { i, p ->
+                    if (i > 0) Hairline(inset = 38.dp)
+                    Row(Modifier.fillMaxWidth().tap { actions.onOpenContact(p.id) }.padding(vertical = 2.dp).testTag("company-person-${p.id}"), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                        Avatar(p.displayName, size = 28.dp, seed = p.id)
+                        Text(p.displayName, style = OdType.body, color = OpendeskTheme.colors.fg)
+                    }
+                }
             }
-            if (canWrite) Row(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
-                SecondaryButton(stringResource(R.string.action_edit), actions.onEdit, tag = "company-edit")
-                SecondaryButton(stringResource(R.string.dir_delete), actions.onDelete, tag = "company-delete")
+            if (canWrite) {
+                val rows = listOf(
+                    Triple(stringResource(R.string.action_edit), Icons.Outlined.Edit, "company-edit") to actions.onEdit,
+                    Triple(stringResource(R.string.dir_delete), Icons.Outlined.Delete, "company-delete") to actions.onDelete,
+                )
+                MenuGroup(null) {
+                    MenuItems(rows) { (r, go) -> MenuRow(r.first, icon = r.second, tone = if (r.third == "company-delete") MenuTone.Danger else MenuTone.Neutral, tag = r.third, onClick = go) }
+                }
             }
         }
     }
 }
 
 /**
- * The edit form of a contact or a company. [values] is the unsent text (held in memory by the app, never saved state); the
- * form reports each change and builds the patch only from what differs from the record.
+ * The edit form of a contact or a company, the body of a sheet (the host wraps it in an `OdSheet`). [values] is the unsent text (held in
+ * memory by the app, never saved state); the form reports each change and builds the patch only from what differs from the record.
  */
 @Composable
 fun EditContent(
     title: String, entityIsContact: Boolean, values: Map<String, String>, fields: List<CustomFieldDef>, labels: List<Tag>, chosenLabels: Set<String>,
     busy: Boolean, notice: String?, onChange: (String, String) -> Unit, onLabel: (String) -> Unit, onSave: () -> Unit, onCancel: () -> Unit,
 ) {
-    Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(Radius.Panel), color = OpendeskTheme.colors.raised, modifier = Modifier.testTag("directory-edit")) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            OdTextField(stringResource(R.string.dir_name), values["name"].orEmpty(), { onChange("name", it) }, FieldKind.Name, tag = "edit-name")
+    val c = OpendeskTheme.colors
+    Column(Modifier.fillMaxWidth().testTag("directory-edit")) {
+        SheetHeader(title, onClose = onCancel)
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
+            OdTextField(stringResource(R.string.dir_name), values["name"].orEmpty(), { onChange("name", it) }, FieldKind.Name, Modifier.fillMaxWidth(), tag = "edit-name")
             if (entityIsContact) {
-                OdTextField(stringResource(R.string.dir_email), values["email"].orEmpty(), { onChange("email", it) }, FieldKind.Email, tag = "edit-email")
-                OdTextField(stringResource(R.string.dir_phone), values["phone"].orEmpty(), { onChange("phone", it) }, FieldKind.Address, tag = "edit-phone")
+                OdTextField(stringResource(R.string.dir_email), values["email"].orEmpty(), { onChange("email", it) }, FieldKind.Email, Modifier.fillMaxWidth(), tag = "edit-email")
+                OdTextField(stringResource(R.string.dir_phone), values["phone"].orEmpty(), { onChange("phone", it) }, FieldKind.Address, Modifier.fillMaxWidth(), tag = "edit-phone")
             } else {
-                OdTextField(stringResource(R.string.dir_domain), values["domain"].orEmpty(), { onChange("domain", it) }, FieldKind.Address, tag = "edit-domain")
+                OdTextField(stringResource(R.string.dir_domain), values["domain"].orEmpty(), { onChange("domain", it) }, FieldKind.Address, Modifier.fillMaxWidth(), tag = "edit-domain")
             }
-            OutlinedTextField(values["notes"].orEmpty(), { onChange("notes", it) }, label = { Text(stringResource(R.string.dir_notes)) }, minLines = 2, modifier = Modifier.fillMaxWidth().testTag("edit-notes"))
+            OutlinedTextField(values["notes"].orEmpty(), { onChange("notes", it) }, label = { Text(stringResource(R.string.dir_notes)) }, minLines = 2, shape = RoundedCornerShape(OdRadius.Control), modifier = Modifier.fillMaxWidth().testTag("edit-notes"))
             fields.forEach { d ->
                 val key = "field:${d.key}"
                 val v = values[key].orEmpty()
                 when {
-                    !editable(d) -> Text("${d.name.ifEmpty { d.key }}: ${v.ifEmpty { "-" }}", style = MaterialTheme.typography.bodySmall, color = OpendeskTheme.colors.fg3, modifier = Modifier.testTag("edit-field-readonly-${d.key}"))
+                    !editable(d) -> Text("${d.name.ifEmpty { d.key }}: ${v.ifEmpty { "-" }}", style = OdType.footnote, color = c.fg3, modifier = Modifier.testTag("edit-field-readonly-${d.key}"))
                     d.type == "checkbox" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        de.swovo.opendesk.ui.components.SelectBox(v == "true", { onChange(key, if (it) "true" else "false") }, d.name.ifEmpty { d.key }, tag = "edit-field-${d.key}"); Text(d.name.ifEmpty { d.key })
+                        de.swovo.opendesk.ui.components.SelectBox(v == "true", { onChange(key, if (it) "true" else "false") }, d.name.ifEmpty { d.key }, tag = "edit-field-${d.key}"); Text(d.name.ifEmpty { d.key }, style = OdType.body, color = c.fg)
                     }
                     d.type == "select" -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(d.name.ifEmpty { d.key }, style = MaterialTheme.typography.labelSmall, color = OpendeskTheme.colors.fg3)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { d.options.forEach { o -> Chip(o.label.ifEmpty { o.id }, v == o.id, { onChange(key, if (v == o.id) "" else o.id) }, tag = "edit-field-${d.key}-${o.id}") } }
+                        SectionLabel(d.name.ifEmpty { d.key })
+                        ChipFlow { d.options.forEach { o -> de.swovo.opendesk.ui.components.Chip(o.label.ifEmpty { o.id }, v == o.id, { onChange(key, if (v == o.id) "" else o.id) }, tag = "edit-field-${d.key}-${o.id}") } }
                     }
                     d.type == "multiselect" -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(d.name.ifEmpty { d.key }, style = MaterialTheme.typography.labelSmall, color = OpendeskTheme.colors.fg3)
+                        SectionLabel(d.name.ifEmpty { d.key })
                         val chosen = v.split(',').filter { it.isNotBlank() }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { d.options.forEach { o -> Chip(o.label.ifEmpty { o.id }, o.id in chosen, { onChange(key, (if (o.id in chosen) chosen - o.id else chosen + o.id).joinToString(",")) }, tag = "edit-field-${d.key}-${o.id}") } }
+                        ChipFlow { d.options.forEach { o -> de.swovo.opendesk.ui.components.Chip(o.label.ifEmpty { o.id }, o.id in chosen, { onChange(key, (if (o.id in chosen) chosen - o.id else chosen + o.id).joinToString(",")) }, tag = "edit-field-${d.key}-${o.id}") } }
                     }
                     else -> OutlinedTextField(
                         v, { onChange(key, it) }, label = { Text(d.name.ifEmpty { d.key } + if (d.type == "date") " (YYYY-MM-DD)" else "") }, singleLine = true, isError = d.key in problems(values, listOf(d)),
+                        shape = RoundedCornerShape(OdRadius.Control),
                         // A number is typed on a number keyboard; the app has no spinner.
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = if (d.type == "number") androidx.compose.ui.text.input.KeyboardType.Decimal else androidx.compose.ui.text.input.KeyboardType.Text),
                         modifier = Modifier.fillMaxWidth().testTag("edit-field-${d.key}"),
                     )
                 }
             }
-            if (labels.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { labels.forEach { Chip(it.name, it.name in chosenLabels, { onLabel(it.name) }, tag = "edit-label-${it.id}") } }
-            notice?.let { Text(it, color = OpendeskTheme.colors.dangerFg, style = MaterialTheme.typography.bodySmall) }
+            if (labels.isNotEmpty()) ChipFlow { labels.forEach { de.swovo.opendesk.ui.components.Chip(it.name, it.name in chosenLabels, { onLabel(it.name) }, tag = "edit-label-${it.id}") } }
+            notice?.let { Notice(it, hue = Hue.Red) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton(stringResource(R.string.action_cancel), onCancel, Modifier.weight(1f), tag = "edit-cancel")
-                PrimaryButton(stringResource(R.string.action_save), onSave, Modifier.weight(1f), busy = busy, tag = "edit-save")
+                OutlineButton(stringResource(R.string.action_cancel), onCancel, Modifier.weight(1f), tag = "edit-cancel")
+                InkButton(stringResource(R.string.action_save), onSave, Modifier.weight(1f), busy = busy, tag = "edit-save")
             }
         }
     }

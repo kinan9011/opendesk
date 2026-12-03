@@ -18,6 +18,7 @@ import androidx.compose.material3.adaptive.layout.calculateThreePaneScaffoldValu
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,6 +30,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import de.swovo.opendesk.core.realtime.PresenceViewer
+import de.swovo.opendesk.ui.components.OdSheet
+import de.swovo.opendesk.ui.components.PickerDialog
+import de.swovo.opendesk.ui.components.SheetHeader
 import de.swovo.opendesk.R
 import de.swovo.opendesk.core.model.Folder
 import de.swovo.opendesk.core.model.InboxFilters
@@ -42,7 +47,6 @@ import de.swovo.opendesk.core.model.TicketPatch
 import de.swovo.opendesk.core.model.TicketStatus
 import de.swovo.opendesk.core.stores.BulkSelection
 import de.swovo.opendesk.ui.components.ConfirmContent
-import de.swovo.opendesk.ui.components.PickerContent
 import de.swovo.opendesk.ui.components.PickerOption
 import kotlinx.coroutines.launch
 import de.swovo.opendesk.core.model.TicketSort
@@ -115,6 +119,9 @@ fun InboxHost(
     bulk: InboxBulk = InboxBulk(),
     meId: String? = null,
     newTicket: NewTicketUi? = null,
+    canWrite: Boolean = true,
+    rowActions: InboxRowActions? = null,
+    presence: Map<String, List<PresenceViewer>> = emptyMap(),
     chatBanner: @Composable (open: (String) -> Unit) -> Unit = {},
     detail: @Composable (ticketId: String, layout: InboxLayout, close: () -> Unit, open: (String) -> Unit) -> Unit,
 ) {
@@ -130,6 +137,10 @@ fun InboxHost(
     fun open(id: String?) { openId = id; if (id != null) cursor = id; onSelectedTicket(id) }
 
     var selection by remember { mutableStateOf(BulkSelection()) }
+    // Picking tickets is a mode of its own: it starts from a row's menu or the summary strip and ends with its close button.
+    var selectMode by remember { mutableStateOf(false) }
+    var searchRequest by remember { mutableIntStateOf(0) }
+    val selecting = selectMode || selection.isActive
     var bulkPicker by remember { mutableStateOf<BulkPicker?>(null) }
     var confirm by remember { mutableStateOf<BulkRequest?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -137,6 +148,8 @@ fun InboxHost(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     androidx.compose.runtime.LaunchedEffect(state.tickets) { selection = selection.prune(state.tickets.map { it.id }) }
     var dialog by remember { mutableStateOf<String?>(null) }
+    /** What the palette opens with: the text of the list's search when "Search everywhere" opened it. */
+    var paletteSeed by remember { mutableStateOf("") }
     var detailFocused by remember { mutableStateOf(false) }
     val typing = rememberTypingTracker()
     val shortcuts = remember { Shortcuts() }
@@ -152,7 +165,7 @@ fun InboxHost(
         openId?.let { ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.Detail, it) } ?: ThreePaneScaffoldDestinationItem<String>(ListDetailPaneScaffoldRole.List),
     )
     BackHandler(enabled = openId != null && layout == InboxLayout.Compact) { open(null) }
-    BackHandler(enabled = selection.isActive) { selection = selection.clear() }
+    BackHandler(enabled = selecting) { selectMode = false; selection = selection.clear() }
 
     fun submit(request: BulkRequest, confirmed: Boolean = false) {
         if (request.needsConfirm && !confirmed) { confirm = request; return }
@@ -160,7 +173,7 @@ fun InboxHost(
             busy = true
             notice = bulk.run(request)
             busy = false
-            if (notice == null) selection = selection.clear()
+            if (notice == null) { selection = selection.clear(); selectMode = false }
         }
     }
 
@@ -180,11 +193,11 @@ fun InboxHost(
             ShortcutAction.OpenTicket -> { (cursor ?: state.tickets.firstOrNull()?.id)?.let { open(it) }; true }
             ShortcutAction.ToggleSelect -> { target?.let { selection = selection.toggle(it) }; true }
             ShortcutAction.SelectAll -> { selection = selection.selectAll(state.tickets.map { it.id }); true }
-            ShortcutAction.Search -> { runCatching { searchFocus.requestFocus() }; true }
-            ShortcutAction.Palette -> { dialog = "palette"; true }
+            ShortcutAction.Search -> { searchRequest++; runCatching { searchFocus.requestFocus() }; true }
+            ShortcutAction.Palette -> { paletteSeed = ""; dialog = "palette"; true }
             ShortcutAction.Escape -> when {
                 dialog != null -> { dialog = null; true }
-                selection.isActive -> { selection = selection.clear(); true }
+                selecting -> { selectMode = false; selection = selection.clear(); true }
                 openId != null && layout == InboxLayout.Compact -> { open(null); true }
                 else -> false
             }
@@ -218,18 +231,27 @@ fun InboxHost(
                 AnimatedPane(Modifier.preferredWidth(listPaneDp(layout).dp).focusGroup().onFocusChanged { if (it.hasFocus) detailFocused = false }) {
                     InboxList(
                         state, lookups, openId, selection.ids, nowMs, androidxWithNew(callbacks) { act(ShortcutAction.NewTicket) },
-                        onOpen = { id -> if (selection.isActive) selection = selection.toggle(id) else open(id) },
-                        onLongPress = { id -> selection = selection.toggle(id) },
+                        onOpen = { id -> if (selecting) selection = selection.toggle(id) else open(id) },
+                        onLongPress = { id -> selectMode = true; selection = selection.toggle(id) },
                         onShowScopes = { dialog = "scopes" }, onShowFilters = { dialog = "filters" }, onShowSort = { dialog = "sort" },
                         cursorId = cursor, searchFocus = searchFocus, notice = notice, banner = { chatBanner { open(it) } },
+                        selecting = selecting,
+                        onStartSelect = { id -> selectMode = true; if (id != null) selection = selection.toggle(id) },
+                        onEndSelect = { selectMode = false; selection = selection.clear() },
+                        onSelectAll = { selection = if (selection.count >= state.tickets.size && state.tickets.isNotEmpty()) selection.clear() else selection.selectAll(state.tickets.map { it.id }) },
+                        allSelected = state.tickets.isNotEmpty() && selection.count >= state.tickets.size,
+                        onFilters = pickers.onFilters, onSort = pickers.onSort,
+                        canWrite = canWrite, meId = meId, rowActions = rowActions, presence = presence, searchRequest = searchRequest,
+                        allMatching = selection.allMatching, onAllMatching = { selection = selection.matching(it) },
+                        onSearchEverywhere = { q -> paletteSeed = q; navigation.onPaletteQuery(q); dialog = "palette" },
                         bottomBar = {
-                            if (selection.isActive) BulkBar(
-                                selection, state.summary?.total, busy, onPick = { bulkPicker = it },
+                            if (selecting) BulkBar(
+                                selection, state.summary?.total, busy || !selection.isActive, onPick = { bulkPicker = it },
                                 onSolve = { submit(BulkRequest.change(selection, TicketPatch(status = TicketStatus.Solved))) },
                                 onAssignMe = { meId?.let { submit(BulkRequest.change(selection, TicketPatch.assign(it))) } },
                                 onSpam = { submit(BulkRequest.change(selection, TicketPatch(spam = true))) },
                                 onDelete = { submit(BulkRequest.delete(selection)) },
-                                onAllMatching = { selection = selection.matching(it) }, onClear = { selection = selection.clear() },
+                                onAllMatching = { selection = selection.matching(it) }, onClear = { selectMode = false; selection = selection.clear() },
                             )
                         },
                     )
@@ -246,18 +268,16 @@ fun InboxHost(
 
         bulkPicker?.let { which ->
             val (title, options) = bulkOptions(which, lookups, meId)
-            Dialog(onDismissRequest = { bulkPicker = null }) {
-                PickerContent(title, options) { o ->
-                    bulkPicker = null
-                    bulkChange(which, o.id, lookups)?.let { (patch, tags) -> submit(BulkRequest.change(selection, patch, tags)) }
-                }
-            }
+            PickerDialog(title, options, { o ->
+                bulkPicker = null
+                bulkChange(which, o.id, lookups)?.let { (patch, tags) -> submit(BulkRequest.change(selection, patch, tags)) }
+            }, { bulkPicker = null })
         }
         confirm?.let { request ->
             val total = state.summary?.total ?: selection.count
             val destructive = request is BulkRequest.Delete || request is BulkRequest.DeleteMatching
             val count = if (request is BulkRequest.Delete) request.ids.size else total
-            Dialog(onDismissRequest = { confirm = null }) {
+            OdSheet({ confirm = null }) {
                 ConfirmContent(
                     title = if (destructive) stringResource(R.string.bulk_delete_title, count) else stringResource(R.string.bulk_matching_title, count),
                     body = stringResource(if (destructive) R.string.bulk_delete_body else R.string.bulk_matching_body),
@@ -267,10 +287,13 @@ fun InboxHost(
             }
         }
         when (dialog) {
-            "scopes" -> Dialog(onDismissRequest = { dialog = null }) { ScopePickerContent(state.scope, counts, lookups) { pickers.onScope(it); dialog = null; open(null) } }
-            "filters" -> Dialog(onDismissRequest = { dialog = null }) { FilterContent(state.scope, state.filters, lookups, pickers.onFilters) { dialog = null } }
-            "sort" -> Dialog(onDismissRequest = { dialog = null }) { SortContent(state.sort, lookups) { pickers.onSort(it); dialog = null } }
-            "new" -> if (newTicket != null) Dialog(onDismissRequest = { dialog = null }) {
+            "scopes" -> OdSheet({ dialog = null }) {
+                SheetHeader(stringResource(R.string.ip_scopes_title), onClose = { dialog = null })
+                ScopePickerContent(state.scope, counts, lookups) { pickers.onScope(it); dialog = null; open(null) }
+            }
+            "filters" -> OdSheet({ dialog = null }) { FilterContent(state.scope, state.filters, lookups, pickers.onFilters, { dialog = null }, state.sort, { dialog = "sort" }) }
+            "sort" -> OdSheet({ dialog = null }) { SortContent(state.sort, lookups, { pickers.onSort(it); dialog = null }, { dialog = null }) }
+            "new" -> if (newTicket != null) OdSheet({ dialog = null }, full = true) {
                 val c = newTicket.callbacks
                 NewTicketContent(
                     newTicket.state, lookups, meId,
@@ -282,7 +305,7 @@ fun InboxHost(
                 val commands = paletteCommands() + navigation.settingsCommands
                 CommandPaletteContent(
                     commands = commands, results = navigation.paletteResults.map { PaletteItem("ticket:${it.id}", it.displaySubject, "#${it.number}") } + navigation.paletteOthers,
-                    onQuery = navigation.onPaletteQuery, onDismiss = { dialog = null },
+                    onQuery = navigation.onPaletteQuery, onDismiss = { dialog = null }, initialQuery = paletteSeed,
                     onPick = { item ->
                         dialog = null
                         when {

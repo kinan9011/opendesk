@@ -1,5 +1,6 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.OdSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -15,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.core.settings.ConfirmPlan
 import de.swovo.opendesk.core.settings.PlainText
 import de.swovo.opendesk.core.settings.spec.FieldValue
@@ -93,7 +93,7 @@ fun KnowledgePage(
         if (docs.sourceId != null) DocsPanel(docs, canWrite, isFile, actions, { excluding = it }, ::run)
     }
     deleting?.let { (kind, s) ->
-        Dialog(onDismissRequest = { deleting = null }) {
+        OdSheet({ deleting = null }) {
             ConfirmPlanContent(
                 ConfirmPlan("Delete this source?", listOf("“${PlainText.clean(s.text("name"), 40)}”", "Its documents and what was read from it are removed", "The agent stops answering from it"), "Delete"),
                 { deleting = null; run { actions.delete(kind, s.text("id")) } }, { deleting = null },
@@ -101,7 +101,7 @@ fun KnowledgePage(
         }
     }
     excluding?.let { d ->
-        Dialog(onDismissRequest = { excluding = null }) {
+        OdSheet({ excluding = null }) {
             ConfirmPlanContent(
                 if (isFile) ConfirmPlan("Remove this document?", listOf("“${PlainText.clean(d.text("title"), 60)}”", "It is removed from what the agent reads"), "Remove")
                 else ConfirmPlan("Leave this page out?", listOf("“${PlainText.clean(d.text("title"), 60)}”", "It stays out of later reads of this website"), "Leave it out"),
@@ -157,7 +157,7 @@ private fun Section(
 private fun DocsPanel(docs: DocsState, canWrite: Boolean, isFile: Boolean, actions: KnowledgeActions, onExclude: (JsonObject) -> Unit, run: (suspend () -> String?) -> Unit) {
     SettingsSection("Documents") {
         docs.error?.let { ErrorText(it); TextLink("Try again", { run { actions.moreDocs(); null } }, tag = "docs-retry") }
-        if (docs.loading && docs.items.isEmpty()) Text("Loading", style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3, modifier = Modifier.testTag("docs-loading"))
+        if (docs.loading && docs.items.isEmpty()) SettingsLoading(Modifier.testTag("docs-loading"))
         if (docs.loaded && docs.items.isEmpty() && docs.error == null) Text("No documents yet.", style = MaterialTheme.typography.bodyMedium, color = OpendeskTheme.colors.fg3, modifier = Modifier.testTag("docs-empty"))
         for (d in docs.items) {
             val id = d.text("id")

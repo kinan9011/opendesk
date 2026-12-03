@@ -6,8 +6,39 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Business
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Mail
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.WifiOff
+import androidx.compose.material3.Icon
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import de.swovo.opendesk.ui.components.Busy
+import de.swovo.opendesk.ui.components.EmptyState
+import de.swovo.opendesk.ui.components.InkButton
+import de.swovo.opendesk.ui.components.OutlineButton
+import de.swovo.opendesk.ui.components.tap
+import de.swovo.opendesk.ui.components.tapPressed
+import de.swovo.opendesk.ui.theme.OdType
+import de.swovo.opendesk.ui.theme.OdWhite
+import de.swovo.opendesk.ui.theme.pressScale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -183,58 +214,124 @@ private fun SignInScreen(
         }
     }
 
-    AuthPage(
-        title = stringResource(if (adding) R.string.auth_title_add else R.string.auth_title),
-        subtitle = stringResource(if (adding) R.string.auth_subtitle_add else R.string.auth_subtitle),
+    val passkeyOffered = passkeys != null && config?.passkeys == true && flow.instance.passkeysSupported
+    val hasChoices = config != null && (config.providers.isNotEmpty() || passkeyOffered)
+    val emailAvailable = config?.passwordLogin == true
+    // With other ways in, the email form waits behind "Continue with email"; with none it is the way in.
+    var emailOpen by remember { mutableStateOf(false) }
+    val showEmail = emailAvailable && (!hasChoices || emailOpen)
+
+    AuthScene(
+        Painting.Roadside,
+        hero = {
+            Column(verticalArrangement = Arrangement.spacedBy(26.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ServerChip(flow.instance, onServer)
+                    Spacer(Modifier.weight(1f))
+                    if (onClose != null) HeroCircleButton(Icons.Outlined.Close, stringResource(R.string.auth_close), onClose, tag = "close")
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    OdWordmark(OdWhite)
+                    HeroTitle(
+                        stringResource(if (adding) R.string.auth_title_add else R.string.auth_hero_title),
+                        subtitle = if (emailOpen) null else stringResource(if (adding) R.string.auth_subtitle_add else R.string.auth_subtitle),
+                        size = 31f, tag = "hero-title",
+                    )
+                }
+            }
+        },
+        panel = {
+            when {
+                config == null && flow.authConfigError != null -> {
+                    EmptyState(
+                        stringResource(R.string.auth_unavailable_title, flow.instance.displayHost), flow.authConfigError.orEmpty(), icon = Icons.Outlined.WifiOff,
+                        action = { OutlineButton(stringResource(R.string.action_try_again), { scope.launch { actions.loadAuthConfig() } }, fullWidth = false, height = 38.dp, tag = "retry-config") },
+                    )
+                    DemoLink(onTryDemo, adding)
+                }
+                config == null -> Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), Alignment.Center) { Busy() }
+                else -> {
+                    if (hasChoices && showEmail) {
+                        Row(Modifier.heightIn(min = 40.dp).tap { emailOpen = false; submit.error = null }.testTag("all-options"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null, tint = colors.fg3, modifier = Modifier.size(14.dp))
+                            Text(stringResource(R.string.auth_all_options), style = OdType.text(13.5f, FontWeight.Medium), color = colors.fg3)
+                        }
+                    }
+                    Text(stringResource(R.string.auth_title), style = OdType.text(21f, FontWeight.SemiBold, -0.4f / 21f), color = colors.fg, modifier = Modifier.semantics { heading() }.testTag("auth-title"))
+                    when {
+                        hasChoices && !showEmail -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            for (provider in config.providers) {
+                                OutlineButton(
+                                    stringResource(R.string.auth_continue_with, provider.name), { startProvider(provider.id) }, enabled = !submit.busy, height = 50.dp,
+                                    icon = providerIcon(provider.id), leading = providerLogo(provider.id), tag = "provider-${provider.id}",
+                                )
+                            }
+                            if (passkeyOffered) OutlineButton(stringResource(R.string.passkey_sign_in), ::passkeySignIn, enabled = !submit.busy, height = 50.dp, icon = Icons.Outlined.Fingerprint, tag = "passkey")
+                            if (emailAvailable) InkButton(stringResource(R.string.auth_continue_email), { emailOpen = true; submit.error = null }, enabled = !submit.busy, height = 50.dp, icon = Icons.Outlined.Mail, tag = "continue-email")
+                        }
+                        showEmail -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            OdTextField(stringResource(R.string.auth_email), email, { email = it }, FieldKind.Email, placeholder = stringResource(R.string.auth_email_hint), tag = "email", enabled = !submit.busy)
+                            OdTextField(stringResource(R.string.auth_password), password, { password = it }, FieldKind.Password, imeAction = ImeActionGo, onImeAction = ::signIn, tag = "password", enabled = !submit.busy)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                Text(
+                                    stringResource(R.string.auth_forgot), style = OdType.text(13.5f, FontWeight.Medium), color = colors.fg3,
+                                    modifier = Modifier.tap(onClick = onForgot).padding(vertical = 4.dp).testTag("forgot"),
+                                )
+                            }
+                            HumanCheckArea(config.turnstileSiteKey, origin(flow.instance), check, humanCheck)
+                            InkButton(stringResource(R.string.auth_sign_in), ::signIn, enabled = ready, busy = submit.busy, tag = "sign-in")
+                        }
+                        !config.passwordLogin -> Text(stringResource(R.string.auth_password_off), style = OdType.callout, color = colors.fg3, modifier = Modifier.testTag("password-off"))
+                    }
+                    submit.error?.let { ErrorText(it) }
+                    if (config.signupEnabled) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.auth_new_here), style = OdType.callout, color = colors.fg3)
+                            Text(stringResource(R.string.auth_create_account), style = OdType.text(14f, FontWeight.Medium), color = colors.fg, modifier = Modifier.tap(onClick = onRegister).padding(vertical = 4.dp).testTag("register"))
+                        }
+                    }
+                    DemoLink(onTryDemo, adding)
+                }
+            }
+        },
+    )
+}
+
+/** What the person is signing in to: the glass chip over the painting (`serverChip`), the way to the server picker. */
+@Composable
+private fun ServerChip(instance: Instance, onServer: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val label = stringResource(R.string.auth_server_chip_description, instance.displayHost)
+    Box(
+        Modifier.defaultMinSize(minHeight = 48.dp).pressScale(source, 0.97f).tapPressed(source, onClick = onServer).semantics { contentDescription = label }.testTag("server-change"),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        Row(Modifier.testTag("server-row"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.auth_server_label), style = MaterialTheme.typography.bodyMedium, color = colors.fg3)
-            Text(flow.instance.displayHost, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("server-host"))
-            TextLink(stringResource(R.string.auth_server_change), onServer, tag = "server-change")
-        }
-        when {
-            flow.authConfigError != null && config == null -> {
-                Text(stringResource(R.string.auth_unavailable_title, flow.instance.displayHost), style = MaterialTheme.typography.titleMedium)
-                ErrorText(flow.authConfigError.orEmpty())
-                PrimaryButton(stringResource(R.string.action_try_again), { scope.launch { actions.loadAuthConfig() } }, tag = "retry-config")
-            }
-            config != null && !config.passwordLogin && config.providers.isEmpty() -> Text(stringResource(R.string.auth_password_off), color = colors.fg3, modifier = Modifier.testTag("password-off"))
-            else -> {
-                for (provider in config?.providers.orEmpty()) {
-                    SecondaryButton(stringResource(R.string.auth_continue_with, provider.name), { startProvider(provider.id) }, enabled = !submit.busy, tag = "provider-${provider.id}")
-                }
-                if (passkeys != null && config?.passkeys == true && flow.instance.passkeysSupported) {
-                    SecondaryButton(stringResource(R.string.passkey_sign_in), ::passkeySignIn, enabled = !submit.busy, tag = "passkey")
-                }
-                if ((config?.providers?.isNotEmpty() == true || passkeys != null && config?.passkeys == true && flow.instance.passkeysSupported) && config?.passwordLogin == true) {
-                    Text(stringResource(R.string.auth_or), style = MaterialTheme.typography.bodySmall, color = colors.fg3, modifier = Modifier.testTag("or-divider"))
-                }
-                if (config == null || config.passwordLogin) {
-                    OdTextField(stringResource(R.string.auth_email), email, { email = it }, FieldKind.Email, placeholder = stringResource(R.string.auth_email_hint), tag = "email", enabled = !submit.busy)
-                    OdTextField(stringResource(R.string.auth_password), password, { password = it }, FieldKind.Password, imeAction = ImeActionGo, onImeAction = ::signIn, tag = "password", enabled = !submit.busy)
-                    HumanCheckArea(config?.turnstileSiteKey, origin(flow.instance), check, humanCheck)
-                    submit.error?.let { ErrorText(it) }
-                    PrimaryButton(stringResource(R.string.auth_sign_in), ::signIn, enabled = ready, busy = submit.busy, tag = "sign-in")
-                    TextLink(stringResource(R.string.auth_forgot), onForgot, tag = "forgot")
-                } else {
-                    submit.error?.let { ErrorText(it) }
-                }
-            }
-        }
-        if (config?.signupEnabled == true) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.auth_new_here), style = MaterialTheme.typography.bodyMedium, color = colors.fg3)
-                TextLink(stringResource(R.string.auth_create_account), onRegister, tag = "register")
-            }
-        }
-        if (onTryDemo != null && !adding) {
-            SecondaryButton(stringResource(R.string.demo_try), onTryDemo, tag = "try-demo")
-        }
-        if (onClose != null) {
-            Spacer(Modifier.height(8.dp))
-            TextLink(stringResource(R.string.auth_close), onClose, tag = "close")
+        Row(Modifier.height(38.dp).clearGlass(CircleShape).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OdLogoMark(OdWhite, 15.dp)
+            Text(instance.displayHost, style = OdType.text(14f, FontWeight.Medium), color = OdWhite, maxLines = 1, modifier = Modifier.testTag("server-host"))
+            Text(stringResource(if (instance.isCloud) R.string.auth_server_cloud else R.string.auth_server_self_hosted), style = OdType.text(11.5f, FontWeight.Medium), color = OdWhite.copy(alpha = 0.78f), maxLines = 1)
+            Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = OdWhite.copy(alpha = 0.78f), modifier = Modifier.size(14.dp))
         }
     }
+}
+
+/** "No account? Try the demo": offered on the first-run sign-in only, as a full-sized target. */
+@Composable
+private fun DemoLink(onTryDemo: (() -> Unit)?, adding: Boolean) {
+    if (onTryDemo == null || adding) return
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+        Row(Modifier.tap(onClick = onTryDemo).heightIn(min = 48.dp).padding(horizontal = 12.dp).testTag("try-demo"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(Icons.Outlined.PlayCircle, contentDescription = null, tint = OpendeskTheme.colors.fg3, modifier = Modifier.size(15.dp))
+            Text(stringResource(R.string.demo_try), style = OdType.text(13.5f, FontWeight.Medium), color = OpendeskTheme.colors.fg3)
+        }
+    }
+}
+
+/** A provider's symbol where there is one; Google and Microsoft have their own logo ([providerLogo]) instead. */
+private fun providerIcon(id: String) = when (id) {
+    "github" -> Icons.Outlined.Code
+    "oidc" -> Icons.Outlined.Business
+    else -> null
 }
 
 private val ImeActionGo = androidx.compose.ui.text.input.ImeAction.Go
@@ -250,13 +347,12 @@ private fun ServerScreen(actions: AuthActions, onDone: () -> Unit, onBack: () ->
         scope.launch { submit.run { actions.chooseServer(raw); onDone() } }
     }
 
-    AuthPage(stringResource(R.string.auth_server_title), stringResource(R.string.auth_server_body)) {
+    AuthPage(stringResource(R.string.auth_server_title), stringResource(R.string.auth_server_body), onBack = onBack) {
         OdTextField(stringResource(R.string.auth_server_field), address, { address = it }, FieldKind.Address, placeholder = stringResource(R.string.auth_server_hint),
             imeAction = ImeActionGo, onImeAction = { go(address) }, tag = "server-field", enabled = !submit.busy)
         submit.error?.let { ErrorText(it) }
         PrimaryButton(stringResource(R.string.auth_server_continue), { go(address) }, enabled = address.isNotBlank(), busy = submit.busy, tag = "server-continue")
         TextLink(stringResource(R.string.auth_server_use_cloud), { go("opendesk.sh") }, tag = "server-cloud")
-        TextLink(stringResource(R.string.auth_back), onBack, tag = "back")
     }
 }
 
@@ -272,7 +368,7 @@ private fun MfaScreen(token: Secret, actions: AuthActions, onSignedIn: () -> Uni
         scope.launch { submit.run { actions.verifyMfa(token, code); onSignedIn() } }
     }
 
-    AuthPage(stringResource(R.string.mfa_title), stringResource(if (recovery) R.string.mfa_body_recovery else R.string.mfa_body_code)) {
+    AuthPage(stringResource(R.string.mfa_title), stringResource(if (recovery) R.string.mfa_body_recovery else R.string.mfa_body_code), onBack = onBack) {
         androidx.compose.runtime.key(recovery) {
             OdTextField(stringResource(if (recovery) R.string.mfa_recovery_code else R.string.mfa_code), code, { code = it },
                 if (recovery) FieldKind.RecoveryCode else FieldKind.OneTimeCode, imeAction = ImeActionGo, onImeAction = ::verify, tag = "code", enabled = !submit.busy)
@@ -280,7 +376,6 @@ private fun MfaScreen(token: Secret, actions: AuthActions, onSignedIn: () -> Uni
         submit.error?.let { ErrorText(it) }
         PrimaryButton(stringResource(R.string.mfa_verify), ::verify, enabled = code.isNotBlank(), busy = submit.busy, tag = "verify")
         TextLink(stringResource(if (recovery) R.string.mfa_use_code else R.string.mfa_use_recovery), { recovery = !recovery; code = "" }, tag = "toggle-recovery")
-        TextLink(stringResource(R.string.auth_back), onBack, tag = "back")
     }
 }
 
@@ -295,11 +390,10 @@ private fun LinkScreen(token: Secret, email: String, actions: AuthActions, onSig
         scope.launch { submit.run { onSignedIn(actions.linkAccount(token, password)) } }
     }
 
-    AuthPage(stringResource(R.string.link_title), stringResource(R.string.link_body, email)) {
+    AuthPage(stringResource(R.string.link_title), stringResource(R.string.link_body, email), Painting.SkyFields, onBack) {
         OdTextField(stringResource(R.string.auth_password), password, { password = it }, FieldKind.Password, imeAction = ImeActionGo, onImeAction = ::link, tag = "password", enabled = !submit.busy)
         submit.error?.let { ErrorText(it) }
         PrimaryButton(stringResource(R.string.link_action), ::link, enabled = password.isNotEmpty(), busy = submit.busy, tag = "link")
-        TextLink(stringResource(R.string.auth_back), onBack, tag = "back")
     }
 }
 
@@ -322,14 +416,13 @@ private fun RegisterScreen(instance: Instance, siteKey: String?, actions: AuthAc
         }
     }
 
-    AuthPage(stringResource(R.string.register_title), stringResource(R.string.register_body, instance.displayHost)) {
+    AuthPage(stringResource(R.string.register_title), stringResource(R.string.register_body, instance.displayHost), Painting.Meadow, onBack) {
         OdTextField(stringResource(R.string.register_name), name, { name = it }, FieldKind.Name, placeholder = stringResource(R.string.register_name_hint), tag = "name", enabled = !submit.busy)
         OdTextField(stringResource(R.string.register_email), email, { email = it }, FieldKind.Email, placeholder = stringResource(R.string.auth_email_hint), tag = "email", enabled = !submit.busy)
         OdTextField(stringResource(R.string.auth_password), password, { password = it }, FieldKind.NewPassword, imeAction = ImeActionGo, onImeAction = ::register, tag = "password", enabled = !submit.busy)
         HumanCheckArea(siteKey, origin(instance), check, humanCheck)
         submit.error?.let { ErrorText(it) }
         PrimaryButton(stringResource(R.string.register_action), ::register, enabled = ready, busy = submit.busy, tag = "register-submit")
-        TextLink(stringResource(R.string.auth_back), onBack, tag = "back")
     }
 }
 
@@ -352,17 +445,14 @@ private fun ForgotScreen(siteKey: String?, instance: Instance, actions: AuthActi
     }
 
     if (sent) {
-        AuthPage(stringResource(R.string.forgot_sent_title), stringResource(R.string.forgot_sent_body)) {
-            TextLink(stringResource(R.string.auth_back), onBack, tag = "back")
-        }
+        AuthPage(stringResource(R.string.forgot_sent_title), stringResource(R.string.forgot_sent_body), Painting.BigCloud, onBack) {}
     } else {
-        AuthPage(stringResource(R.string.forgot_title), stringResource(R.string.forgot_body)) {
+        AuthPage(stringResource(R.string.forgot_title), stringResource(R.string.forgot_body), Painting.BigCloud, onBack) {
             OdTextField(stringResource(R.string.auth_email), email, { email = it }, FieldKind.Email, placeholder = stringResource(R.string.auth_email_hint),
                 imeAction = androidx.compose.ui.text.input.ImeAction.Send, onImeAction = ::send, tag = "email", enabled = !submit.busy)
             HumanCheckArea(siteKey, origin(instance), check, humanCheck)
             submit.error?.let { ErrorText(it) }
             PrimaryButton(stringResource(R.string.forgot_action), ::send, enabled = ready, busy = submit.busy, tag = "forgot-submit")
-            TextLink(stringResource(R.string.auth_back), onBack, tag = "back")
         }
     }
 }

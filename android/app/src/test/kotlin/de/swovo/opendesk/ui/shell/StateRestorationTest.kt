@@ -5,6 +5,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import de.swovo.opendesk.ui.theme.OpendeskTheme
@@ -31,16 +33,16 @@ class StateRestorationTest {
         val tester = StateRestorationTester(rule)
         tester.setContent { OpendeskTheme { AppShell(sectionContent = { section -> Text("showing-${section.name}") }) } }
         rule.onNodeWithText("showing-Inbox").assertIsDisplayed()
-        rule.onNodeWithText("Contacts").performClick()
-        rule.onNodeWithText("showing-Contacts").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Notifications").performClick()
+        rule.onNodeWithText("showing-Notifications").assertIsDisplayed()
         tester.emulateSavedInstanceStateRestore()
-        rule.onNodeWithText("showing-Contacts").assertIsDisplayed()
+        rule.onNodeWithText("showing-Notifications").assertIsDisplayed()
     }
 
     @Test fun aSectionTheDemoHidesIsNotInTheNavigation() {
-        rule.setContent { OpendeskTheme { AppShell(hidden = setOf(Section.Contacts), sectionContent = { section -> Text("showing-${section.name}") }) } }
-        assertEquals(0, rule.onAllNodesWithText("Contacts").fetchSemanticsNodes().size)
-        rule.onNodeWithText("Notifications").assertIsDisplayed()
+        rule.setContent { OpendeskTheme { AppShell(hidden = setOf(Section.Settings), sectionContent = { section -> Text("showing-${section.name}") }) } }
+        assertEquals(0, rule.onAllNodesWithContentDescription("Account").fetchSemanticsNodes().size)
+        rule.onNodeWithContentDescription("Notifications").assertIsDisplayed()
     }
 
     @Test fun aLinkOrKeyCannotOpenASectionThatIsHidden() {

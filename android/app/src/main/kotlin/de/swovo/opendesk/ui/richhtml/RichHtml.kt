@@ -1,14 +1,14 @@
 package de.swovo.opendesk.ui.richhtml
 
-import de.swovo.opendesk.ui.components.tap
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -23,8 +24,10 @@ import de.swovo.opendesk.R
 import de.swovo.opendesk.core.support.DeepLink
 import de.swovo.opendesk.core.support.InAppLinks
 import de.swovo.opendesk.core.support.WikiReadable
+import de.swovo.opendesk.ui.components.ChipButton
 import de.swovo.opendesk.ui.theme.OpendeskTheme
-import de.swovo.opendesk.ui.theme.Radius
+import de.swovo.opendesk.ui.theme.OdRadius
+import de.swovo.opendesk.ui.theme.OdType
 import de.swovo.opendesk.ui.ticket.email.EmailDocument
 import de.swovo.opendesk.ui.ticket.email.EmailWebView
 import de.swovo.opendesk.ui.ticket.email.ImageMode
@@ -62,9 +65,9 @@ fun RichHtml(html: String, docId: String, env: RichEnv, kind: RichKind, modifier
     val css = when (kind) { RichKind.Wiki -> ReaderCss.WIKI; RichKind.Article -> ReaderCss.ARTICLE; RichKind.Comment -> "" }
     Column(modifier.fillMaxWidth().testTag("rich-$docId"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (images == ImageMode.OwnOnly && EmailDocument.mayHoldRemoteContent(html)) {
-            Row(Modifier.fillMaxWidth().background(c.sunken, RoundedCornerShape(Radius.Small)).padding(horizontal = 10.dp, vertical = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text(stringResource(R.string.ticket_images_hidden), style = MaterialTheme.typography.labelSmall, color = c.fg3, modifier = Modifier.weight(1f))
-                Text(stringResource(R.string.ticket_load_images), style = MaterialTheme.typography.labelMedium, color = c.fg, modifier = Modifier.tap { env.gate.allow(docId) }.padding(4.dp).testTag("load-images-$docId"))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(OdRadius.Control)).background(c.sunken).border(BorderStroke(1.dp, c.line), RoundedCornerShape(OdRadius.Control)).padding(start = 12.dp, end = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Text(stringResource(R.string.ticket_images_hidden), style = OdType.footnote, color = c.fg3, modifier = Modifier.weight(1f))
+                ChipButton(stringResource(R.string.ticket_load_images), { env.gate.allow(docId) }, tag = "load-images-$docId")
             }
         }
         EmailWebView(

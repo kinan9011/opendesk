@@ -133,3 +133,12 @@ object Radius {
     val Control = 8.dp
     val Small = 6.dp
 }
+
+/** The iPhone app's corners (`Theme.swift` 83-89): a pill 5, a chip 6, a control 10, a card 14, a sheet 22. */
+object OdRadius {
+    val Pill = 5.dp
+    val Chip = 6.dp
+    val Control = 10.dp
+    val Card = 14.dp
+    val Sheet = 22.dp
+}

@@ -28,7 +28,6 @@ import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.SecondaryButton
 import de.swovo.opendesk.ui.auth.TextLink
 import de.swovo.opendesk.ui.components.ActionChip
-import de.swovo.opendesk.ui.components.Busy
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.components.EmptyState
 import de.swovo.opendesk.ui.theme.OpendeskTheme
@@ -89,7 +88,7 @@ private fun SetupPanel(state: OverviewState, actions: OverviewActions) {
 private fun ReportSection(state: OverviewState, actions: OverviewActions) {
     val colors = OpendeskTheme.colors
     if (state.reportError != null) { ErrorText(state.reportError); TextLink("Try again", actions.retryReport, tag = "overview-report-retry"); return }
-    val report: OverviewReport = state.report ?: run { Busy(Modifier.testTag("overview-report-loading")); return }
+    val report: OverviewReport = state.report ?: run { SettingsLoading(Modifier.testTag("overview-report-loading")); return }
     if (report.empty) {
         EmptyState("No agent conversations in this range", "When the agent answers chat widget visitors, its conversations, handoffs and ratings show up here.", action = {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -130,7 +129,7 @@ private fun ReviewSection(state: OverviewState, canWrite: Boolean, actions: Over
     SettingsSection("Needs review", footer = "Answers visitors rated not helpful, and conversations the agent handed off, in the last 30 days.") {
         when {
             state.reviewError != null -> { ErrorText(state.reviewError); TextLink("Try again", actions.retryReview, tag = "overview-review-retry") }
-            !state.reviewLoaded -> Busy(Modifier.testTag("overview-review-loading"))
+            !state.reviewLoaded -> SettingsLoading(Modifier.testTag("overview-review-loading"))
             state.review.isEmpty() -> Text("Nothing to review.", style = MaterialTheme.typography.bodyMedium, color = colors.fg3, modifier = Modifier.testTag("overview-review-empty"))
             else -> for (item in state.review) ReviewRow(item, canWrite, item.id in state.busy, actions, improving == item.id, { setImproving(if (it) item.id else null) }, say, scope)
         }

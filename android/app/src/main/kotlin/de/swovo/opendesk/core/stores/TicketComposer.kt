@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 /** A file on its way to a message: uploading, attached (its server id), or refused with the reason. */
-data class AttachmentItem(val localId: String, val name: String, val sizeBytes: Long, val attachment: Attachment? = null, val error: String? = null) {
+data class AttachmentItem(val localId: String, val name: String, val sizeBytes: Long, val attachment: Attachment? = null, val error: String? = null, val uri: String? = null) {
     val uploading: Boolean get() = attachment == null && error == null
 }
 
@@ -211,7 +211,7 @@ class TicketComposer(
         val up = uploader ?: return
         for (uri in uris) {
             val (name, size) = source(uri)
-            val item = AttachmentItem(UUID.randomUUID().toString(), AttachmentPolicy.cleanFilename(name), size ?: 0)
+            val item = AttachmentItem(UUID.randomUUID().toString(), AttachmentPolicy.cleanFilename(name), size ?: 0, uri = uri)
             val counted = mutable.value.attachments.filter { it.error == null }
             val done = counted.size
             val total = counted.sumOf { it.attachment?.sizeBytes?.toLong() ?: it.sizeBytes }

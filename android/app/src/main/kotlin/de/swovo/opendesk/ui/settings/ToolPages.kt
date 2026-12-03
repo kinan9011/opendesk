@@ -1,5 +1,6 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.OdSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -15,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.core.settings.ConfirmPlan
 import de.swovo.opendesk.core.settings.PlainText
 import de.swovo.opendesk.core.settings.agent.AgentText
@@ -109,7 +109,7 @@ fun ToolsPage(state: SpecListState, canWrite: Boolean, actions: ToolActions, for
         }
     }
     deleting?.let { server ->
-        Dialog(onDismissRequest = { deleting = null }) {
+        OdSheet({ deleting = null }) {
             ConfirmPlanContent(
                 ConfirmPlan("Delete this tool server?", listOf("“${PlainText.clean(server.text("name"), 40)}”", "Its tools leave the agent", "Saved secrets for it are removed"), "Delete"),
                 { deleting = null; run { actions.list.delete(server.text("id")) } }, { deleting = null },

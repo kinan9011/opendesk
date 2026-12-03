@@ -34,7 +34,6 @@ import de.swovo.opendesk.ui.auth.PrimaryButton
 import de.swovo.opendesk.ui.auth.SecondaryButton
 import de.swovo.opendesk.ui.auth.TextLink
 import de.swovo.opendesk.ui.auth.rememberSubmit
-import de.swovo.opendesk.ui.components.Busy
 import de.swovo.opendesk.ui.components.Chip
 import de.swovo.opendesk.ui.theme.OpendeskTheme
 import kotlinx.coroutines.launch
@@ -72,7 +71,7 @@ fun NewMailboxSection(state: MailboxCreateState, brands: BrandChoices, teams: Li
     if (!adding) { TextLink("Add a mailbox", { adding = true; actions.loadOptions() }, tag = "mailbox-add"); return }
     SettingsSection("Add a mailbox") {
         when {
-            !state.loaded -> Busy(Modifier.testTag("mailbox-options-loading"))
+            !state.loaded -> SettingsLoading(Modifier.testTag("mailbox-options-loading"))
             state.error != null || state.options == null -> { ErrorText(state.error ?: "Couldn't load what this server offers. Try again."); TextLink("Try again", actions.loadOptions, tag = "mailbox-options-retry") }
             !state.options.canReceive -> Text("This server receives no mail for a new mailbox by forwarding or IMAP here. Connect Google or Microsoft on the web.", style = MaterialTheme.typography.bodyMedium, color = colors.fg3, modifier = Modifier.testTag("mailbox-nothing-offered"))
             else -> NewMailboxForm(state, brands, teams, actions, formKey) { adding = false }

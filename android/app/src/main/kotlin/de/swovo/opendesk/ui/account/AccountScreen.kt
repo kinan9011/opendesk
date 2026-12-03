@@ -1,6 +1,5 @@
 package de.swovo.opendesk.ui.account
 
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -10,18 +9,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import de.swovo.opendesk.R
 import de.swovo.opendesk.core.push.PushManager
 import de.swovo.opendesk.core.net.userMessage
 import de.swovo.opendesk.core.session.AuthActions
 import de.swovo.opendesk.core.session.PasskeyResult
 import de.swovo.opendesk.core.session.Passkeys
-import de.swovo.opendesk.core.session.DeviceAccount
 import de.swovo.opendesk.core.session.SessionStore
 import de.swovo.opendesk.core.stores.AccountStore
-import de.swovo.opendesk.ui.auth.AuthHost
 import de.swovo.opendesk.ui.auth.HumanCheck
 import kotlinx.coroutines.launch
 
@@ -48,10 +43,8 @@ fun AccountScreen(
 ) {
     val state by session.state.collectAsState()
     val scope = rememberCoroutineScope()
-    var adding by remember { mutableStateOf(false) }
+    val flows = remember { AccountFlows() }
     var changingPassword by remember { mutableStateOf(false) }
-    var signOutOf by remember { mutableStateOf<DeviceAccount?>(null) }
-    var signOutAll by remember { mutableStateOf(false) }
 
     val pushStatus = push?.status?.collectAsState()?.value
     var message by remember { mutableStateOf<String?>(null) }
@@ -80,39 +73,20 @@ fun AccountScreen(
         }) else null,
         actions = AccountPanelActions(
             onSwitch = { account -> scope.launch { session.switchAccount(account.id) } },
-            onAdd = { adding = true },
+            onAdd = { flows.adding = true },
             onChangePassword = { changingPassword = true },
-            onSignOut = { signOutOf = it },
-            onSignOutAll = { signOutAll = true },
+            onSignOut = { flows.signOutOf = it },
+            onSignOutAll = { flows.signOutAll = true },
             onSpaces = onSpaces,
         ),
     )
 
-    if (adding) {
-        val flow = remember { newSignIn() }
-        Dialog(onDismissRequest = { adding = false }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-            androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = de.swovo.opendesk.ui.theme.OpendeskTheme.colors.surface) {
-                AuthHost(flow, humanCheck, adding = true, onClose = { adding = false }, onSignedIn = { adding = false }, onOpenBrowser = onOpenBrowser, passkeys = passkeys)
-            }
-        }
-    }
+    AccountFlowSheets(flows, session, newSignIn, humanCheck, passkeys, onOpenBrowser)
     if (changingPassword || state.passwordChangeRequested) {
         ChangePasswordDialog(
             required = state.passwordChangeRequested && !changingPassword,
             onSave = { current, new -> accounts.changePassword(current, new) },
             onDismiss = { changingPassword = false; session.passwordChanged() },
-        )
-    }
-    signOutOf?.let { account ->
-        ConfirmDialog(
-            stringResource(R.string.account_sign_out_title, account.displayName), stringResource(R.string.account_sign_out_body), stringResource(R.string.account_sign_out),
-            onConfirm = { signOutOf = null; scope.launch { session.signOut(account) } }, onDismiss = { signOutOf = null },
-        )
-    }
-    if (signOutAll) {
-        ConfirmDialog(
-            stringResource(R.string.account_sign_out_all_title), stringResource(R.string.account_sign_out_all_body), stringResource(R.string.account_sign_out_all),
-            onConfirm = { signOutAll = false; scope.launch { session.signOutAll() } }, onDismiss = { signOutAll = false },
         )
     }
     if (showReauth) ReauthHost(accounts, session, humanCheck, passkeys)

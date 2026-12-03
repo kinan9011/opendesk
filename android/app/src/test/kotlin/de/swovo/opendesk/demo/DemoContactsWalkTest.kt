@@ -38,6 +38,7 @@ class DemoContactsWalkTest {
         show()
         walk.until(rule, what = "the contacts") { rule.onAllNodesWithText("Tom Beck", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Tom Beck", substring = true).performClick()
+        rule.waitForIdle()
         walk.until(rule, what = "the contact's tickets") { walk.backend.hits.contains("GET contacts/con-2/tickets") }
         val rig = DemoRig(walk.backend)
         rig.raw("PATCH", "contacts/con-2", """{"name":"Thomas Beck"}""").use { assertEquals(200, it.code) }

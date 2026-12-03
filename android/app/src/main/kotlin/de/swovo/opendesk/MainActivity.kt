@@ -33,6 +33,7 @@ import de.swovo.opendesk.core.support.DeepLinkRouter
 import de.swovo.opendesk.core.support.knowledgeSection
 import de.swovo.opendesk.core.support.PendingLink
 import de.swovo.opendesk.core.session.CredentialManagerPasskeys
+import de.swovo.opendesk.ui.inbox.InboxScopeExtra
 import de.swovo.opendesk.ui.account.AccountScreen
 import de.swovo.opendesk.ui.auth.AuthHost
 import de.swovo.opendesk.ui.auth.TurnstileHumanCheck
@@ -128,11 +129,13 @@ class MainActivity : ComponentActivity() {
                             val input = event.toInput() ?: return@onPreviewKeyEvent false
                             if (features.assistantOn && ollieShortcuts.resolve(input, de.swovo.opendesk.ui.shortcuts.ShortcutContext.Typing) == de.swovo.opendesk.ui.shortcuts.ShortcutAction.Ollie) { container.ollieOpen.value = !container.ollieOpen.value; true } else false
                         }) {
-                        AppShell(endPane = if (features.assistantOn && ollieOpen) ({ de.swovo.opendesk.app.AssistantHost(container, navigateRef, { container.ollieOpen.value = false }) }) else null, hidden = hideInDemo + (if (features.collabOn) emptySet() else setOf(Section.Mail)), requestedSection = requested, onSectionRequestHandled = { requested = null }, sectionContent = { section ->
+                        val notificationState by container.notifications.state.collectAsState()
+                        var showAccounts by remember { androidx.compose.runtime.mutableStateOf(false) }
+                        AppShell(badges = mapOf(Section.Notifications to notificationState.unread), onTabLongPress = if (inDemo) emptyMap() else mapOf(Section.Settings to { showAccounts = true }), accessory = if (features.assistantOn && !(expanded && ollieOpen)) ({ de.swovo.opendesk.app.OllieFab({ container.ollieOpen.value = true }) }) else null, endPane = if (features.assistantOn && ollieOpen) ({ de.swovo.opendesk.app.AssistantHost(container, navigateRef, { container.ollieOpen.value = false }) }) else null, hidden = hideInDemo + (if (features.collabOn) emptySet() else setOf(Section.Mail)), requestedSection = requested, onSectionRequestHandled = { requested = null }, scopeExtra = { close -> InboxScopeExtra(container.inbox, container.ticketCounts, container.lookups, { requested = Section.Inbox }, close) }, sectionContent = { section ->
                             if (section == Section.Inbox) {
                                 InboxSection(container, onSection = { requested = it })
                             } else if (section == Section.Notifications) {
-                                NotificationsSection(container, onTicket = { container.ticketRequest.value = it; requested = Section.Inbox }, onSection = { requested = it })
+                                NotificationsSection(container, onTicket = { container.ticketRequest.value = it; requested = Section.Inbox }, onSection = { requested = it }, onEnablePush = ::askForNotifications)
                             } else if (section == Section.Spaces) {
                                 SpacesSection(container, onLink = { link -> container.pendingLink.value = de.swovo.opendesk.core.support.DeepLink.Target(link, null, null) })
                             } else if (section == Section.Mail) {
@@ -154,10 +157,13 @@ class MainActivity : ComponentActivity() {
                             }
                             androidx.compose.runtime.LaunchedEffect(section) { container.currentSection.value = section }
                         })
-                        if (features.assistantOn && !(expanded && ollieOpen)) de.swovo.opendesk.app.OllieFab({ container.ollieOpen.value = true }, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 88.dp))
                         if (features.assistantOn && ollieOpen && !expanded) androidx.compose.material3.ModalBottomSheet(onDismissRequest = { container.ollieOpen.value = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                             de.swovo.opendesk.app.AssistantHost(container, navigateRef, { container.ollieOpen.value = false }, Modifier.height(640.dp))
                         }
+                        if (showAccounts) de.swovo.opendesk.ui.account.AccountSwitcherSheet(
+                            container.session, { container.signInFlow(adding = true) }, TurnstileHumanCheck, passkeys,
+                            onDismiss = { showAccounts = false }, onOpenBrowser = ::openInBrowserTab,
+                        )
                         // Last, so it is above everything in this window: a secret on screen takes the whole screen and the window is flagged secure.
                         de.swovo.opendesk.ui.settings.SecretOverlay(container.secrets)
                         }

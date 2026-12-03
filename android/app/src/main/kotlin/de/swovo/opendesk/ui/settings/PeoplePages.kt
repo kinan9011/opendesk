@@ -1,5 +1,6 @@
 package de.swovo.opendesk.ui.settings
 
+import de.swovo.opendesk.ui.components.OdSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import de.swovo.opendesk.core.model.Billing
 import de.swovo.opendesk.core.model.Invitation
 import de.swovo.opendesk.core.model.Member
@@ -92,7 +92,7 @@ fun MembersPage(
         (notice ?: error)?.let { ErrorText(it) }
         if (!canInvite && !members.any { assignable(it).isNotEmpty() }) ReadOnlyNote("You can see who is here. Managing people is for admins.")
         if (canInvite) InviteForm(inviteRoles, actions.invite)
-        if (invitations.isNotEmpty()) SettingsSection("Invitations") {
+        if (invitations.isNotEmpty()) SettingsSection("Invitations", count = invitations.size) {
             for (i in invitations) {
                 SettingsRow(PlainText.clean(i.email, 80), subtitle = roleLabel(i.role), tag = "invitation-${i.id}")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -102,7 +102,7 @@ fun MembersPage(
                 }
             }
         }
-        SettingsSection("People") {
+        SettingsSection("People", count = members.size.takeIf { loaded }) {
             if (loaded && members.isEmpty()) Text("No one yet.", style = MaterialTheme.typography.bodyMedium)
             for (m in members) {
                 val roles = assignable(m)
@@ -127,7 +127,7 @@ fun MembersPage(
             ConfirmFor.Leave -> ConfirmPlan("Leave this workspace?", listOf("Your access to this workspace"), "Leave")
             is ConfirmFor.Revoke -> ConfirmPlan("Revoke this invitation?", listOf("The invitation sent to ${PlainText.clean(c.invitation.email, 80)}"), "Revoke")
         }
-        Dialog(onDismissRequest = { confirming = null }) {
+        OdSheet({ confirming = null }) {
             ConfirmPlanContent(plan, {
                 confirming = null
                 run { when (c) { is ConfirmFor.Remove -> actions.remove(c.member); ConfirmFor.Leave -> actions.leave(); is ConfirmFor.Revoke -> actions.revoke(c.invitation.id) } }
@@ -207,7 +207,7 @@ fun TeamsPage(
         }
     }
     deleting?.let { t ->
-        Dialog(onDismissRequest = { deleting = null }) {
+        OdSheet({ deleting = null }) {
             ConfirmPlanContent(ConfirmPlan("Delete this team?", listOf("The team “${PlainText.clean(t.name, 60)}” and its ${t.roles.size} memberships", "Routing rules and views that name it stop matching"), "Delete team"), { deleting = null; run { actions.delete(t) } }, { deleting = null })
         }
     }
@@ -245,7 +245,7 @@ fun BillingPage(state: BillingState, onManageOnWeb: () -> Unit, modifier: Modifi
     SettingsPageScaffold("Plan and billing", modifier, onBack) {
         if (state.disabled) { Text("Billing isn't used on this server.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("billing-disabled")); return@SettingsPageScaffold }
         val b = state.billing
-        if (b == null) { Text(state.error ?: "Loading", style = MaterialTheme.typography.bodyMedium, color = colors.fg3); return@SettingsPageScaffold }
+        if (b == null) { state.error?.let { ErrorText(it) } ?: SettingsLoading(); return@SettingsPageScaffold }
         SettingsSection("Plan") {
             SettingsRow("Plan", trailing = PlainText.clean(b.plan.replace('_', ' ').replaceFirstChar { it.uppercase() }, 30), tag = "billing-plan")
             if (b.billingEnabled) {
