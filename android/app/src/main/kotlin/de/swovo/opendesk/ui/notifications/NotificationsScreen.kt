@@ -216,7 +216,7 @@ class NotificationCallbacks(
 /** The Notifications tab (`NotificationsView.swift`): a glass header over the chrome, All and Unread, and everything that asked for you on the panel, grouped by day. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NotificationsScreen(state: NotificationsState, callbacks: NotificationCallbacks, nowMs: Long, modifier: Modifier = Modifier) {
+fun NotificationsScreen(state: NotificationsState, callbacks: NotificationCallbacks, nowMs: Long, modifier: Modifier = Modifier, pushNotice: (@Composable () -> Unit)? = null) {
     val c = OpendeskTheme.colors
     val subtitle = when {
         state.unread > 0 -> stringResource(R.string.notifications_unread_count, state.unread)
@@ -246,6 +246,7 @@ fun NotificationsScreen(state: NotificationsState, callbacks: NotificationCallba
                         if (state.unreadOnly) 1 else 0, { callbacks.onUnreadOnly(it == 1) },
                     )
                 }
+                if (pushNotice != null) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 4.dp)) { pushNotice() }
             }
         },
         modifier = modifier.testTag("notifications"),

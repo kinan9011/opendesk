@@ -220,6 +220,13 @@
     <string name="ticket_gone_title">This ticket is no longer available</string>
     <string name="ticket_gone_body">It may have been deleted, merged, or moved to a team you can\'t see.</string>
     <string name="ticket_details">Details</string>
+    <string name="push_notice_off_title">Notifications are off</string>
+    <string name="push_notice_off_body">Turn them on in Settings to know when you’re needed.</string>
+    <string name="push_notice_ask_title">Hear about it on this phone</string>
+    <string name="push_notice_ask_body">Assignments, mentions and replies, even when the app is closed.</string>
+    <string name="push_notice_settings">Settings</string>
+    <string name="push_notice_turn_on">Turn on</string>
+    <string name="push_notice_hide">Hide</string>
     <string name="ticket_copy_link">Copy link</string>
     <string name="ticket_link_copied">Link copied</string>
     <string name="ticket_hide_details">Hide details</string>

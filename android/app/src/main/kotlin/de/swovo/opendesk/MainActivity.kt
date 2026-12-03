@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
                             if (section == Section.Inbox) {
                                 InboxSection(container, onSection = { requested = it })
                             } else if (section == Section.Notifications) {
-                                NotificationsSection(container, onTicket = { container.ticketRequest.value = it; requested = Section.Inbox }, onSection = { requested = it })
+                                NotificationsSection(container, onTicket = { container.ticketRequest.value = it; requested = Section.Inbox }, onSection = { requested = it }, onEnablePush = ::askForNotifications)
                             } else if (section == Section.Spaces) {
                                 SpacesSection(container, onLink = { link -> container.pendingLink.value = de.swovo.opendesk.core.support.DeepLink.Target(link, null, null) })
                             } else if (section == Section.Mail) {

@@ -4,17 +4,35 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.launch
 
 /** The Notifications section: the list, marking read, and where a tap goes. */
 @Composable
-fun NotificationsSection(container: AppContainer, onTicket: (String) -> Unit, onSection: (de.swovo.opendesk.ui.shell.Section) -> Unit, modifier: Modifier = Modifier) {
+fun NotificationsSection(container: AppContainer, onTicket: (String) -> Unit, onSection: (de.swovo.opendesk.ui.shell.Section) -> Unit, modifier: Modifier = Modifier, onEnablePush: () -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val state by container.notifications.state.collectAsState()
+    val pushStatus by container.push.status.collectAsState()
+    var asked by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var hidden by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    androidx.compose.runtime.LaunchedEffect(pushStatus) { asked = container.prefs.askedForPush(); hidden = container.prefs.pushNoticeHidden() }
+    val notice = de.swovo.opendesk.ui.notifications.pushNoticeKind(pushStatus, asked)?.takeIf { it.key != hidden }
     de.swovo.opendesk.ui.notifications.NotificationsScreen(
         state = state, nowMs = System.currentTimeMillis(), modifier = modifier,
+        pushNotice = notice?.let { kind ->
+            {
+                de.swovo.opendesk.ui.notifications.PushNotice(
+                    kind,
+                    onFix = {
+                        if (kind == de.swovo.opendesk.ui.notifications.PushNoticeKind.Ask) { asked = true; onEnablePush() }
+                        else context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    },
+                    onHide = { hidden = kind.key; scope.launch { container.prefs.setPushNoticeHidden(kind.key) } },
+                )
+            }
+        },
         callbacks = de.swovo.opendesk.ui.notifications.NotificationCallbacks(
             onOpen = { n ->
                 scope.launch { container.notifications.markRead(n) }
