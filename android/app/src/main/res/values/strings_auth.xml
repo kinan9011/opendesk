@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">
     <string name="auth_hero_title">Every conversation, shared with your team.</string>
+    <string name="auth_show_password">Show password</string>
+    <string name="auth_hide_password">Hide password</string>
     <string name="auth_all_options">All sign-in options</string>
     <string name="auth_continue_email">Continue with email</string>
     <string name="auth_server_cloud">Cloud</string>

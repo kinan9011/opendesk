@@ -263,7 +263,7 @@ private fun SignInScreen(
                             for (provider in config.providers) {
                                 OutlineButton(
                                     stringResource(R.string.auth_continue_with, provider.name), { startProvider(provider.id) }, enabled = !submit.busy, height = 50.dp,
-                                    icon = providerIcon(provider.id), tag = "provider-${provider.id}",
+                                    icon = providerIcon(provider.id), leading = providerLogo(provider.id), tag = "provider-${provider.id}",
                                 )
                             }
                             if (passkeyOffered) OutlineButton(stringResource(R.string.passkey_sign_in), ::passkeySignIn, enabled = !submit.busy, height = 50.dp, icon = Icons.Outlined.Fingerprint, tag = "passkey")
@@ -327,7 +327,7 @@ private fun DemoLink(onTryDemo: (() -> Unit)?, adding: Boolean) {
     }
 }
 
-/** A provider's mark: a symbol where there is one, else its initial in the label (a brand's own logo is not drawn). */
+/** A provider's symbol where there is one; Google and Microsoft have their own logo ([providerLogo]) instead. */
 private fun providerIcon(id: String) = when (id) {
     "github" -> Icons.Outlined.Code
     "oidc" -> Icons.Outlined.Business

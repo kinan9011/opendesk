@@ -22,6 +22,7 @@ class NoHardCodedColourTest {
     /** file -> why a literal colour is the content there. */
     private val allowed = mapOf(
         "ui/settings/QrCode.kt" to "a QR code must be dark modules on a light ground to scan, in either theme",
+        "ui/auth/ProviderMarks.kt" to "a sign-in provider's logo is drawn in the colours its brand fixes",
         "ui/wiki/WikiCanvas.kt" to "a canvas card is drawn in the colour its page stores",
     )
 

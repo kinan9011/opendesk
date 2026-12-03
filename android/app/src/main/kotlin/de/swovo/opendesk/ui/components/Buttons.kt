@@ -49,9 +49,10 @@ import de.swovo.opendesk.ui.theme.pressScale
 private fun Modifier.tagged(tag: String?) = if (tag != null) this.testTag(tag) else this
 
 @Composable
-private fun ButtonLabel(text: String, color: Color, icon: ImageVector?, busy: Boolean, size: Float = 15.5f, weight: FontWeight = FontWeight.SemiBold) {
+private fun ButtonLabel(text: String, color: Color, icon: ImageVector?, busy: Boolean, size: Float = 15.5f, weight: FontWeight = FontWeight.SemiBold, leading: (@Composable () -> Unit)? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        if (icon != null && !busy) Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(15.dp))
+        if (leading != null && !busy) leading()
+        else if (icon != null && !busy) Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(15.dp))
         // A static mark while busy: no endless animation in a form (it honours reduced motion, and a test can reach idle).
         Text(if (busy) "…" else text, style = OdType.text(size, weight), color = color, maxLines = 1)
     }
@@ -83,6 +84,8 @@ fun InkButton(
 fun OutlineButton(
     text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
     icon: ImageVector? = null, fullWidth: Boolean = true, height: Dp = 46.dp, color: Color = OpendeskTheme.colors.fg, tag: String? = null,
+    /** Drawn in place of [icon]: a brand's own logo. */
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val c = OpendeskTheme.colors
     val source = remember { MutableInteractionSource() }
@@ -94,7 +97,7 @@ fun OutlineButton(
             Modifier.then(if (fullWidth) Modifier.fillMaxWidth() else Modifier).height(height).clip(RoundedCornerShape(OdRadius.Control)).background(c.surface)
                 .border(BorderStroke(1.dp, c.line), RoundedCornerShape(OdRadius.Control)).padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center,
-        ) { ButtonLabel(text, if (enabled) color else color.copy(alpha = 0.4f), icon, false, weight = FontWeight.Medium) }
+        ) { ButtonLabel(text, if (enabled) color else color.copy(alpha = 0.4f), icon, false, weight = FontWeight.Medium, leading = leading) }
     }
 }
 

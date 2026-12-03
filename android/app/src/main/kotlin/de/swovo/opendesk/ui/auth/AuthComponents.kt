@@ -8,6 +8,8 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -16,6 +18,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +39,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -88,6 +95,7 @@ fun isSecret(kind: FieldKind) = kind == FieldKind.Password || kind == FieldKind.
  * A single-line field in the iPhone's look (`ODTextField`): the label above in 13 Medium, then a 46 dp box with the surface for its
  * fill, a hairline border and a stronger 1.5 dp one while it has focus. The value is plain `remember` state of the caller, never saved.
  * The label and the box are one node for a screen reader: the label is the field's name, as with a Material outlined field.
+ * A secret field has an eye at its end that shows what was typed and hides it again (the setting is not kept).
  */
 @Composable
 fun OdTextField(
@@ -105,11 +113,14 @@ fun OdTextField(
     val colors = OpendeskTheme.colors
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
+    val secret = isSecret(kind)
+    var revealed by remember { mutableStateOf(false) }
     FieldFrame(
         label, focused, enabled,
         modifier, height = 46.dp,
         field = (contentTypeFor(kind)?.let { type -> Modifier.semantics { contentType = type } } ?: Modifier).then(if (tag != null) Modifier.testTag(tag) else Modifier),
     ) { fieldModifier ->
+      Row(verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
@@ -117,7 +128,7 @@ fun OdTextField(
             singleLine = true,
             textStyle = OdType.text(16f).copy(color = colors.fg),
             cursorBrush = SolidColor(colors.fg),
-            visualTransformation = if (isSecret(kind)) PasswordVisualTransformation() else VisualTransformation.None,
+            visualTransformation = if (secret && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(
                 keyboardType = keyboardTypeFor(kind),
                 imeAction = imeAction,
@@ -126,7 +137,7 @@ fun OdTextField(
             ),
             keyboardActions = KeyboardActions(onNext = { onImeAction() }, onDone = { onImeAction() }, onGo = { onImeAction() }, onSend = { onImeAction() }),
             interactionSource = source,
-            modifier = fieldModifier,
+            modifier = if (secret) fieldModifier.weight(1f) else fieldModifier,
             decorationBox = { inner ->
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty() && placeholder != null) Text(placeholder, style = OdType.text(16f), color = colors.fg3, maxLines = 1)
@@ -134,6 +145,13 @@ fun OdTextField(
                 }
             },
         )
+        if (secret) {
+            val shown = stringResource(if (revealed) R.string.auth_hide_password else R.string.auth_show_password)
+            Box(Modifier.tap(enabled = enabled, onClick = { revealed = !revealed }).semantics { contentDescription = shown }.testTag(if (tag != null) "$tag-reveal" else "reveal"), Alignment.Center) {
+                Icon(if (revealed) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, contentDescription = null, tint = colors.fg3, modifier = Modifier.size(20.dp))
+            }
+        }
+      }
     }
 }
 

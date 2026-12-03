@@ -108,6 +108,16 @@ class AuthScreenTest {
         rule.onNodeWithTag("password").assert(SemanticsMatcher.expectValue(SemanticsProperties.ImeAction, ImeAction.Go))
     }
 
+    @Test fun theEyeShowsThePasswordAndHidesItAgain() {
+        show(FakeActions())
+        rule.onNodeWithTag("password-reveal").assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Show password")))
+        click("password-reveal")
+        rule.onNodeWithTag("password-reveal").assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Hide password")))
+        click("password-reveal")
+        rule.onNodeWithTag("password-reveal").assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Show password")))
+        rule.onAllNodesWithTag("email-reveal").assertCountEquals(0)
+    }
+
     @Test fun newPasswordAndNameHintsOnRegister() {
         show(FakeActions())
         click("register")
