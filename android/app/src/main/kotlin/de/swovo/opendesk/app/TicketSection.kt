@@ -164,12 +164,13 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
     val presence by container.realtime.presence.collectAsState()
     val toaster = de.swovo.opendesk.ui.components.LocalToaster.current
     val haptics = de.swovo.opendesk.ui.theme.rememberHaptics()
+    val linkCopied = stringResource(R.string.ticket_link_copied)
     val copyLink = {
         // The address the web app opens the ticket at, in the list the person is in (`/inbox/<folder>/<id>`, `/teams/<team>/<id>`).
         container.session.state.value.instance.appOrigin.resolve(container.inbox.state.value.scope.webPath(state.ticket?.id ?: id))?.let { url ->
             de.swovo.opendesk.ui.components.copyPlain(context, url.toString())
             haptics.success()
-            toaster.show(context.getString(R.string.ticket_link_copied))
+            toaster.show(linkCopied)
         }
         Unit
     }
