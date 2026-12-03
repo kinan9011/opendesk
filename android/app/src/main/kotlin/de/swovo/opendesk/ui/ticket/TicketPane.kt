@@ -247,7 +247,7 @@ private fun TopBar(ticket: Ticket, viewers: List<PresenceViewer>, showBack: Bool
                 Text("#${ticket.number} · ${ticket.channel.title}" + (ticket.contact?.email?.let { " $it" } ?: ""), style = OdType.text(11.5f), color = c.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val here = viewers.filter { it.state != PresenceState.Idle }
-            if (here.isNotEmpty()) PresenceStack(here.map { it.name to (if (it.state == PresenceState.Replying) Hue.Blue else Hue.Green) }, size = 20.dp)
+            if (here.isNotEmpty()) PresenceStack(here.map { it.name to (if (it.state == PresenceState.Replying) Hue.Blue else Hue.Green) }, size = 20.dp, max = 2)
         }
         if (actions != null) {
             GlassCircleButton(Icons.Outlined.MoreHoriz, stringResource(R.string.tp_more), onMenu, tag = "ticket-menu")

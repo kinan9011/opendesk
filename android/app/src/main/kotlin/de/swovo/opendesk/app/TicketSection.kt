@@ -160,8 +160,9 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
         )
     }
 
+    val presence by container.realtime.presence.collectAsState()
     TicketPane(
-        state = state, lookups = lookups, env = env,
+        state = state, lookups = lookups, env = env, viewers = presence[id].orEmpty(),
         imageMode = { if (it in allowed) ImageMode.All else ImageMode.OwnOnly },
         layout = layout, onClose = close, onRetry = { scope.launch { store.load(); store.loadAround() } }, modifier = modifier, notice = notice, onDismissNotice = { notice = null },
         actions = controller, onOpenTicket = open, onOpenThread = { over = Over.Thread(it.id) }, onNewThread = { over = Over.NewThread },
@@ -269,13 +270,13 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
 /** Presence, typing and Ollie's live reply for the open ticket. The one-second clock of the realtime service is read here, in this small piece, so nothing above it redraws. */
 @Composable
 private fun LiveStripHost(container: AppContainer, id: String) {
-    val presence by container.realtime.presence.collectAsState()
     val typingMap by container.realtime.typing.collectAsState()
     val customer by container.realtime.customerTypingAt.collectAsState()
     val live by container.realtime.live.collectAsState()
     val now by container.realtime.tick.collectAsState()
     LiveStrip(
-        viewers = presence[id].orEmpty(),
+        // Who else is here shows on the top bar, as on the iPhone.
+        viewers = emptyList(),
         // Reading the maps and the tick subscribes this piece to them; the answer is judged against the clock.
         typing = typingMap[id].orEmpty().let { container.realtime.typingAgents(id) },
         customerTyping = customer[id] != null && now >= 0 && container.realtime.isCustomerTyping(id),
