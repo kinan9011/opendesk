@@ -394,16 +394,17 @@ func (s *service) processInbound(ctx context.Context, wid, inboundID uuid.UUID) 
 			return err
 		}
 		// A customer's follow-up through one of the reply address's aliases makes it the address
-		// replies answer as (an agent's own pick, reply_alias, still wins).
+		// replies answer as; it replaces an agent's earlier pick (reply_alias), so the newest alias wins.
 		if !created && !internal && !authFailed && m.alias(receivedAt) != "" {
-			tag, err := tx.Exec(ctx, `UPDATE tickets SET received_at = $3, updated_at = now()
-				WHERE workspace_id = $1 AND id = $2 AND mailbox_id = $4 AND received_at IS DISTINCT FROM $3`,
+			tag, err := tx.Exec(ctx, `UPDATE tickets SET received_at = $3, reply_alias = NULL, updated_at = now()
+				WHERE workspace_id = $1 AND id = $2 AND mailbox_id = $4
+				AND (received_at IS DISTINCT FROM $3 OR reply_alias IS NOT NULL)`,
 				wid, ticket.ID, receivedAt, m.ID)
 			if err != nil {
 				return err
 			}
 			if tag.RowsAffected() > 0 {
-				if err := domain.PublishTicketUpdated(ctx, tx, wid, ticket.ID, []string{"received_at"}); err != nil {
+				if err := domain.PublishTicketUpdated(ctx, tx, wid, ticket.ID, []string{"received_at", "reply_alias"}); err != nil {
 					return err
 				}
 			}

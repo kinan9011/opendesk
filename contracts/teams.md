@@ -213,7 +213,7 @@ The reply address is `ticket.mailbox_id`:
   with the alias as Reply-To. A forwarding mailbox's Reply-To stays its forwarding address, which
   keeps the thread.
   A customer's later email through another alias of the ticket's reply address moves `received_at` to
-  that alias, so replies follow it; an agent's `reply_alias` still wins.
+  that alias and clears an agent's `reply_alias`, so replies follow the newest alias.
 - A chat or API ticket with no address takes, when it first needs one, the brand's address whose
   default team is the ticket's team, else the brand's oldest active address that is not another
   private team's. Changing the brand picks the same way (or none).

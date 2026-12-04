@@ -239,7 +239,7 @@ func TestReplyAliasChosenByAgent(t *testing.T) {
 }
 
 // TestFollowUpAliasBecomesReplyAddress: a customer's follow-up through an alias of the ticket's
-// address makes the alias the address replies answer as; an agent's own pick still wins.
+// address makes the alias the address replies answer as, replacing an agent's earlier pick.
 func TestFollowUpAliasBecomesReplyAddress(t *testing.T) {
 	w := newWorld(t)
 	m := w.mailbox(InboundForwarding, OutboundSystem, func(m *mailboxRow, _ *credentials) {
@@ -267,12 +267,19 @@ func TestFollowUpAliasBecomesReplyAddress(t *testing.T) {
 	if got := follow(m.Email); got.ReceivedAt != "hello@side.test" {
 		t.Fatalf("received_at %q after mail to the main address", got.ReceivedAt)
 	}
-	// An agent's choice is kept.
+	// An agent's pick of the main address is replaced by the next alias email.
 	if _, err := w.d.DB.Pool.Exec(w.ctx, `UPDATE tickets SET reply_alias = '' WHERE id = $1`, tk.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := follow("hello@side.test"); got.ReplyAlias == nil || *got.ReplyAlias != "" {
-		t.Fatalf("reply_alias %v, want the agent's choice kept", got.ReplyAlias)
+	if got := follow("hello@side.test"); got.ReplyAlias != nil || got.ReceivedAt != "hello@side.test" {
+		t.Fatalf("reply_alias %v received_at %q, want the pick cleared and the alias kept", got.ReplyAlias, got.ReceivedAt)
+	}
+	// Mail to the main address leaves an agent's pick alone.
+	if _, err := w.d.DB.Pool.Exec(w.ctx, `UPDATE tickets SET reply_alias = '' WHERE id = $1`, tk.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := follow(m.Email); got.ReplyAlias == nil || *got.ReplyAlias != "" {
+		t.Fatalf("reply_alias %v, want the agent's pick kept after mail to the main address", got.ReplyAlias)
 	}
 }
 
