@@ -238,6 +238,44 @@ func TestReplyAliasChosenByAgent(t *testing.T) {
 	}
 }
 
+// TestFollowUpAliasBecomesReplyAddress: a customer's follow-up through an alias of the ticket's
+// address makes the alias the address replies answer as; an agent's own pick still wins.
+func TestFollowUpAliasBecomesReplyAddress(t *testing.T) {
+	w := newWorld(t)
+	m := w.mailbox(InboundForwarding, OutboundSystem, func(m *mailboxRow, _ *credentials) {
+		m.Aliases = []string{"hello@side.test"}
+	})
+	dan := customer()
+	tk := w.ticket(w.messageFor(w.receive(m, rawMail("Dan <"+dan+">", m.Email, "Main question", ""))).TicketID)
+	if tk.ReceivedAt != strings.ToLower(m.Email) {
+		t.Fatalf("ticket at %q", tk.ReceivedAt)
+	}
+	follow := func(to string) *domain.Ticket {
+		t.Helper()
+		raw := "From: Dan <" + dan + ">\r\nTo: " + to + "\r\nSubject: Re: Main question [#" + itoa(tk.Number) +
+			"]\r\nMessage-ID: <f" + crypto.RandomString(6) + "@c.test>\r\n\r\nOne more.\r\n"
+		got := w.ticket(w.messageFor(w.receive(m, raw)).TicketID)
+		if got.ID != tk.ID {
+			t.Fatalf("follow-up opened another ticket")
+		}
+		return &got
+	}
+	if got := follow("hello@side.test"); got.ReceivedAt != "hello@side.test" {
+		t.Fatalf("received_at %q, want the alias", got.ReceivedAt)
+	}
+	// Back at the main address: only an alias moves it, so the address stays the alias.
+	if got := follow(m.Email); got.ReceivedAt != "hello@side.test" {
+		t.Fatalf("received_at %q after mail to the main address", got.ReceivedAt)
+	}
+	// An agent's choice is kept.
+	if _, err := w.d.DB.Pool.Exec(w.ctx, `UPDATE tickets SET reply_alias = '' WHERE id = $1`, tk.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := follow("hello@side.test"); got.ReplyAlias == nil || *got.ReplyAlias != "" {
+		t.Fatalf("reply_alias %v, want the agent's choice kept", got.ReplyAlias)
+	}
+}
+
 // TestGmailSendAsPerGrant: a sync or api grant reads Gmail's send-as list and every alias
 // sends as itself exactly when Gmail lists it verified; a send grant cannot read it (the
 // check answers 422) and takes an admin's word instead.

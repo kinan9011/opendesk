@@ -393,6 +393,21 @@ func (s *service) processInbound(ctx context.Context, wid, inboundID uuid.UUID) 
 			WHERE workspace_id = $1 AND id = $2`, wid, inboundID); err != nil {
 			return err
 		}
+		// A customer's follow-up through one of the reply address's aliases makes it the address
+		// replies answer as (an agent's own pick, reply_alias, still wins).
+		if !created && !internal && !authFailed && m.alias(receivedAt) != "" {
+			tag, err := tx.Exec(ctx, `UPDATE tickets SET received_at = $3, updated_at = now()
+				WHERE workspace_id = $1 AND id = $2 AND mailbox_id = $4 AND received_at IS DISTINCT FROM $3`,
+				wid, ticket.ID, receivedAt, m.ID)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() > 0 {
+				if err := domain.PublishTicketUpdated(ctx, tx, wid, ticket.ID, []string{"received_at"}); err != nil {
+					return err
+				}
+			}
+		}
 		if ref != nil {
 			// Where the email lives at Gmail or Microsoft: replies join its conversation.
 			if _, err := tx.Exec(ctx, `UPDATE messages SET provider_ref = $3 WHERE workspace_id = $1 AND id = $2`, wid, msg.ID, ref); err != nil {

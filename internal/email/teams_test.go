@@ -83,7 +83,8 @@ func TestInboundRoutingAndAlias(t *testing.T) {
 	if again.TicketID != tk2.ID {
 		t.Fatal("reply did not thread")
 	}
-	if tk := w.ticket(tk2.ID); *tk.TeamID != support || tk.ReceivedAt != strings.ToLower(m.Email) {
+	// The team stays; the alias the customer wrote to becomes the address replies answer as.
+	if tk := w.ticket(tk2.ID); *tk.TeamID != support || tk.ReceivedAt != "sales@acme.test" {
 		t.Fatalf("reply re-routed: %v %q", tk.TeamID, tk.ReceivedAt)
 	}
 	w.d.DB.Pool.QueryRow(w.ctx, `SELECT run_count FROM routing_rules WHERE id = $1`, rule).Scan(&runs)
