@@ -12,6 +12,7 @@ version: '3'
 #   task desktop:build:appimage     also build:deb, build:rpm, build:flatpak, build:exe, build:mac
 #   task web:test                   also admin:, site:, docs:, realtime:, ios:, qa:, deploy:
 #   task test | lint | build | clean    every area
+#   task release -- v0.4.22         tag main and push the tag (the Release workflow does the rest)
 
 includes:
   android: {taskfile: android/Taskfile.yml, dir: android}
@@ -143,3 +144,25 @@ tasks:
     desc: CI's checks for the areas this branch changes (alias of qa:run)
     cmds:
       - task: qa:run
+
+  release:
+    desc: 'Tag main and push it; the Release workflow publishes the GitHub release (task release -- v0.4.22)'
+    vars:
+      TAG: '{{.TAG | default .CLI_ARGS}}'
+    prompt: 'Push {{.TAG}}? It publishes a release and deploys.'
+    preconditions:
+      - sh: 'printf %s "{{.TAG}}" | grep -Eq "^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$"'
+        msg: 'give a tag like v0.4.22 (or v0.4.22-rc.1): task release -- v0.4.22'
+      - sh: '[ "$(git branch --show-current)" = main ]'
+        msg: 'switch to main first'
+      - sh: 'git diff --quiet HEAD'
+        msg: 'commit or stash your changes first'
+      - sh: 'git fetch -q origin main --tags && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ]'
+        msg: 'main differs from origin/main; pull or push first'
+      - sh: '! git rev-parse -q --verify "refs/tags/{{.TAG}}" >/dev/null'
+        msg: '{{.TAG}} already exists'
+    cmds:
+      - ./scripts/check-migrations.sh
+      - git tag -a {{.TAG}} -m {{.TAG}}
+      - git push origin {{.TAG}}
+      - 'echo "pushed {{.TAG}}; follow it with: gh run list --workflow release.yml -L 1"'
