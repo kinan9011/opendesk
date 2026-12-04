@@ -1,0 +1,144 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: '3'
+
+# Desktop app (Electron). From the repo root: `task desktop:<task>`; from desktop/: `task <task>`.
+# Installers land in release/. Nothing is published and nothing is signed unless the signing
+# secrets are in the environment (README.md, "Signing").
+# ARCH=x64|arm64 picks the target CPU (default: this machine's), e.g. `task desktop:build:deb ARCH=arm64`.
+
+vars:
+  ARCH: ''
+  ARCH_FLAG: '{{if .ARCH}}--{{.ARCH}}{{end}}'
+
+tasks:
+  install:
+    desc: Install dependencies
+    status:
+      - test -d node_modules
+    cmds:
+      - pnpm install --frozen-lockfile
+
+  dev:
+    desc: Build dist/ and open the app (the server picker on first launch)
+    deps: [install]
+    interactive: true
+    cmds:
+      - pnpm run dev
+
+  build:
+    desc: Bundle the app code into dist/ (no installer)
+    deps: [install]
+    cmds:
+      - pnpm run build
+
+  typecheck:
+    desc: Typecheck main, preloads and picker
+    deps: [install]
+    cmds:
+      - pnpm run typecheck
+
+  test:
+    desc: Unit tests
+    deps: [install]
+    cmds:
+      - pnpm run test
+
+  icons:
+    desc: Re-render build/ icons from brand/
+    deps: [install]
+    cmds:
+      - pnpm run icons
+
+  # ---- installers ----
+
+  build:dir:
+    desc: Unpacked app in release/ for a quick check (this OS)
+    deps: [build]
+    cmds:
+      - pnpm exec electron-builder --config electron-builder.config.cjs --publish never --dir {{.ARCH_FLAG}}
+
+  build:linux:
+    desc: Linux AppImage and deb
+    platforms: [linux]
+    cmds:
+      - task: _pack
+        vars: {TARGETS: --linux AppImage deb}
+
+  build:appimage:
+    desc: Linux AppImage
+    platforms: [linux]
+    cmds:
+      - task: _pack
+        vars: {TARGETS: --linux AppImage}
+
+  build:deb:
+    desc: Debian package (.deb)
+    platforms: [linux]
+    cmds:
+      - task: _pack
+        vars: {TARGETS: --linux deb}
+
+  build:rpm:
+    desc: RPM package (needs rpmbuild)
+    platforms: [linux]
+    preconditions:
+      - sh: command -v rpmbuild
+        msg: rpmbuild is not installed (Debian/Ubuntu - apt install rpm; Fedora - dnf install rpm-build)
+    cmds:
+      - task: _pack
+        vars: {TARGETS: --linux rpm}
+
+  build:flatpak:
+    desc: Flatpak bundle (needs flatpak-builder and the freedesktop runtime)
+    platforms: [linux]
+    preconditions:
+      - sh: command -v flatpak-builder
+        msg: flatpak-builder is not installed (apt install flatpak-builder)
+    cmds:
+      - task: _pack
+        vars: {TARGETS: --linux flatpak}
+
+  build:exe:
+    desc: Windows installer (NSIS setup .exe). From Linux or macOS it needs wine
+    aliases: [build:windows]
+    preconditions:
+      - sh: '[ "$(uname -s)" != Linux ] || command -v wine'
+        msg: wine is not installed; building a Windows installer on Linux needs it (apt install wine)
+    cmds:
+      - task: _pack
+        vars: {TARGETS: --win nsis}
+
+  build:portable:
+    desc: Windows portable single .exe (same wine requirement as build:exe)
+    preconditions:
+      - sh: '[ "$(uname -s)" != Linux ] || command -v wine'
+        msg: wine is not installed; building a Windows app on Linux needs it (apt install wine)
+    cmds:
+      - task: _pack
+        vars: {TARGETS: --win portable}
+
+  build:mac:
+    desc: macOS dmg and zip (universal; macOS only)
+    aliases: [build:dmg]
+    platforms: [darwin]
+    cmds:
+      - task: _pack
+        vars: {TARGETS: --mac dmg zip --universal, ARCH_FLAG: ''}
+
+  build:all:
+    desc: Every installer this machine can build (Linux - AppImage, deb; macOS - dmg, zip)
+    cmds:
+      - task: build:linux
+      - task: build:mac
+
+  clean:
+    desc: Remove dist/ and release/
+    cmds:
+      - rm -rf dist release
+
+  _pack:
+    internal: true
+    deps: [build]
+    cmds:
+      - pnpm exec electron-builder --config electron-builder.config.cjs --publish never {{.TARGETS}} {{.ARCH_FLAG}}
+      - 'echo "installers: $PWD/release"'

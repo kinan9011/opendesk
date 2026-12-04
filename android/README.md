@@ -18,6 +18,13 @@ export ANDROID_HOME=~/Android/Sdk          # or local.properties: sdk.dir=…
 ./gradlew assembleDebug lint testDebugUnitTest
 ```
 
+`Taskfile.yml` wraps the common commands (`task --list` in `android/`). The repo root Taskfile includes it, so from
+anywhere in the repo they are `task android:<task>`: `task android:build:apk` (debug APK), `task android:build:aab`
+(release `.aab`), `task android:release VERSION_CODE=7 VERSION_NAME=1.2.3` (signed APK and AAB plus the release checks),
+`task android:keystore` (creates `release.jks` and the gitignored `signing.env` that signs local releases),
+`task android:test TEST='*InboxStoreTest'`, `task android:run` (install and start on a device), `task android:logcat`.
+The other areas (desktop, web, server, ios, ...) are in the root `Taskfile.yml`.
+
 The same command is the `Android` job in CI (`.github/workflows/android.yml`, part of the
 required `CI status` check) and the `android` area of `pnpm qa` (`qa/README.md`).
 
@@ -128,8 +135,10 @@ The Agent pages (Bots with the look editor, Behaviour, Knowledge, Procedures, To
 
 ## Release and Google Play
 
-A `v*` tag builds a signed bundle and uploads it to the internal track, when these repository
-secrets exist (otherwise the job passes and says which are missing):
+A `v*` tag builds a signed bundle and uploads it, when these repository secrets exist (otherwise
+the job passes and says which are missing). A plain version such as `v1.2.3` goes to the
+**production** track; a prerelease such as `v1.2.3-beta.1` goes to the `beta` (open testing) track
+(`.github/workflows/android.yml`). The first bundle is uploaded by hand to internal testing:
 
 | secret | what |
 | --- | --- |
@@ -166,6 +175,6 @@ Everything outside the repository is **BLOCKED_ENVIRONMENT** for the person who 
 3. Play service account: create one with release rights for the app and set `PLAY_SERVICE_ACCOUNT_JSON`.
 4. Push: create the Firebase project, set the repository variables `FCM_API_KEY`, `FCM_APP_ID`, `FCM_PROJECT_ID`, `FCM_SENDER_ID`, and give the sending server (or the relay) the same project's service account (`FCM_SERVICE_ACCOUNT`). Do not add `google-services.json`.
 5. App Links: set `ANDROID_APP_PACKAGE` and `ANDROID_APP_FINGERPRINTS` (the upload key's and Play's signing key's SHA-256) so `/.well-known/assetlinks.json` is written.
-6. Tag `vN.N.N`: CI builds the signed bundle with `-PversionCode=<run number> -PversionName=N.N.N` and uploads it to the internal track. Without the secrets the job passes and says which are missing. On every push CI builds the release unsigned and runs `android/scripts/check-release.sh`; for a tag the signed build (with the Firebase values) is built next to the bundle and inspected by the same script before the upload. CI is set there, so a check that cannot run fails.
+6. Tag `vN.N.N`: CI builds the signed bundle with `-PversionCode=<run number> -PversionName=N.N.N` and uploads it to the production track (the beta track for a prerelease tag). Without the secrets the job passes and says which are missing. On every push CI builds the release unsigned and runs `android/scripts/check-release.sh`; for a tag the signed build (with the Firebase values) is built next to the bundle and inspected by the same script before the upload. CI is set there, so a check that cannot run fails.
 
 To check a release by hand: `./gradlew assembleRelease bundleRelease -PversionCode=7 -PversionName=1.2.3 && scripts/check-release.sh 7 1.2.3`. It needs the SDK's `aapt2` and python3; a missing tool is reported "NOT RUN" (a failure when `CI` is set or `CHECK_RELEASE_STRICT=1`). It also reads the bundle's own manifest for the version and flags. The file checks are in `scripts/check_release.py`, which `CheckReleaseScriptTest` runs on made-up input.

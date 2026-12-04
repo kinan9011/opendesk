@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: '3'
+
+# Elixir realtime gateway. From the repo root: `task realtime:<task>`; from realtime/: `task <task>`.
+# Needs Elixir and Erlang (mix).
+
+tasks:
+  deps:
+    desc: Fetch dependencies
+    aliases: [install]
+    preconditions:
+      - sh: command -v mix
+        msg: mix is not installed (Elixir and Erlang are needed for the gateway)
+    cmds:
+      - mix deps.get
+
+  dev:
+    desc: Run the gateway on :4001 against the Go API's embedded NATS (:4222)
+    deps: [deps]
+    env:
+      PORT: '{{.PORT | default "4001"}}'
+      NATS_URL: '{{.NATS_URL | default "nats://127.0.0.1:4222"}}'
+    cmds:
+      - mix run --no-halt
+
+  test:
+    desc: Unit and channel tests
+    deps: [deps]
+    cmds:
+      - mix test
+
+  check:
+    desc: CI's gate (format, compile, credo, sobelow, deps.audit, test)
+    deps: [deps]
+    cmds:
+      - mix check
+
+  release:
+    desc: Production release in _build/prod/rel/realtime
+    deps: [deps]
+    env:
+      MIX_ENV: prod
+    cmds:
+      - mix release --overwrite
+
+  clean:
+    desc: Remove _build/
+    cmds:
+      - rm -rf _build

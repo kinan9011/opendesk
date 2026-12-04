@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: '3'
+
+# iPhone app. macOS with Xcode only. From the repo root: `task ios:<task>`; from ios/: `task <task>`.
+# These are CI's unsigned simulator builds. Signed TestFlight builds come from the iOS workflow
+# on a version tag (README.md).
+
+vars:
+  XCODEBUILD: >-
+    xcodebuild -project Opendesk.xcodeproj -scheme Opendesk
+    -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'
+    -derivedDataPath .derived CODE_SIGNING_ALLOWED=NO -quiet
+
+tasks:
+  build:
+    desc: Debug build for the simulator, unsigned
+    platforms: [darwin]
+    cmds:
+      - '{{.XCODEBUILD}} -configuration Debug build'
+
+  build:release:
+    desc: Release build for the simulator, unsigned
+    platforms: [darwin]
+    cmds:
+      - '{{.XCODEBUILD}} -configuration Release build'
+
+  open:
+    desc: Open the project in Xcode
+    platforms: [darwin]
+    cmds:
+      - open Opendesk.xcodeproj
+
+  clean:
+    desc: Remove the derived data of these builds
+    cmds:
+      - rm -rf .derived

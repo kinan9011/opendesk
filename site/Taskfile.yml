@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: '3'
+
+# Marketing site (Astro). From the repo root: `task site:<task>`; from site/: `task <task>`.
+
+tasks:
+  install:
+    desc: Install dependencies
+    status:
+      - test -d node_modules
+    cmds:
+      - pnpm install --frozen-lockfile
+
+  dev:
+    desc: Dev server
+    deps: [install]
+    cmds:
+      - pnpm run dev
+
+  build:
+    desc: Build into dist/
+    deps: [install]
+    cmds:
+      - pnpm run build
+
+  check:
+    desc: astro check
+    deps: [install]
+    cmds:
+      - pnpm run check
+
+  og:
+    desc: Re-render the social card (site/public/og.jpg); commit the copies
+    deps: [install]
+    cmds:
+      - pnpm run og
+
+  clean:
+    desc: Remove dist/
+    cmds:
+      - rm -rf dist

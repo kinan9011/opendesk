@@ -1,0 +1,84 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: '3'
+
+# Self-host stack, images, installer, migrations and Terraform checks. From the repo root:
+# `task deploy:<task>`; from deploy/: `task <task>`. Commands run at the repo root.
+# Merging to main deploys opendesk.sh by itself; nothing here deploys it.
+
+vars:
+  ROOT: '{{.TASKFILE_DIR}}/..'
+  DOMAIN: localhost
+  IMAGE_TAG: dev
+  IMAGE_REPO: ghcr.io/kinan9011
+
+tasks:
+  selfhost:env:
+    desc: Write .env for the root docker-compose.yml with fresh secrets (never overwrites). Arg DOMAIN
+    dir: '{{.ROOT}}'
+    cmds:
+      - sh deploy/self-host/gen-env.sh .env {{.DOMAIN}}
+
+  selfhost:up:
+    desc: Build this checkout and run the self-host stack on https://localhost
+    dir: '{{.ROOT}}'
+    deps: [selfhost:env]
+    cmds:
+      - docker compose up -d --build --wait
+
+  selfhost:down:
+    desc: Stop the self-host stack
+    dir: '{{.ROOT}}'
+    cmds:
+      - docker compose down
+
+  selfhost:smoke:
+    desc: Build and run the root compose under a throwaway project and check it through Caddy
+    dir: '{{.ROOT}}'
+    cmds:
+      - ./scripts/selfhost-smoke.sh
+
+  images:
+    desc: Build both release images locally (opendesk, realtime). Arg IMAGE_TAG
+    dir: '{{.ROOT}}'
+    cmds:
+      - docker build -f deploy/docker/opendesk.Dockerfile -t {{.IMAGE_REPO}}/opendesk:{{.IMAGE_TAG}} .
+      - docker build -f deploy/docker/realtime.Dockerfile -t {{.IMAGE_REPO}}/realtime:{{.IMAGE_TAG}} .
+
+  installer:check:
+    desc: POSIX parse, shellcheck, idempotency and checksum checks for the installer
+    dir: '{{.ROOT}}'
+    cmds:
+      - ./scripts/check-installer.sh
+
+  installer:sha:
+    desc: Regenerate deploy/install/install.sh.sha256 after editing install.sh
+    dir: '{{.ROOT}}'
+    cmds:
+      - sh deploy/install/gen-sha256.sh
+
+  migrations:check:
+    desc: Migration numbering check (CI and release run it)
+    dir: '{{.ROOT}}'
+    cmds:
+      - ./scripts/check-migrations.sh
+
+  tf:check:
+    desc: terraform fmt and validate for every root and module
+    dir: '{{.ROOT}}'
+    preconditions:
+      - sh: command -v terraform
+        msg: terraform is not installed
+    cmds:
+      - terraform -chdir=deploy/terraform fmt -check -recursive
+      - |
+        for d in deploy/terraform/environments/* deploy/terraform/modules/*; do
+          terraform -chdir=$d init -backend=false -input=false >/dev/null && terraform -chdir=$d validate || exit 1
+        done
+
+  email-worker:test:
+    desc: Typecheck and test the Cloudflare email worker
+    dir: '{{.ROOT}}/deploy/cloudflare/email-worker'
+    cmds:
+      - pnpm install --frozen-lockfile
+      - pnpm run typecheck
+      - pnpm run test

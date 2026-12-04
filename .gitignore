@@ -30,6 +30,11 @@ android/key.jks
 android/keys.json
 android/Gemfile.lock
 android/app/google-services.json
+*.keystore
+*.jks
+.kotlin/
+signing.env
+android/scripts/signing-env
 
 # iOS
 ios/Runner.ipa
@@ -40,3 +45,5 @@ graphify-out/cache/stat-index.json
 graphify-out/.graphify_root
 graphify-out/20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]/
 test/vodozemac
+ios/.derived
+/bin/

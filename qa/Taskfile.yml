@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: '3'
+
+# CI's checks, run locally (README.md). From the repo root: `task qa:<task>`; from qa/: `task <task>`.
+# Commit first: QA vouches for a commit, never a dirty tree.
+
+tasks:
+  install:
+    desc: Install dependencies
+    status:
+      - test -d node_modules
+    cmds:
+      - pnpm install --frozen-lockfile
+
+  run:
+    desc: CI's checks for every area the branch changes (extra flags - task qa:run -- --all)
+    deps: [install]
+    interactive: true
+    cmds:
+      - pnpm run qa {{.CLI_ARGS}}
+
+  all:
+    desc: CI's checks for every area, changed or not
+    deps: [install]
+    interactive: true
+    cmds:
+      - pnpm run qa --all
+
+  test:
+    desc: The harness's own tests
+    deps: [install]
+    cmds:
+      - pnpm run test
