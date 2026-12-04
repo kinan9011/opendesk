@@ -114,7 +114,7 @@ jobs:
           images: ${{ env.IMAGE_PREFIX }}/opendesk
           labels: org.opencontainers.image.revision=${{ needs.validate.outputs.sha }}
           tags: |
-            type=semver,value=${{ needs.validate.outputs.version }},pattern=v{{version}}
+            type=raw,value=${{ needs.validate.outputs.version }}
             type=semver,value=${{ needs.validate.outputs.version }},pattern=v{{major}}.{{minor}},enable=${{ needs.validate.outputs.prerelease == 'false' }}
             type=semver,value=${{ needs.validate.outputs.version }},pattern=v{{major}},enable=${{ needs.validate.outputs.prerelease == 'false' }}
             type=raw,value=latest,enable=${{ needs.validate.outputs.prerelease == 'false' }}
@@ -225,7 +225,7 @@ jobs:
           images: ${{ env.IMAGE_PREFIX }}/realtime
           labels: org.opencontainers.image.revision=${{ needs.validate.outputs.sha }}
           tags: |
-            type=semver,value=${{ needs.validate.outputs.version }},pattern=v{{version}}
+            type=raw,value=${{ needs.validate.outputs.version }}
             type=semver,value=${{ needs.validate.outputs.version }},pattern=v{{major}}.{{minor}},enable=${{ needs.validate.outputs.prerelease == 'false' }}
             type=semver,value=${{ needs.validate.outputs.version }},pattern=v{{major}},enable=${{ needs.validate.outputs.prerelease == 'false' }}
             type=raw,value=latest,enable=${{ needs.validate.outputs.prerelease == 'false' }}
@@ -244,6 +244,7 @@ jobs:
           IMAGE: ${{ env.IMAGE_PREFIX }}/realtime
           TAG: ${{ needs.validate.outputs.version }}
         run: |
+          set -o pipefail
           digest=$(docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{json .Manifest}}' | jq -r .digest)
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
