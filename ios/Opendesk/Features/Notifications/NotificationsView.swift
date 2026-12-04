@@ -223,6 +223,9 @@ private struct NotificationsList: View {
             if let thread { WikiStore.shared.commentRequests[page] = thread }
             env.router.pick(.wikiPage(page))
         case let .web(path): web = env.session.instance.webURL(path: path).map(AccountWebPage.init)
+        case .billing:
+            env.router.tab = .account
+            env.router.accountPath = [.setting(.billing)]
         case .none: break
         }
     }

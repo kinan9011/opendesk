@@ -183,6 +183,7 @@ services:
       APNS_TEAM_ID: ${APNS_TEAM_ID:-}
       APNS_TOPIC: ${APNS_TOPIC:-de.swovo.opendesk}
       APP_ATTEST_APP_IDS: ${APP_ATTEST_APP_IDS:-}
+      APPLE_SIGNIN_CLIENT_IDS: ${APPLE_SIGNIN_CLIENT_IDS:-}
     volumes:
       - ${OPENDESK_DATA:-opendesk-data}:/data
     read_only: true

@@ -64,8 +64,10 @@ type coreAuthConfig struct {
 }
 
 type coreNativeConfig struct {
-	AppAttest bool   `json:"app_attest" doc:"App Attest proofs are accepted in place of Turnstile"`
-	Push      string `json:"push" enum:"direct,relay,off" doc:"How this instance reaches iPhones"`
+	AppAttest bool `json:"app_attest" doc:"App Attest proofs are accepted in place of Turnstile"`
+	// AppleSignIn is true when POST /v1/auth/apple accepts Sign in with Apple identity tokens.
+	AppleSignIn bool   `json:"apple_sign_in" doc:"The iPhone app may offer Sign in with Apple (POST /v1/auth/apple)"`
+	Push        string `json:"push" enum:"direct,relay,off" doc:"How this instance reaches iPhones"`
 	// AndroidPush is the Android twin of Push (FCM service account, relay or off).
 	AndroidPush string  `json:"android_push" enum:"direct,relay,off" doc:"How this instance reaches Android phones"`
 	RelayURL    *string `json:"relay_url" doc:"The push relay origin when push or android_push is relay"`
@@ -108,7 +110,7 @@ func (s *svc) registerAuth(api huma.API) {
 			if k := s.d.Cfg.TurnstileSiteKey; k != "" {
 				c.TurnstileSiteKey = &k
 			}
-			c.Native = coreNativeConfig{AppAttest: len(s.d.Cfg.AppAttestAppIDs) > 0, Push: s.d.Cfg.PushMode(), AndroidPush: s.d.Cfg.AndroidPushMode()}
+			c.Native = coreNativeConfig{AppAttest: len(s.d.Cfg.AppAttestAppIDs) > 0, AppleSignIn: len(s.d.Cfg.AppleSignInClientIDs) > 0, Push: s.d.Cfg.PushMode(), AndroidPush: s.d.Cfg.AndroidPushMode()}
 			if s.push.web != nil {
 				k := s.push.web.Keys.Public
 				c.WebPushKey = &k

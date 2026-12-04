@@ -69,6 +69,10 @@ func TestPushMode(t *testing.T) {
 	if c, err = Load(); err != nil || len(c.AppAttestAppIDs) != 1 || c.AppAttestDevelopment {
 		t.Fatalf("app attest: %v %v", err, c.AppAttestAppIDs)
 	}
+	t.Setenv("APPLE_SIGNIN_CLIENT_IDS", "de.swovo.opendesk, ")
+	if c, err = Load(); err != nil || len(c.AppleSignInClientIDs) != 1 || c.AppleSignInClientIDs[0] != "de.swovo.opendesk" {
+		t.Fatalf("apple sign-in: %v %v", err, c.AppleSignInClientIDs)
+	}
 }
 
 func TestAIUsageNamesFallBack(t *testing.T) {

@@ -17,7 +17,7 @@ struct MailAccountsSettings: View {
                 .padding(.horizontal, 4)
             ChannelLoading(loaded: store.loaded, error: store.accounts.isEmpty ? store.error : nil, retry: reload) {
                 if !store.status.enabled {
-                    EmptyState(symbol: "at", title: "Collab is not on this plan", message: store.status.reason == "disabled" ? "Collab is turned off on this instance." : "Connect your own mail accounts on the Pro or Premium plan.")
+                    EmptyState(symbol: "at", title: "Collab is not on this plan", message: store.status.reason == "disabled" ? "Collab is turned off on this instance." : "Your workspace's plan doesn't include connecting your own mail accounts.")
                         .padding(.top, 30)
                 } else if store.accounts.isEmpty {
                     empty

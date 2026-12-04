@@ -91,6 +91,10 @@ type oauthProviders struct {
 	list []*oauthProvider
 	byID map[string]*oauthProvider
 	http *http.Client
+
+	// apple verifies the identity tokens of the native Sign in with Apple (apple.go).
+	appleMu sync.Mutex
+	apple   *oidc.IDTokenVerifier
 }
 
 func newOAuthProviders(cfg *config.Config) *oauthProviders {
@@ -636,7 +640,26 @@ func insertIdentity(ctx context.Context, tx pgx.Tx, uid uuid.UUID, id *fedIdenti
 	return err
 }
 
+// finishOAuth answers a spent login code: a link step for an existing password account,
+// else the first factor (a session, or the two-factor step).
+func (s *svc) finishOAuth(ctx context.Context, o *oneTime, ri reqInfo) (*authOut, error) {
+	if o.Data["kind"] == "link" {
+		tok, err := createOneTime(ctx, s.d.DB.Pool, ottOAuthLink, o.UserID, o.Email, o.Data, oauthLinkTTL)
+		if err != nil {
+			return nil, httpx.Wrap(err)
+		}
+		return &authOut{CacheControl: "no-store", Body: CoreAuthResult{LinkRequired: true, LinkToken: tok, Email: o.Email,
+			RedirectTo: o.Data["rt"]}}, nil
+	}
+	var totp bool
+	if err := s.d.DB.Pool.QueryRow(ctx, `SELECT totp_enabled FROM users WHERE id = $1`, *o.UserID).Scan(&totp); err != nil {
+		return nil, httpx.Wrap(err)
+	}
+	return s.completeFirstFactor(ctx, *o.UserID, totp, o.Data["method"], o.Data["rt"], false, ri)
+}
+
 func (s *svc) registerOAuth(api huma.API, r chi.Router) {
+	s.registerApple(api)
 	r.Get("/v1/auth/oauth/{provider}/start", s.oauthStart)
 	r.Get("/v1/auth/oauth/{provider}/callback", s.oauthCallback)
 
@@ -663,19 +686,7 @@ func (s *svc) registerOAuth(api huma.API, r chi.Router) {
 			if cc := o.Data["cc"]; cc != "" && !pkceMatches(in.Body.CodeVerifier, cc) {
 				return nil, httpx.E(400, "invalid_code", "This sign-in code is invalid or has expired.")
 			}
-			if o.Data["kind"] == "link" {
-				tok, err := createOneTime(ctx, s.d.DB.Pool, ottOAuthLink, o.UserID, o.Email, o.Data, oauthLinkTTL)
-				if err != nil {
-					return nil, httpx.Wrap(err)
-				}
-				return &authOut{CacheControl: "no-store", Body: CoreAuthResult{LinkRequired: true, LinkToken: tok, Email: o.Email,
-					RedirectTo: o.Data["rt"]}}, nil
-			}
-			var totp bool
-			if err := s.d.DB.Pool.QueryRow(ctx, `SELECT totp_enabled FROM users WHERE id = $1`, *o.UserID).Scan(&totp); err != nil {
-				return nil, httpx.Wrap(err)
-			}
-			return s.completeFirstFactor(ctx, *o.UserID, totp, o.Data["method"], o.Data["rt"], false, ri)
+			return s.finishOAuth(ctx, o, ri)
 		})
 
 	register(s, api, huma.Operation{OperationID: "auth-oauth-link", Method: http.MethodPost, Path: "/v1/auth/oauth/link",

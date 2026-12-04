@@ -429,6 +429,12 @@ variable "app_attest_app_ids" {
   default     = ""
 }
 
+variable "apple_signin_client_ids" {
+  description = "APPLE_SIGNIN_CLIENT_IDS: comma-separated bundle ids whose Sign in with Apple identity tokens the iPhone app may send. Empty turns Sign in with Apple off."
+  type        = string
+  default     = "de.swovo.opendesk"
+}
+
 variable "email_legal" {
   description = "The company named in the footer of every platform email (EMAIL_LEGAL_*), where the law asks for it."
   type = object({

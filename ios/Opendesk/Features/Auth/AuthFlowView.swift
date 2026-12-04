@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 
 enum AuthRoute: Hashable {
@@ -55,6 +56,7 @@ struct AuthFlowView: View {
 struct SignInView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(SignInFlow.self) private var flow
+    @Environment(\.colorScheme) private var colorScheme
     @Binding var path: [AuthRoute]
     @Binding var showServer: Bool
     var onClose: (() -> Void)?
@@ -65,14 +67,16 @@ struct SignInView: View {
     @State private var error: String?
     @State private var oauth = OAuthSignIn()
     @State private var passkey = PasskeySignIn()
+    /// The nonce of the Sign in with Apple sheet that is open.
+    @State private var appleNonce = ""
 
     private var config: AuthConfig? { flow.authConfig }
 
     @State private var emailOpen = false
 
-    /// Ways in besides email: the server's providers, and passkeys on Cloud.
+    /// Ways in besides email: Sign in with Apple, the server's providers, and passkeys on Cloud.
     private func hasChoices(_ config: AuthConfig) -> Bool {
-        !config.providers.isEmpty || (config.passkeys && flow.instance.passkeysSupported)
+        config.native.appleSignIn || !config.providers.isEmpty || (config.passkeys && flow.instance.passkeysSupported)
     }
 
     var body: some View {
@@ -179,6 +183,21 @@ struct SignInView: View {
 
     private func choices(_ config: AuthConfig) -> some View {
         VStack(spacing: 10) {
+            // Apple's own button, first and as large as the others (App Store guideline 4.8).
+            if config.native.appleSignIn {
+                SignInWithAppleButton(.continue) { request in
+                    appleNonce = AppleSignIn.makeNonce()
+                    AppleSignIn.prepare(request, nonce: appleNonce)
+                } onCompletion: { result in
+                    // Apple's own types stay here; only the token and the nonce go on.
+                    let credential = Result { try AppleSignIn.credential(from: result, nonce: appleNonce) }
+                    Task { await appleSignIn(credential) }
+                }
+                .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+                .frame(height: 50)
+                .disabled(busy != nil)
+                .opacity(busy == "apple" ? 0.5 : 1)
+            }
             ForEach(config.providers) { provider in
                 Button {
                     Task { await oauthSignIn(provider) }
@@ -327,6 +346,23 @@ struct SignInView: View {
             let outcome = try await flow.exchangeOAuth(code: code, verifier: verifier)
             route(outcome)
         } catch OAuthSignIn.Failure.cancelled {
+            return
+        } catch {
+            Haptics.error()
+            self.error = error.userMessage
+        }
+    }
+
+    private func appleSignIn(_ result: Result<AppleSignIn.Credential, Error>) async {
+        guard busy == nil else { return }
+        busy = "apple"
+        error = nil
+        defer { busy = nil }
+        do {
+            let credential = try result.get()
+            let outcome = try await flow.appleSignIn(idToken: credential.idToken, nonce: credential.nonce, name: credential.name)
+            route(outcome)
+        } catch AppleSignIn.Failure.cancelled {
             return
         } catch {
             Haptics.error()

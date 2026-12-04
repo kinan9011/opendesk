@@ -64,7 +64,7 @@ struct APIError: LocalizedError, Sendable, Equatable {
         case "forbidden": return "You don't have access to that."
         case "not_found": return "That isn't here any more."
         case "sole_owner": return "Transfer or delete the workspaces you own with other members first."
-        case "ai_balance_empty": return "The AI balance is used up. An owner can add a top-up on the web."
+        case "ai_balance_empty": return "The AI balance is used up. Ask a workspace owner about AI usage."
         case "ai_off", "ai_disabled", "assistant_off": return "Ollie is turned off for this workspace."
         case "assistant_busy": return "Ollie is still working on the last message."
         case "suggestion_not_pending": return "That suggestion was already handled."

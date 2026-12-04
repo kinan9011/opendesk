@@ -15,10 +15,11 @@ The app talks only to the opendesk server the person chose, so what it collects 
 | Files and docs (attachments the person adds) | yes | no | app functionality | yes | `app/src/main/kotlin/de/swovo/opendesk/core/files/` |
 | Photos (a profile photo, a workspace logo or a brand's logo or icon the person picks and uploads; a brand picture is a workspace image an admin picks, it is bounded, written again so no location or camera data goes with it, sent to the server and not kept on the phone beyond the request, `ImageUploadTest`) | yes | no | account management, app functionality | yes | `app/src/main/kotlin/de/swovo/opendesk/app/SettingsSection.kt`, `app/src/main/kotlin/de/swovo/opendesk/core/images/ImageUpload.kt` |
 | Device or other IDs (the push registration token) | yes | yes, with Google as the push service provider | app functionality (notifications) | yes (push can be off) | `app/src/main/kotlin/de/swovo/opendesk/core/push/PushManager.kt` |
+| Device or other IDs (the browser signals Cloudflare Turnstile reads for the human check, shown in a web view on sign-in, sign-up and password reset only when the server turns the check on) | yes | yes, with Cloudflare as the security provider | fraud prevention, security and compliance | no (the server decides) | `app/src/main/kotlin/de/swovo/opendesk/ui/turnstile/Turnstile.kt` |
 
 ## Data not collected
 
-Location, contacts, calendar, photos and videos the person did not pick to upload, audio, health and fitness, financial information (billing opens the web, the app never takes a card), web browsing history, installed apps, search history outside the helpdesk's own search, app interactions for analytics, crash logs and diagnostics. The app has no analytics and no crash reporter: `app/src/test/kotlin/de/swovo/opendesk/ReleasePolicyTest.kt` and `SourceInvariantsTest.kt` hold that (Firebase Analytics collection is off in the manifest).
+Location, contacts, calendar, photos and videos the person did not pick to upload, audio, health and fitness, financial information (billing opens the web, the app never takes a card), biometric information (a passkey uses the system's own sheet; the app receives only the signed passkey assertion, `app/src/main/kotlin/de/swovo/opendesk/core/session/Passkeys.kt`), web browsing history, installed apps, search history outside the helpdesk's own search, app interactions for analytics, crash logs and diagnostics. The app has no analytics and no crash reporter: `app/src/test/kotlin/de/swovo/opendesk/ReleasePolicyTest.kt` and `SourceInvariantsTest.kt` hold that (Firebase Analytics collection is off in the manifest).
 
 ## Security practices
 
@@ -33,4 +34,5 @@ Location, contacts, calendar, photos and videos the person did not pick to uploa
 ## Notes for the maintainer
 
 - Firebase Cloud Messaging receives the registration token and the push's identifiers (never ticket text). Google's form treats a service provider that processes data on the developer's behalf as not "sharing"; the row above says "yes" to be conservative. Decide in the Play Console.
+- Cloudflare Turnstile runs in a web view and sets its own cookie there. Google treats a security provider that works on the developer's behalf as not "sharing"; the row says "yes" to be conservative. It appears only when the server has a Turnstile site key. Decide in the Play Console.
 - A self-hosted instance's operator is the controller of what that server holds; the privacy policy pointer is in `privacy-policy.md`.

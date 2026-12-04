@@ -138,9 +138,7 @@ struct MailListView: View {
         if mail.status?.reason == "disabled" {
             EmptyState(symbol: "envelope", title: "Collab is off", message: "Collab is turned off on this instance.")
         } else {
-            EmptyState(symbol: "envelope", title: "Collab is not on this plan", message: "Connect your own mail accounts on the Pro or Premium plan.", actionTitle: env.session.isAdmin ? "See plans" : nil) {
-                if let url = env.session.instance.webURL(path: "/settings/billing") { webPage = MailWebPage(url: url) }
-            }
+            EmptyState(symbol: "envelope", title: "Collab is not on this plan", message: "Your workspace's plan doesn't include connecting your own mail accounts.")
         }
     }
 
