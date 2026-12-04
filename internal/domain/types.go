@@ -141,7 +141,8 @@ type Ticket struct {
 	BrandID  uuid.UUID  `json:"brand_id"`
 	WidgetID *uuid.UUID `json:"widget_id"`
 	// OriginMailboxID and ReceivedAt are where the first message arrived (ReceivedAt is the
-	// exact address, which may be an alias). MailboxID is the address replies go out from.
+	// exact address, which may be an alias; a customer's later email through another alias of
+	// MailboxID moves it). MailboxID is the address replies go out from.
 	OriginMailboxID *uuid.UUID `json:"origin_mailbox_id"`
 	ReceivedAt      string     `json:"received_at"`
 	// ReplyAlias is the address an agent chose to answer from: one of MailboxID's aliases, or
