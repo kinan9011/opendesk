@@ -135,7 +135,9 @@ jobs:
           releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
           mappingFile: android/app/build/outputs/mapping/release/mapping.txt
           track: ${{ env.TRACK }}
-          status: completed
+          # Play accepts only draft releases while the app itself is a draft app: set the repo variable
+          # PLAY_RELEASE_STATUS=draft until the first release is rolled out by hand, then remove it.
+          status: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
       # release.yml creates the release when its images and installer are done, which can be
       # after this job: wait for it (up to an hour) rather than block it.
       - name: Attach the APK to the release
