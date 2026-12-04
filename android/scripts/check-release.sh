@@ -68,19 +68,19 @@ else
   pass "version $name ($code), package $(printf '%s\n' "$badging" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
   [ -z "$want_code" ] || { [ "$code" = "$want_code" ] && pass "versionCode is $want_code" || bad "versionCode is $code, expected $want_code"; }
   [ -z "$want_name" ] || { [ "$name" = "$want_name" ] && pass "versionName is $want_name" || bad "versionName is $name, expected $want_name"; }
-  printf '%s\n' "$badging" | grep -q "^minSdkVersion:'28'" && pass "minSdk 28" || bad "minSdk is not 28"
-  printf '%s\n' "$badging" | grep -q "^targetSdkVersion:'36'" && pass "targetSdk 36" || bad "targetSdk is not 36"
-  printf '%s\n' "$badging" | grep -q "application-debuggable" && bad "the release is debuggable" || pass "not debuggable"
-  printf '%s\n' "$tree" | grep -q "testOnly" && bad "the release is testOnly" || pass "not testOnly"
+  grep -q "^minSdkVersion:'28'" <<<"$badging" && pass "minSdk 28" || bad "minSdk is not 28"
+  grep -q "^targetSdkVersion:'36'" <<<"$badging" && pass "targetSdk 36" || bad "targetSdk is not 36"
+  grep -q "application-debuggable" <<<"$badging" && bad "the release is debuggable" || pass "not debuggable"
+  grep -q "testOnly" <<<"$tree" && bad "the release is testOnly" || pass "not testOnly"
   allowed="android.permission.INTERNET android.permission.POST_NOTIFICATIONS android.permission.USE_BIOMETRIC android.permission.USE_FINGERPRINT android.permission.ACCESS_NETWORK_STATE android.permission.WAKE_LOCK com.google.android.c2dm.permission.RECEIVE de.swovo.opendesk.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
   perms="$(printf '%s\n' "$badging" | sed -n "s/^uses-permission: name='\([^']*\)'.*/\1/p")"
   extra=""
   for p in $perms; do case " $allowed " in *" $p "*) ;; *) extra="$extra $p";; esac; done
   [ -z "$extra" ] && pass "permissions are the listed ones: $(echo $perms)" || bad "permissions outside the list (android/play/permissions.md):$extra"
   for flag in "allowBackup(0x01010280)=false" "usesCleartextTraffic(0x010104ec)=false"; do
-    printf '%s\n' "$tree" | grep -q "$flag" && pass "manifest: ${flag%%(*} is false" || bad "manifest: ${flag%%(*} is not false"
+    grep -q "$flag" <<<"$tree" && pass "manifest: ${flag%%(*} is false" || bad "manifest: ${flag%%(*} is not false"
   done
-  printf '%s\n' "$tree" | grep -q "networkSecurityConfig" && pass "manifest names a network security config" || bad "no network security config"
+  grep -q "networkSecurityConfig" <<<"$tree" && pass "manifest names a network security config" || bad "no network security config"
   printf '%s\n' "$tree" > "$tmp_tree"
   python3 "$here/scripts/check_release.py" components "$tmp_tree" || fails=$((fails + 1))
 fi
