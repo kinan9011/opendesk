@@ -23,11 +23,30 @@ struct NativeAuthConfig: Codable, Hashable, Sendable {
     var appAttest: Bool
     var push: PushMode
     var relayURL: String?
+    /// The server accepts Sign in with Apple (`POST /v1/auth/apple`).
+    var appleSignIn: Bool
 
     enum CodingKeys: String, CodingKey {
         case appAttest = "app_attest"
         case push
         case relayURL = "relay_url"
+        case appleSignIn = "apple_sign_in"
+    }
+
+    init(appAttest: Bool, push: PushMode, relayURL: String?, appleSignIn: Bool = false) {
+        self.appAttest = appAttest
+        self.push = push
+        self.relayURL = relayURL
+        self.appleSignIn = appleSignIn
+    }
+
+    /// A server from before Sign in with Apple has no `apple_sign_in`: it is off, and the rest still counts.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        appAttest = try c.decode(Bool.self, forKey: .appAttest)
+        push = try c.decode(PushMode.self, forKey: .push)
+        relayURL = try c.decodeIfPresent(String.self, forKey: .relayURL)
+        appleSignIn = try c.decodeIfPresent(Bool.self, forKey: .appleSignIn) ?? false
     }
 
     static let unavailable = NativeAuthConfig(appAttest: false, push: .off, relayURL: nil)

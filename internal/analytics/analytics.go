@@ -99,11 +99,11 @@ type propertyValidator func(any) (any, bool)
 
 var eventSchemas = map[string]map[string]propertyValidator{
 	"user_signed_up": {
-		"method":  enumProperty("password", "google", "microsoft", "github", "oidc"),
+		"method":  enumProperty("password", "google", "microsoft", "github", "oidc", "apple"),
 		"invited": boolProperty,
 	},
 	"user_logged_in": {
-		"method": enumProperty("password", "google", "microsoft", "github", "oidc", "passkey"),
+		"method": enumProperty("password", "google", "microsoft", "github", "oidc", "apple", "passkey"),
 		"mfa":    boolProperty,
 	},
 	"workspace_created": {},

@@ -512,7 +512,12 @@ app (`de.swovo.opendesk`) needs three things (`contracts/native.md`):
    `app_attest_app_ids = "<team id>.de.swovo.opendesk"` in `terraform.tfvars`
    and apply. Without it, the iPhone app cannot pass the human check on login,
    registration and password reset while Turnstile is on.
-3. **Associated domains** (passkeys and ticket links): set the `production`
+3. **Sign in with Apple** (the App Store requires it beside Google, Microsoft and GitHub):
+   `apple_signin_client_ids` defaults to `de.swovo.opendesk`, so the Cloud accepts the app's
+   identity tokens with nothing to set. Turn on the Sign in with Apple capability for the
+   App ID in the Apple Developer account. A self-hosted instance sets `APPLE_SIGNIN_CLIENT_IDS`
+   to use it with the App Store app.
+4. **Associated domains** (passkeys and ticket links): set the `production`
    environment variable `APPLE_APP_IDS` to `<team id>.de.swovo.opendesk`. The
    next Pages deploy writes
    `https://app.opendesk.sh/.well-known/apple-app-site-association` with

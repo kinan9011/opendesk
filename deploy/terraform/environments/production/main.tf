@@ -427,6 +427,7 @@ locals {
     TURNSTILE_SITE_KEY          = var.turnstile_site_key
     POSTHOG_HOST                = var.posthog_host
     APP_ATTEST_APP_IDS          = var.app_attest_app_ids
+    APPLE_SIGNIN_CLIENT_IDS     = var.apple_signin_client_ids
 
     # Gmail push for Collab accounts; both empty, they sync on the timer alone.
     COLLAB_GOOGLE_PUBSUB_TOPIC           = var.collab_google_pubsub_topic

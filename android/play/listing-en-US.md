@@ -37,4 +37,4 @@ No account yet?
 
 Choose "Try the demo" on the sign-in screen. It opens a sample workspace on your phone with made-up tickets and people. Nothing is sent anywhere, and everything you change is gone when you leave the demo.
 
-opendesk is open source. The server and its apps are published at https://github.com/opendesk-sh.
+opendesk is open source. The server and its apps are published at https://github.com/useopendesk/opendesk.

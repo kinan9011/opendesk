@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Deleting your account: what goes with it, then your password (and a code when two-factor is on).
+/// Deleting your account: what goes with it, then your password when it has one (and a code when
+/// two-factor is on). An account that signs in with a provider or a passkey has no password: it
+/// deletes on a sign-in from the last 12 hours, and the sheet asks for a new one otherwise.
 struct AccountDeleteSheet: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(AccountStore.self) private var store
@@ -9,11 +11,12 @@ struct AccountDeleteSheet: View {
     @State private var code = ""
     @State private var busy = false
     @State private var error: String?
+    @State private var reauth: AccountStore.ReauthPrompt?
 
     private var needsCode: Bool { env.session.user?.totpEnabled == true }
 
     private var ready: Bool {
-        !password.isEmpty && (!needsCode || code.trimmingCharacters(in: .whitespaces).count >= 6)
+        !needsCode || code.trimmingCharacters(in: .whitespaces).count >= 6
     }
 
     private var owned: [Membership] { env.session.memberships.filter { $0.role == .owner } }
@@ -36,6 +39,10 @@ struct AccountDeleteSheet: View {
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Tone.red.line, lineWidth: 1))
 
                 ODTextField(label: "Password", text: $password, secure: true, contentType: .password, submitLabel: needsCode ? .next : .done)
+                Text("Leave it empty if you sign in with Google, Microsoft, GitHub, Apple or a passkey.")
+                    .font(ODFont.footnote)
+                    .foregroundStyle(Theme.fg3)
+                    .fixedSize(horizontal: false, vertical: true)
                 if needsCode {
                     ODTextField(label: "Code from your authenticator, or a recovery code", text: $code, prompt: "123456", contentType: .oneTimeCode, keyboard: .asciiCapable, submitLabel: .done)
                 }
@@ -53,6 +60,11 @@ struct AccountDeleteSheet: View {
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.surface)
         .interactiveDismissDisabled(busy)
+        .sheet(item: $reauth) { prompt in
+            AccountReauthSheet(prompt: prompt)
+                .presentationDetents([.medium])
+                .presentationCornerRadius(Theme.Radius.sheet)
+        }
     }
 
     private var ownedText: String {
@@ -77,10 +89,17 @@ struct AccountDeleteSheet: View {
         guard ready, !busy else { return }
         busy = true
         error = nil
+        let typedPassword = password
+        let typedCode = code.trimmingCharacters(in: .whitespaces)
         Task {
             do {
-                try await store.deleteAccount(password: password, code: code.trimmingCharacters(in: .whitespaces))
+                try await store.deleteAccount(password: typedPassword, code: typedCode)
                 Haptics.success()
+            } catch let failure as APIError where failure.code == "reauth_required" {
+                reauth = AccountStore.ReauthPrompt(needsMFA: false) {
+                    try await store.deleteAccount(password: typedPassword, code: typedCode)
+                    Haptics.success()
+                }
             } catch let failure as APIError {
                 Haptics.error()
                 switch failure.code {

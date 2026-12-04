@@ -1,0 +1,145 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+# https://taskfile.dev
+version: '3'
+
+# One entry point for the whole repo: `task --list` is the menu, `task <area>:<task>` runs one.
+# Each area keeps its own Taskfile.yml beside its code, so it also runs from its folder
+# (`cd desktop && task build:appimage`). Go server tasks live here, under `server:`.
+# The Makefile stays for CI and old habits; these tasks wrap the same commands.
+#
+#   task android:build:apk          debug APK
+#   task android:release            signed APK + AAB
+#   task desktop:build:appimage     also build:deb, build:rpm, build:flatpak, build:exe, build:mac
+#   task web:test                   also admin:, site:, docs:, realtime:, ios:, qa:, deploy:
+#   task test | lint | build | clean    every area
+
+includes:
+  android: {taskfile: android/Taskfile.yml, dir: android}
+  desktop: {taskfile: desktop/Taskfile.yml, dir: desktop}
+  web: {taskfile: web/Taskfile.yml, dir: web}
+  admin: {taskfile: admin/Taskfile.yml, dir: admin}
+  site: {taskfile: site/Taskfile.yml, dir: site}
+  docs: {taskfile: docs/Taskfile.yml, dir: docs}
+  realtime: {taskfile: realtime/Taskfile.yml, dir: realtime}
+  ios: {taskfile: ios/Taskfile.yml, dir: ios}
+  qa: {taskfile: qa/Taskfile.yml, dir: qa}
+  deploy: {taskfile: deploy/Taskfile.yml, dir: deploy}
+
+env:
+  DATABASE_URL: '{{.DATABASE_URL | default "postgres://opendesk:opendesk@localhost:55432/opendesk?sslmode=disable"}}'
+
+tasks:
+  default:
+    silent: true
+    cmds:
+      - task --list
+
+  install:
+    desc: Install every area's dependencies (go modules, pnpm packages, mix deps)
+    cmds:
+      - go mod download
+      - task: web:install
+      - task: admin:install
+      - task: desktop:install
+      - task: site:install
+      - task: docs:install
+      - task: qa:install
+      - task: realtime:deps
+
+  # ---- the Go server ----
+
+  server:db:
+    desc: Start the local Postgres (docker compose, port 55432)
+    cmds:
+      - docker compose -f docker-compose.dev.yml -p opendesk-dev up -d --wait
+
+  server:dev:
+    desc: Run the API and workers with embedded NATS (:4222 for the gateway)
+    interactive: true
+    env:
+      NATS_LISTEN: 0.0.0.0:4222
+    cmds:
+      - go run ./cmd/opendesk serve
+
+  server:build:
+    desc: Build bin/opendesk (the web app and admin panel embedded as last built; see server:embed)
+    cmds:
+      - go build -o bin/opendesk ./cmd/opendesk
+      - 'echo "binary: $PWD/bin/opendesk"'
+
+  server:embed:
+    desc: Build the web app and the admin panel into the binary's embed dirs
+    deps: [web:build, admin:build:embed]
+    cmds:
+      - rm -rf internal/webui/dist/assets && cp -R web/dist/. internal/webui/dist/
+      - rm -rf internal/adminui/dist/assets && cp -R admin/dist/. internal/adminui/dist/
+
+  server:test:
+    desc: Go tests (database tests skip unless OPENDESK_TEST_DATABASE_URL is set)
+    cmds:
+      - go test ./...
+
+  server:lint:
+    desc: gofmt and go vet
+    cmds:
+      - test -z "$(gofmt -l .)"
+      - go vet ./...
+
+  server:e2e:
+    desc: End-to-end browser run against a running stack (see scripts/e2e/run.sh)
+    cmds:
+      - scripts/e2e/run.sh
+
+  server:clean:
+    desc: Remove bin/
+    cmds:
+      - rm -rf bin
+
+  # ---- everything ----
+
+  build:
+    desc: Web app and admin embedded, then the server binary
+    cmds:
+      - task: server:embed
+      - task: server:build
+
+  test:
+    desc: Tests of every area (Go, web, admin, desktop, qa harness, realtime if mix is installed)
+    cmds:
+      - task: server:test
+      - task: web:test
+      - task: admin:test
+      - task: desktop:test
+      - task: qa:test
+      - task: android:test
+      - |
+        if command -v mix >/dev/null; then task realtime:test; else echo "skipping realtime: mix not installed"; fi
+
+  lint:
+    desc: Lint and typecheck of every area
+    cmds:
+      - task: server:lint
+      - task: web:lint
+      - task: web:typecheck
+      - task: admin:lint
+      - task: admin:typecheck
+      - task: desktop:typecheck
+      - task: android:lint
+
+  clean:
+    desc: Remove build output of every area (not node_modules)
+    cmds:
+      - task: server:clean
+      - task: web:clean
+      - task: admin:clean
+      - task: desktop:clean
+      - task: site:clean
+      - task: docs:clean
+      - task: realtime:clean
+      - task: ios:clean
+      - task: android:clean
+
+  qa:
+    desc: CI's checks for the areas this branch changes (alias of qa:run)
+    cmds:
+      - task: qa:run

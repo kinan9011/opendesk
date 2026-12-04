@@ -45,13 +45,15 @@ enum NotificationStyle {
 
     /// Where a tap goes, as the web's `notificationPath`: the ticket, the mail conversation
     /// (or Mail when it names none), the wiki page (with the comment thread it is about), or
-    /// the settings page it is about on the web.
+    /// the settings page it is about on the web. Billing opens the app's own read-only
+    /// Plan and billing page: nothing in the app links out to buy or change a plan.
     enum Target: Equatable {
         case ticket(String)
         case mailThread(String)
         case mail
         case wikiPage(String, thread: String?)
         case web(String)
+        case billing
         case none
     }
 
@@ -63,7 +65,7 @@ enum NotificationStyle {
             return .mail
         case .aiCapReached: return .web("/settings/ai/behaviour")
         case .aiKeyFailed: return .web("/settings/ai")
-        case .aiBalanceLow, .aiBalanceOut, .autoRechargeFailed: return .web("/settings/billing")
+        case .aiBalanceLow, .aiBalanceOut, .autoRechargeFailed: return .billing
         case .teamJoined:
             let id = data["team"]?["id"]?.string ?? data["team_id"]?.string
             return .web(id.flatMap(pathSegment).map { "/settings/teams/\($0)" } ?? "/settings/teams")

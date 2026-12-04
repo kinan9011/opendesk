@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: '3'
+
+# Instance admin panel. From the repo root: `task admin:<task>`; from admin/: `task <task>`.
+
+tasks:
+  install:
+    desc: Install dependencies
+    status:
+      - test -d node_modules
+    cmds:
+      - pnpm install --frozen-lockfile
+
+  dev:
+    desc: Dev server (:5174); the API pairs with it in development
+    deps: [install]
+    cmds:
+      - pnpm run dev
+
+  dev:mock:
+    desc: Dev server with mock data, no API needed
+    deps: [install]
+    cmds:
+      - pnpm run dev:mock
+
+  build:
+    desc: Build into dist/ (Cloudflare Pages)
+    deps: [install]
+    cmds:
+      - pnpm run build
+
+  build:embed:
+    desc: Build with base /admin/ (what the Go binary embeds)
+    deps: [install]
+    cmds:
+      - pnpm run build:embed
+
+  typecheck:
+    desc: Typecheck
+    deps: [install]
+    cmds:
+      - pnpm run typecheck
+
+  lint:
+    desc: ESLint
+    deps: [install]
+    cmds:
+      - pnpm run lint
+
+  test:
+    desc: Unit tests
+    deps: [install]
+    cmds:
+      - pnpm run test
+
+  clean:
+    desc: Remove dist/
+    cmds:
+      - rm -rf dist

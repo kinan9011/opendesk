@@ -84,6 +84,7 @@ microsoft_mailbox_oauth = true
 # apns_topic         = "de.swovo.opendesk"
 # push_relay_serve   = true             # relay pushes for self-hosted instances that opt in
 # app_attest_app_ids = "ABCDE12345.de.swovo.opendesk"
+# apple_signin_client_ids = "de.swovo.opendesk"   # Sign in with Apple in the iPhone app (the default)
 
 # nats_mode         = "external"           # Synadia Cloud or another managed NATS
 # external_nats_url = "tls://connect.ngs.global"

@@ -1,0 +1,150 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+# https://taskfile.dev
+
+version: '3'
+
+# Local Android builds. From the repo root they are `task android:<task>` (the root Taskfile.yml includes
+# this file); from android/ they are plain `task <task>`.
+# Arguments are variables: `task android:release VERSION_CODE=7 VERSION_NAME=1.2.3`.
+# signing.env (gitignored, made by `task keystore`) feeds the ANDROID_KEYSTORE_* variables Gradle reads
+# (LOAD below sources it; an included Taskfile cannot use `dotenv`);
+# put FCM_API_KEY, FCM_APP_ID, FCM_PROJECT_ID and FCM_SENDER_ID there too to turn push on.
+
+vars:
+  VERSION_CODE: '1'
+  VERSION_NAME: 0.0.0-dev
+  PKG: de.swovo.opendesk
+  TEST: '' # a class or pattern for `task test`, e.g. TEST='*InboxStoreTest'
+  KEYSTORE: release.jks
+  KEY_ALIAS: opendesk
+  GRADLE_PROPS: -PversionCode={{.VERSION_CODE}} -PversionName={{.VERSION_NAME}}
+  # signing.env may have been made during this run (by scripts/signing-env.sh), so source it here
+  LOAD: 'set -a; if [ -z "${ANDROID_KEYSTORE_FILE:-}" ] && [ -f signing.env ]; then . ./signing.env; fi; set +a;'
+
+tasks:
+  default:
+    silent: true
+    cmds:
+      - task --list
+
+  # ---- build ----
+
+  build:apk:
+    desc: Debug APK (app/build/outputs/apk/debug)
+    aliases: [apk, debug]
+    cmds:
+      - ./gradlew assembleDebug
+      - 'echo "APK: $PWD/app/build/outputs/apk/debug/app-debug.apk"'
+
+  build:apk:release:
+    aliases: [apk:release]
+    desc: Release APK; asks for the keystore password when signing.env is missing. Args VERSION_CODE, VERSION_NAME
+    cmds:
+      - task: _signing
+      - '{{.LOAD}} ./gradlew assembleRelease {{.GRADLE_PROPS}}'
+      - task: _where
+        vars: {KIND: apk, GLOB: 'app/build/outputs/apk/release/*.apk'}
+
+  build:aab:
+    desc: Release App Bundle (.aab) for Play. Args VERSION_CODE, VERSION_NAME
+    aliases: [aab, bundle]
+    cmds:
+      - task: _signing
+      - '{{.LOAD}} ./gradlew bundleRelease {{.GRADLE_PROPS}}'
+      - task: _where
+        vars: {KIND: AAB, GLOB: 'app/build/outputs/bundle/release/*.aab'}
+
+  release:
+    desc: Release APK and AAB, then the release checks. Args VERSION_CODE, VERSION_NAME
+    cmds:
+      - task: _signing
+      - '{{.LOAD}} ./gradlew assembleRelease bundleRelease {{.GRADLE_PROPS}}'
+      - task: _where
+        vars: {KIND: apk, GLOB: 'app/build/outputs/apk/release/*.apk'}
+      - task: _where
+        vars: {KIND: AAB, GLOB: 'app/build/outputs/bundle/release/*.aab'}
+      - '{{.LOAD}} scripts/check-release.sh {{.VERSION_CODE}} {{.VERSION_NAME}}'
+
+  # ---- quality ----
+
+  test:
+    desc: Unit tests. Arg TEST='<class or pattern>' to run a subset
+    cmds:
+      - ./gradlew testDebugUnitTest{{if .TEST}} --tests '{{.TEST}}'{{end}}
+
+  lint:
+    desc: Android lint
+    cmds:
+      - ./gradlew lint
+
+  check:
+    desc: CI's gate (assembleDebug, lint, testDebugUnitTest)
+    cmds:
+      - ./gradlew assembleDebug lint testDebugUnitTest
+
+  clean:
+    desc: Remove build output
+    cmds:
+      - ./gradlew clean
+
+  # ---- device ----
+
+  devices:
+    desc: List connected devices and emulators
+    cmds:
+      - adb devices -l
+
+  install:
+    desc: Build and install the debug APK on the connected device
+    cmds:
+      - ./gradlew installDebug
+
+  install:release:
+    desc: Install the release APK (needs a signed one) over the installed app
+    cmds:
+      - adb install -r app/build/outputs/apk/release/app-release.apk
+
+  run:
+    desc: Install the debug APK and start it
+    deps: [install]
+    cmds:
+      - adb shell monkey -p {{.PKG}} -c android.intent.category.LAUNCHER 1
+
+  logcat:
+    desc: Follow the app's log (the app must be running)
+    cmds:
+      - adb logcat --pid="$(adb shell pidof -s {{.PKG}})"
+
+  # ---- signing ----
+
+  keystore:
+    desc: Create the upload keystore and signing.env (asks for a password). Args KEYSTORE, KEY_ALIAS
+    preconditions:
+      - sh: test ! -e {{.KEYSTORE}} && test ! -e signing.env
+        msg: '{{.KEYSTORE}} or signing.env exists; remove it first (the key cannot be recreated)'
+    interactive: true
+    cmds:
+      - scripts/signing-env.sh {{.KEYSTORE}} {{.KEY_ALIAS}} --create
+
+  signing:fingerprint:
+    desc: SHA-256 fingerprint of the upload key (for ANDROID_APP_FINGERPRINTS)
+    cmds:
+      - keytool -list -v -keystore "{{.KEYSTORE}}" -alias "{{.KEY_ALIAS}}" | grep -E 'SHA256:'
+
+  # ---- internal ----
+
+  _signing:
+    internal: true
+    interactive: true
+    cmds:
+      - scripts/signing-env.sh {{.KEYSTORE}} {{.KEY_ALIAS}}
+
+  _where:
+    internal: true
+    silent: true
+    cmds:
+      - |
+        for f in {{.GLOB}}; do
+          [ -e "$f" ] && echo "{{.KIND}}: $PWD/$f" || echo "no {{.KIND}} found at {{.GLOB}}" >&2
+        done
+        if [ -z "${ANDROID_KEYSTORE_FILE:-}" ] && [ ! -f signing.env ]; then echo "(unsigned: no signing.env)"; fi

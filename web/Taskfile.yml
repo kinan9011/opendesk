@@ -1,0 +1,65 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: '3'
+
+# Web app, help center and chat widget. From the repo root: `task web:<task>`; from web/: `task <task>`.
+
+tasks:
+  install:
+    desc: Install dependencies
+    status:
+      - test -d node_modules
+    cmds:
+      - pnpm install --frozen-lockfile
+
+  dev:
+    desc: Dev server (:5173) against a running API
+    deps: [install]
+    cmds:
+      - pnpm run dev
+
+  dev:mock:
+    desc: Dev server with mock data, no API needed
+    deps: [install]
+    cmds:
+      - pnpm run dev:mock
+
+  dev:widget:
+    desc: Dev server for the chat widget
+    deps: [install]
+    cmds:
+      - pnpm run dev:widget
+
+  build:
+    desc: Build the app and the widget into dist/
+    deps: [install]
+    cmds:
+      - pnpm run build
+
+  build:widget:
+    desc: Build only the widget bundle
+    deps: [install]
+    cmds:
+      - pnpm run build:widget
+
+  typecheck:
+    desc: Typecheck
+    deps: [install]
+    cmds:
+      - pnpm run typecheck
+
+  lint:
+    desc: ESLint
+    deps: [install]
+    cmds:
+      - pnpm run lint
+
+  test:
+    desc: Unit tests
+    deps: [install]
+    cmds:
+      - pnpm run test
+
+  clean:
+    desc: Remove dist/
+    cmds:
+      - rm -rf dist

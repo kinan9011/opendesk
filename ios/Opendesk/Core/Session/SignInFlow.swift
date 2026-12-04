@@ -152,6 +152,18 @@ final class SignInFlow: Identifiable {
         return try await complete(result)
     }
 
+    /// Sign in with Apple: Apple's identity token and the nonce whose SHA-256 the app gave Apple
+    /// (contracts/native.md "Sign in with Apple"). `name` is what Apple shares on a first sign-in.
+    func appleSignIn(idToken: String, nonce: String, name: String?) async throws -> SignInOutcome {
+        struct Body: Encodable, Sendable {
+            let id_token: String
+            let nonce: String
+            let name: String?
+        }
+        let result: AuthResult = try await api.post("v1/auth/apple", body: Body(id_token: idToken, nonce: nonce, name: name), workspace: .none, authorized: false)
+        return try await complete(result)
+    }
+
     func linkAccount(token: String, password: String) async throws -> SignInOutcome {
         struct Body: Encodable, Sendable {
             let link_token: String

@@ -183,6 +183,9 @@ type Config struct {
 	// proofs on; AppAttestDevelopment also accepts development-environment keys.
 	AppAttestAppIDs      []string
 	AppAttestDevelopment bool
+	// AppleSignInClientIDs are the bundle ids (a token's `aud`) whose "Sign in with Apple"
+	// identity tokens are accepted from the iPhone app. Empty turns it off.
+	AppleSignInClientIDs []string
 	// APNs token auth. With a key this instance pushes to iPhones itself (push = direct).
 	APNsKey    string // the .p8 key, PEM or base64
 	APNsKeyID  string
@@ -550,6 +553,7 @@ func Load() (*Config, error) {
 
 		AppAttestAppIDs:      envList("APP_ATTEST_APP_IDS"),
 		AppAttestDevelopment: envBool("APP_ATTEST_DEVELOPMENT", false),
+		AppleSignInClientIDs: envList("APPLE_SIGNIN_CLIENT_IDS"),
 		APNsKey:              os.Getenv("APNS_KEY"),
 		APNsKeyID:            env("APNS_KEY_ID", ""),
 		APNsTeamID:           env("APNS_TEAM_ID", ""),

@@ -201,6 +201,27 @@ through the `opendesk://` scheme, protected with PKCE:
 `link_required` answers work as on the web: the client asks for the account password and
 calls `/v1/auth/oauth/link`.
 
+### Sign in with Apple (iPhone)
+
+The App Store requires Sign in with Apple in an app that offers another sign-in provider. The iPhone
+app offers it, first in the list, when `GET /v1/auth/config` has `native.apple_sign_in` (the instance
+sets `APPLE_SIGNIN_CLIENT_IDS` to the app's bundle id). It does not use the browser flow above:
+
+1. The app makes `nonce` (16..128 of `A-Za-z0-9_-`, from `SecureRandom`-grade randomness), and starts
+   `ASAuthorizationAppleIDProvider` with scopes full name and email and `request.nonce =
+   hex(SHA256(nonce))`.
+2. Apple returns an identity token (and, on a person's first sign-in only, their name).
+3. The app calls `POST /v1/auth/apple` with `{id_token, nonce, name?}`. The server checks Apple's
+   signature (keys from `https://appleid.apple.com`), issuer, expiry, that the audience is one of
+   `APPLE_SIGNIN_CLIENT_IDS` and that the token's nonce is `hex(SHA256(nonce))`, then binds the identity
+   by `(issuer, subject)` like any provider (`link_required` for a password account with the same
+   verified email, a new account only when sign-up is on or an invitation is waiting). The answer is
+   the exchange answer. The address may be Apple's private relay address.
+
+The route is not behind Turnstile or App Attest: Apple's signed, single-purpose token is its proof,
+and it has the per-address limit of exchange. An account created this way has no password; deleting it
+(`DELETE /v1/me`) needs a sign-in within 12 hours, which the app asks for (`reauth_required`).
+
 Mailbox and integration connections (Gmail, Outlook, MCP tools) are settings work: the
 desktop app opens them in the default browser at the same app URL, and the result reaches
 the desktop app through realtime events. The iPhone app opens the web app's page for them in
@@ -683,6 +704,7 @@ type UpdateState =
 | env | where | meaning |
 | --- | --- | --- |
 | `APP_ATTEST_APP_IDS` | API | comma-separated `TEAMID.bundle` app ids whose App Attest proofs are accepted; empty turns App Attest off |
+| `APPLE_SIGNIN_CLIENT_IDS` | API | comma-separated bundle ids whose Sign in with Apple identity tokens `POST /v1/auth/apple` accepts; empty turns it off |
 | `APP_ATTEST_DEVELOPMENT` | API | also accept development-environment attestations (debug builds) |
 | `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC` | API | APNs token auth; with a key, push = direct |
 | `PUSH_RELAY_URL` | API (self-hosted) | relay origin; without an APNs key, push = relay |
