@@ -55,6 +55,8 @@ internal class DemoTicketsArea(private val world: DemoWorld, private val backend
     private val merged = HashMap<String, String>()
     private val threads = HashMap<String, MutableList<SideThread>>()
     private val drafts = HashMap<String, SharedDraft>()
+    /** The member's reply drafts (`reply-draft`): kept only while a reply is scheduled or its words wait to be taken back. */
+    private val replyDrafts = HashMap<String, de.swovo.opendesk.core.model.ReplyDraft>()
 
     private class Seed(val subject: String, val contact: String, val status: TicketStatus, val assignee: UserRef?, val priority: Priority, val channel: Channel, val tags: List<String>, val hoursAgo: Double, val thread: List<Pair<Boolean, String>>, val team: String = "team-support")
 
@@ -266,6 +268,24 @@ internal class DemoTicketsArea(private val world: DemoWorld, private val backend
         call.match("PATCH", "tickets/*")?.let { return one(Ticket.serializer(), patch(ticket(it[0]), call.fields)) }
         call.match("GET", "tickets/*/messages")?.let { id -> ticket(id[0]); return many(Message.serializer(), messages[id[0]].orEmpty().sortedBy { it.createdAt }) }
         call.match("POST", "tickets/*/messages")?.let { return reply(ticket(it[0]), call.fields) }
+        // Reply drafts (scheduled replies): a time more than a minute and at most a year ahead, the words kept until the time comes or the member cancels.
+        call.match("GET", "tickets/*/reply-draft")?.let { id -> ticket(id[0]); return replyDraftBody(replyDrafts[id[0]]) }
+        call.match("POST", "tickets/*/reply-draft/schedule")?.let { id -> return scheduleReply(ticket(id[0]), call.fields) }
+        call.match("DELETE", "tickets/*/reply-draft/schedule")?.let { id ->
+            ticket(id[0])
+            val back = replyDrafts[id[0]]?.copy(schedule = null)
+            if (back != null) replyDrafts[id[0]] = back
+            return replyDraftBody(back)
+        }
+        call.match("POST", "tickets/*/reply-draft/send")?.let { id ->
+            val index = ticket(id[0])
+            val d = replyDrafts.remove(id[0]) ?: problem(404, "not_found", "There is no reply to send.")
+            return reply(index, buildJsonObject { put("kind", "reply"); put("body_html", d.bodyHtml) })
+        }
+        // WhatsApp: the demo has no WhatsApp number, so these tickets are not WhatsApp tickets.
+        call.match("GET", "tickets/*/whatsapp")?.let { id -> ticket(id[0]); problem(422, "not_whatsapp_ticket", "This ticket is not a WhatsApp ticket.") }
+        call.match("POST", "tickets/*/whatsapp-template")?.let { id -> ticket(id[0]); problem(422, "not_whatsapp_ticket", "This ticket is not a WhatsApp ticket.") }
+        if (call.match("GET", "whatsapp/templates") != null) return many(de.swovo.opendesk.core.model.WhatsAppTemplate.serializer(), emptyList())
         // `ticket-typing` (typing.go): the visitor of a chat is shown that an agent writes; other channels accept it and do nothing. The demo has no visitor.
         call.match("POST", "tickets/*/typing")?.let { id -> ticket(id[0]); return noContent }
         call.match("GET", "tickets/*/activities")?.let { id -> ticket(id[0]); return many(Activity.serializer(), activities[id[0]].orEmpty()) }
@@ -584,6 +604,22 @@ internal class DemoTicketsArea(private val world: DemoWorld, private val backend
             if (query == null) data += tickets[ticket(id)]
         }
         return obj("data" to ApiJson.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(Ticket.serializer()), data), "updated" to JsonPrimitive(updated), "deleted" to JsonPrimitive(deleted))
+    }
+
+    private fun replyDraftBody(d: de.swovo.opendesk.core.model.ReplyDraft?) = one(de.swovo.opendesk.core.model.ReplyDraftEnvelope.serializer(), de.swovo.opendesk.core.model.ReplyDraftEnvelope(d))
+
+    private fun scheduleReply(index: Int, f: JsonObject): DemoBackend.Reply {
+        val t = tickets[index]
+        val at = runCatching { java.time.Instant.parse(f.text("send_at").orEmpty()) }.getOrNull() ?: problem(422, "validation_failed", "send_at must be a time like 2026-12-24T09:30:00Z")
+        val now = java.time.Instant.now()
+        if (!at.isAfter(now.plusSeconds(60)) || at.isAfter(now.plus(java.time.Duration.ofDays(365)))) problem(422, "validation_failed", "send_at must be more than a minute and at most a year ahead")
+        val body = f["reply"] as? JsonObject
+        val before = replyDrafts[t.id]
+        val html = body?.text("body_html") ?: before?.bodyHtml ?: problem(422, "validation_failed", "A scheduled reply needs some text.")
+        if (html.isBlank()) problem(422, "validation_failed", "A scheduled reply needs some text.")
+        val d = (before ?: de.swovo.opendesk.core.model.ReplyDraft(ticketId = t.id)).copy(bodyHtml = html, updatedAt = world.nowIso(), schedule = de.swovo.opendesk.core.model.ReplySchedule(sendAt = at.toString()), sendError = "")
+        replyDrafts[t.id] = d
+        return replyDraftBody(d)
     }
 
     private fun reply(index: Int, f: JsonObject): DemoBackend.Reply {

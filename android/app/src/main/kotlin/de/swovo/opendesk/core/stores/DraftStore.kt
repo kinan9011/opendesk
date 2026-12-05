@@ -4,6 +4,8 @@ import de.swovo.opendesk.core.net.ApiJson
 import de.swovo.opendesk.core.session.DeviceAccount
 import de.swovo.opendesk.core.storage.SealedStore
 import de.swovo.opendesk.core.support.Clock
+import de.swovo.opendesk.core.support.RichSpan
+import de.swovo.opendesk.core.support.RichText
 import de.swovo.opendesk.core.support.SystemClock
 import kotlinx.serialization.Serializable
 import java.security.MessageDigest
@@ -26,6 +28,8 @@ data class Draft(
     val bcc: List<String> = emptyList(),
     val subject: String = "",
     val replyTo: String = "",
+    /** Replies and notes: the formatting of [text] (marks, links, lists, mentions). Drafts saved before it existed have none. */
+    val spans: List<RichSpan> = emptyList(),
 )
 
 /**
@@ -40,7 +44,7 @@ class DraftStore(private val sealed: SealedStore, private val clock: Clock = Sys
         val raw = sealed.get(name) ?: return null
         val draft = runCatching { ApiJson.decodeFromString(Draft.serializer(), raw.toString(Charsets.UTF_8)) }.getOrNull()
         if (draft == null || clock.nowMs() - draft.savedAtMs > MAX_AGE_MS) { sealed.remove(name); return null }
-        return draft
+        return if (draft.spans.isEmpty()) draft else draft.copy(spans = RichText.normalize(draft.text, draft.spans))
     }
 
     suspend fun save(account: DeviceAccount, ticketId: String, kind: DraftKind, draft: Draft) {
@@ -51,6 +55,11 @@ class DraftStore(private val sealed: SealedStore, private val clock: Clock = Sys
 
     suspend fun clear(account: DeviceAccount, ticketId: String, kind: DraftKind) {
         recordName(account, ticketId, kind)?.let { sealed.remove(it) }
+    }
+
+    /** Drops the draft only if it is still the text that was sent: what was typed since a held reply went out is not lost. */
+    suspend fun clearIfSent(account: DeviceAccount, ticketId: String, kind: DraftKind, text: String) {
+        if (load(account, ticketId, kind)?.text == text) clear(account, ticketId, kind)
     }
 
     /** Every draft of an account: sign-out, removal, an ended session, a deleted account. */

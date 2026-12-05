@@ -282,4 +282,69 @@ class TicketStoreTest {
         assertEquals("<p>Hello Bo</p>", p.html)
         assertTrue("""{{customer.name}}""" in desk.requests("POST /v1/templates/preview").single().bodyText)
     }
+
+    // MARK: Recipients, preview and signature of the reply
+
+    @Test fun aReplyCarriesItsToAndBccInTheBody() {
+        runBlocking { store.load() }
+        desk.on("POST /v1/tickets/t1/messages") { json(201, msg("m9", direction = "outbound")) }
+        runBlocking { store.send(OutgoingMessage(MessageKind.Reply, "<p>x</p>", to = listOf("o@x.com"), cc = listOf("c@x.com"), bcc = listOf("b@x.com")), ada) }
+        val body = desk.requests("POST /v1/tickets/t1/messages").single().bodyText
+        assertEquals("""{"kind":"reply","body_html":"<p>x</p>","to":["o@x.com"],"cc":["c@x.com"],"bcc":["b@x.com"]}""", body)
+    }
+
+    @Test fun withoutAChosenToTheBodyLeavesItOutSoTheServerPicksTheCustomersAddress() {
+        runBlocking { store.load() }
+        desk.on("POST /v1/tickets/t1/messages") { json(201, msg("m9", direction = "outbound")) }
+        runBlocking { store.send(OutgoingMessage(MessageKind.Reply, "<p>x</p>"), ada) }
+        assertFalse("\"to\"" in desk.requests("POST /v1/tickets/t1/messages").single().bodyText)
+    }
+
+    @Test fun theMessageInTheThreadShowsWhoItWasSentTo() {
+        runBlocking { store.load() }
+        desk.on("POST /v1/tickets/t1/messages") { Thread.sleep(100); json(201, msg("m9", direction = "outbound")) }
+        val t = Thread { runBlocking { store.send(OutgoingMessage(MessageKind.Reply, "<p>x</p>", to = listOf("o@x.com")), ada) } }.also { it.start() }
+        desk.await { s.messages.any { it.isLocal } }
+        assertEquals(listOf("o@x.com"), s.messages.single { it.isLocal }.to)
+        t.join()
+    }
+
+    @Test fun thePreviewNamesTheAddressAndTheAliasItGoesOutFrom() {
+        runBlocking { store.load() }
+        desk.on("POST /v1/templates/preview") { json(body = """{"subject":"Re: x","html":"<p>Hi</p><p>Sales team</p>","problems":[]}""") }
+        runBlocking { store.previewReply("<p>Hi</p>", "mb1", "sales@x.com") }
+        val body = desk.requests("POST /v1/templates/preview").single().bodyText
+        assertTrue(body, """"mailbox_id":"mb1"""" in body); assertTrue(body, """"alias":"sales@x.com"""" in body)
+        assertTrue(body, """"ticket_id":"t1"""" in body); assertTrue(body, """"kind":"reply"""" in body)
+    }
+
+    @Test fun thePreviewWithoutAnAliasSendsNone() {
+        runBlocking { store.load() }
+        desk.on("POST /v1/templates/preview") { json(body = """{"subject":"","html":"<p>Hi</p>","problems":[]}""") }
+        runBlocking { store.previewReply("<p>Hi</p>", "mb1") }
+        assertFalse("alias" in desk.requests("POST /v1/templates/preview").single().bodyText)
+    }
+
+    @Test fun theSignatureIsAskedForTheChosenAddressAndAlias() {
+        runBlocking { store.load() }
+        desk.on("GET /v1/tickets/t1/variables") { r -> json(body = """{"values":{},"signature_html":"<p>sig ${r.url.queryParameter("mailbox_id")} ${r.url.queryParameter("alias")}</p>"}""") }
+        runBlocking { store.loadVariables("mb2", "sales@x.com") }
+        assertEquals("<p>sig mb2 sales@x.com</p>", s.variables?.signatureHtml)
+        val last = desk.requests("GET /v1/tickets/t1/variables").last().url
+        assertEquals("mb2", last.queryParameter("mailbox_id")); assertEquals("sales@x.com", last.queryParameter("alias"))
+        runBlocking { store.loadVariables(null, null) }
+        val plain = desk.requests("GET /v1/tickets/t1/variables").last().url
+        assertNull(plain.queryParameter("mailbox_id")); assertNull(plain.queryParameter("alias"))
+    }
+
+    @Test fun anOlderSignatureAnswerNeverReplacesTheOneForTheLatestChoice() {
+        runBlocking { store.load() }
+        val slow = Desk.Hold { json(body = """{"values":{},"signature_html":"<p>old</p>"}""") }
+        desk.on("GET /v1/tickets/t1/variables") { r -> if (r.url.queryParameter("alias") == "old@x.com") slow.respond() else json(body = """{"values":{},"signature_html":"<p>new</p>"}""") }
+        val first = Thread { runBlocking { store.loadVariables("mb1", "old@x.com") } }.also { it.start() }
+        slow.awaitArrived()
+        runBlocking { store.loadVariables("mb1", "new@x.com") }
+        slow.release(); first.join()
+        assertEquals("<p>new</p>", s.variables?.signatureHtml)
+    }
 }

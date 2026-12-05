@@ -63,6 +63,7 @@ enum class Channel(val title: String) {
     @SerialName("api") Api("API"),
     @SerialName("portal") Portal("Portal"),
     @SerialName("phone") Phone("Phone"),
+    @SerialName("whatsapp") Whatsapp("WhatsApp"),
 }
 
 @Serializable
@@ -100,6 +101,11 @@ data class Ticket(
     val severity: Severity? = null,
     val channel: Channel = Channel.Email,
     @SerialName("mailbox_id") val mailboxId: String? = null,
+    /** The address of ours the first email was written to; the reply's default From when it is one of the mailbox's aliases. */
+    @SerialName("received_at") val receivedAt: String = "",
+    /** The address an agent chose to answer from: an alias, `""` for the mailbox's own address, null to follow [receivedAt]. */
+    @SerialName("reply_alias") val replyAlias: String? = null,
+    @SerialName("brand_id") val brandId: String? = null,
     val contact: ContactRef? = null,
     val assignee: UserRef? = null,
     @SerialName("team_id") val teamId: String? = null,
@@ -257,6 +263,10 @@ data class Message(
     val bcc: List<String> = emptyList(),
     @SerialName("deleted_at") val deletedAt: String? = null,
     @SerialName("sent_as_reply_id") val sentAsReplyId: String? = null,
+    /** Where a reply to this inbound email goes instead of [fromEmail] (a Reply-To at the sender's own organisation); empty otherwise. */
+    @SerialName("reply_address") val replyAddress: String = "",
+    /** An inbound email whose From failed sender authentication: it never changes who a reply reaches. */
+    @SerialName("auth_failed") val authFailed: Boolean = false,
 ) {
     /** A deleted message, or a note sent as a reply: a marker the app does not show. */
     val isHidden: Boolean get() = deletedAt != null || sentAsReplyId != null

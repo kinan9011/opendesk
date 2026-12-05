@@ -171,14 +171,20 @@ class DemoTicketControlsWalkTest {
         // The rest of the composer and a message's own header.
         tap("composer-collapsed"); awaitTag("composer-field")
         type("composer-field", "Hello {{ticket.number}}")
-        tap("composer-preview"); awaitTag("confirm"); tap("confirm-ok"); nothingBroke("preview")
+        // Formatting (the toggle is new): the row opens and every button is tapped. A mark with no selection waits for typing, a list covers the line and a
+        // second tap takes it off, and a link asks for an address, which the empty one is refused for. Nothing is requested; what goes out is the send below.
+        tap("composer-format"); awaitTag("composer-format-row")
+        for (button in listOf("format-bold", "format-italic", "format-underline")) tap(button)
+        tap("format-bullet"); tap("format-bullet"); tap("format-numbered"); tap("format-numbered")
+        tap("format-link"); awaitTag("link-input"); type("link-input", "javascript:alert(1)"); tap("link-add"); awaitTag("link-error"); tap("format-link"); nothingBroke("formatting")
+        tap("composer-preview"); awaitTag("reply-preview"); tap("preview-done"); nothingBroke("preview")
         tap("composer-saved-replies"); awaitTag("picker")
         walk.container.lookups.state.value.savedReplies.firstOrNull()?.let { tap("pick-${it.id}") }
         nothingBroke("saved replies")
         tap("composer-attach"); nothingBroke("attach")
         for (m in ticket().messages.filter { it.deletedAt == null }.take(2)) tapText(m.authorName, "message-${m.id}")
         tap("kind-note"); tap("kind-reply")
-        tap("composer-send-solve"); settle("sent and solved") { ticket().ticket?.status?.isDone == true && ticket().messages.any { it.bodyText.startsWith("Hello ") && !it.isLocal } }; nothingBroke("send and solve")
+        tap("composer-send-status"); awaitTag("send-status-solved"); tap("send-status-solved"); settle("sent and solved") { ticket().ticket?.status?.isDone == true && ticket().messages.any { it.bodyText.startsWith("Hello ") && !it.isLocal } }; nothingBroke("send and solve")
         tap("composer-collapsed"); tap("composer-close"); nothingBroke("composer")
         tap("quick-reopen"); settle("reopened") { ticket().ticket?.status?.isDone == false }; nothingBroke("reopen after send and solve")
     }
@@ -298,7 +304,7 @@ class DemoTicketControlsWalkTest {
             "chip-team" to "opens the team picker, whose pick is tapped from the details row; local",
             "chip-add-label" to "opens the label picker, whose pick is tapped in the labels step; local",
             "ticket-back-icon" to "closes the pane on a compact screen; local",
-            "composer-from-team" to "which address a reply goes from; only with a personal sender, which the demo has none of",
+            "composer-from" to "opens the picker of addresses a reply goes out from; local",
             "thread-cancel" to "closes the new-thread form; local",
             "confirm-cancel" to "closes a confirmation; local",
             "note-cancel" to "closes the note editor; local",

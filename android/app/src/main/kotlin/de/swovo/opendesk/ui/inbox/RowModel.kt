@@ -104,4 +104,5 @@ fun channelIcon(channel: Channel): ImageVector = when (channel) {
     Channel.Api -> Icons.Outlined.Api
     Channel.Portal -> Icons.Outlined.Language
     Channel.Phone -> Icons.Outlined.Call
+    Channel.Whatsapp -> Icons.Outlined.ChatBubbleOutline
 }

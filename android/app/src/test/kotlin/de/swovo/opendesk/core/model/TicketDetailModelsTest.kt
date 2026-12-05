@@ -24,6 +24,16 @@ class TicketDetailModelsTest {
         assertFalse(a.canSend); assertTrue(a.isPrivate); assertEquals("help@acme.com", a.label)
     }
 
+    @Test fun aReplyAddressKeepsItsForwardingAddressAndAMessageItsReplyAddress() {
+        val a = ApiJson.decodeFromString(ReplyAddress.serializer(), """{"id":"m","email":"help@acme.com","forwarding_address":"fwd@in.acme.com"}""")
+        assertEquals("fwd@in.acme.com", a.forwardingAddress)
+        assertNull(ApiJson.decodeFromString(ReplyAddress.serializer(), """{"id":"m"}""").forwardingAddress)
+        val m = ApiJson.decodeFromString(Message.serializer(), """{"id":"m1","direction":"inbound","from_email":"bo@x.com","reply_address":"bo@work.com","auth_failed":true,"bcc":["h@x.com"]}""")
+        assertEquals("bo@work.com", m.replyAddress); assertTrue(m.authFailed); assertEquals(listOf("h@x.com"), m.bcc)
+        val plain = ApiJson.decodeFromString(Message.serializer(), """{"id":"m2"}""")
+        assertEquals("", plain.replyAddress); assertFalse(plain.authFailed)
+    }
+
     @Test fun htmlResultTakesWhicheverMemberIsThere() {
         assertEquals("x", ApiJson.decodeFromString(HtmlResult.serializer(), """{"full_html":"x"}""").value)
         assertEquals("y", ApiJson.decodeFromString(HtmlResult.serializer(), """{"html":"y","full_html":"x"}""").value)

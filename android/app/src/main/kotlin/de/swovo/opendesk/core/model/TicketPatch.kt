@@ -132,7 +132,7 @@ data class TicketPatch(
         }
 
         fun wire(channel: Channel): String = when (channel) {
-            Channel.Email -> "email"; Channel.Chat -> "chat"; Channel.Api -> "api"; Channel.Portal -> "portal"; Channel.Phone -> "phone"
+            Channel.Email -> "email"; Channel.Chat -> "chat"; Channel.Api -> "api"; Channel.Portal -> "portal"; Channel.Phone -> "phone"; Channel.Whatsapp -> "whatsapp"
         }
 
         fun assign(userId: String?) = TicketPatch(assigneeId = if (userId == null) Ref.Clear else Ref.Set(userId))

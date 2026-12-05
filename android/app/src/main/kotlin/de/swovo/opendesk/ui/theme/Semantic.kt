@@ -42,6 +42,7 @@ val Channel.hue: Hue
         Channel.Api -> Hue.Violet
         Channel.Portal -> Hue.Indigo
         Channel.Phone -> Hue.Green
+        Channel.Whatsapp -> Hue.Green
     }
 
 val Role.hue: Hue
