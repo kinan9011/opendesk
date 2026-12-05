@@ -73,6 +73,9 @@ private sealed interface Over {
     data class Retract(val message: Message) : Over
     data object SavedReplies : Over
     data object From : Over
+    /** The time sheet: [change] moves the scheduled reply, otherwise it schedules the reply in the bar. */
+    data class Schedule(val change: Boolean) : Over
+    data object Templates : Over
     data class Preview(val data: ReplyPreviewData) : Over
 }
 
@@ -107,6 +110,13 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
     LaunchedEffect(id, state.ticket?.contact?.id) { if (state.ticket != null) container.realtime.setActiveTicket(id, state.ticket?.contact?.id) }
     var notice by remember { mutableStateOf<String?>(null) }
     var over by remember { mutableStateOf<Over?>(null) }
+    // A scheduled reply (Send now, Change time, Cancel) and a WhatsApp template reply: what they ask of the server runs here, the words come back through the store.
+    var scheduleBusy by remember(id) { mutableStateOf(false) }
+    var templates by remember(id) { mutableStateOf<List<de.swovo.opendesk.core.model.WhatsAppTemplate>?>(null) }
+    var templateError by remember(id) { mutableStateOf<String?>(null) }
+    var templateSending by remember(id) { mutableStateOf(false) }
+    var headerFile by remember(id) { mutableStateOf<de.swovo.opendesk.ui.ticket.WhatsAppMediaUi?>(null) }
+    var headerKind by remember(id) { mutableStateOf<String?>(null) }
     val me = container.meRef()
     val apiOrigin = container.session.api.instance.apiUrl
 
@@ -119,6 +129,31 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         val source = ContentResolverSource(context.contentResolver)
         composer.attach(uris.map { it.toString() }) { uri -> source.name(uri) to source.size(uri) }
+    }
+
+    fun scheduled(block: suspend () -> Unit) { scheduleBusy = true; guard { try { block() } finally { scheduleBusy = false } } }
+    val headerTooLarge = stringResource(R.string.wa_media_too_large)
+    val headerPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val kind = headerKind
+        if (uri != null && kind != null) {
+            val source = ContentResolverSource(context.contentResolver)
+            val name = source.name(uri.toString())
+            val size = source.size(uri.toString()) ?: 0L
+            templateError = null
+            if (size > de.swovo.opendesk.core.support.WhatsAppTemplates.mediaLimit(kind)) {
+                templateError = String.format(headerTooLarge, de.swovo.opendesk.core.support.WhatsAppTemplates.mediaLimit(kind) shr 20)
+            } else {
+                headerFile = de.swovo.opendesk.ui.ticket.WhatsAppMediaUi(name, size, true, null)
+                scope.launch {
+                    try {
+                        when (val r = de.swovo.opendesk.core.files.AttachmentUploader(container.session.api, source).upload(uri.toString(), 0, 0)) {
+                            is de.swovo.opendesk.core.files.UploadResult.Done -> headerFile = de.swovo.opendesk.ui.ticket.WhatsAppMediaUi(name, size, false, r.attachment.id)
+                            is de.swovo.opendesk.core.files.UploadResult.Refused -> { headerFile = null; templateError = r.reason.message }
+                        }
+                    } catch (cancelled: CancellationException) { throw cancelled } catch (error: Exception) { headerFile = null; templateError = error.userMessage }
+                }
+            }
+        }
     }
 
     val patch: (TicketPatch) -> Unit = { change -> guard { store.patch(change, lookups.members, me)?.let(container.inbox::place) } }
@@ -194,6 +229,10 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
     }
     val recipients = defaultTo?.let { ReplyRecipientsUi(it, replyAllExtras) }
 
+    // A WhatsApp ticket: the window (free-form replies only inside it) and the limits of a free-form message.
+    val whatsappUi = if (ticket?.channel == Channel.Whatsapp) state.whatsApp?.let { de.swovo.opendesk.ui.ticket.WhatsAppBarUi(de.swovo.opendesk.core.model.WhatsAppWindow.mode(it, System.currentTimeMillis()), de.swovo.opendesk.core.model.WhatsAppWindow.closesAtMs(it)) } else null
+    val whatsappBlock = if (whatsappUi != null && composerState.kind == MessageKind.Reply) de.swovo.opendesk.core.support.WhatsAppLimits.problem(composerState.text, composerState.attachments.count { it.error == null })?.let(de.swovo.opendesk.core.support.WhatsAppLimits::words) else null
+
     // Where answers go: this address (its own reply-to, else itself), the ticket's address or one typed; the rule of the reply address, else the workspace's, until chosen.
     val replyToRule = replyBox?.personalReplies?.replyTo ?: sessionWorkspaceReplyTo ?: "address"
     val answers = if (personalFrom != null && chosenPersonal != null) AnswersGoToUi(
@@ -239,6 +278,9 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
     val toaster = de.swovo.opendesk.ui.components.LocalToaster.current
     val haptics = de.swovo.opendesk.ui.theme.rememberHaptics()
     val linkCopied = stringResource(R.string.ticket_link_copied)
+    val templateSent = stringResource(R.string.wa_sent)
+    // The configuration is read, so a change of the phone's language redraws the scheduled time.
+    val deviceLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val copyLink = {
         // The address the web app opens the ticket at, in the list the person is in (`/inbox/<folder>/<id>`, `/teams/<team>/<id>`).
         container.session.state.value.instance.appOrigin.resolve(container.inbox.state.value.scope.webPath(state.ticket?.id ?: id))?.let { url ->
@@ -269,6 +311,14 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
                     onUndo = composerState.undo?.let { { scope.launch { composer.undoAi() } } },
                 ),
             )
+            state.replyDraft?.let { d ->
+                de.swovo.opendesk.ui.ticket.ScheduledReplyRow(
+                    d, java.time.ZoneId.systemDefault(), deviceLocale, scheduleBusy,
+                    onSendNow = { scheduled { store.sendScheduledNow() } }, onChange = { over = Over.Schedule(true) },
+                    onCancel = { scheduled { store.cancelSchedule()?.let(composer::takeSchedule) } },
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                )
+            }
             Composer(
                 composerState, state.sharedDraft, statuses = sendStatuses(state.ticket?.status),
                 callbacks = ComposerCallbacks(
@@ -297,10 +347,20 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
                     onReplyAll = { on -> composer.setReplyAll(on, replyAllExtras) }, onReplyTo = { composer.setReplyTo(it, replyToRule) },
                     onFormat = composer::format, onLink = composer::link, onUnlink = composer::unlink, onCaretMoved = composer::moved,
                     onInsertVariable = { token, key -> composer.insertVariable(token, key) }, onInsertMention = { token, member -> composer.insertMention(token, member) },
+                    onSendLater = { over = Over.Schedule(false) },
+                    onTemplates = {
+                        val connection = state.whatsApp?.connectionId
+                        if (connection != null) {
+                            templates = null; templateError = null; headerFile = null; headerKind = null; over = Over.Templates
+                            guard { try { templates = store.loadWhatsAppTemplates(connection) } catch (e: Exception) { over = null; throw e } }
+                        }
+                    },
                     onSide = { over = state.threads.lastOrNull()?.let { Over.Thread(it.id) } ?: Over.NewThread },
                 ),
                 replyingAs = replyingAs, recipients = recipients, signature = signature, answers = answers,
                 variables = state.variables?.values.orEmpty(), members = lookups.members,
+                canSchedule = sessionRole.canWrite && ticket != null && ticket.channel != Channel.Whatsapp && state.replyDraft?.schedule == null,
+                whatsapp = whatsappUi, sendBlock = whatsappBlock,
             )
             }
         },
@@ -362,6 +422,31 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
         }
         is Over.Retract -> OdSheet({ over = null }) {
             ConfirmContent(stringResource(R.string.retract_title), stringResource(R.string.retract_body), stringResource(R.string.action_take_back), { over = null; guard { store.retract(dialog.message) } }, { over = null })
+        }
+        is Over.Schedule -> OdSheet({ over = null }) {
+            de.swovo.opendesk.ui.ticket.ScheduleSheetContent(
+                java.time.Instant.now(), java.time.ZoneId.systemDefault(),
+                if (dialog.change) state.replyDraft?.schedule?.sendAt?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() } else null,
+                onSchedule = { at -> over = null; guard { if (dialog.change) store.reschedule(at) else composer.schedule(at) } }, onDismiss = { over = null },
+            )
+        }
+        Over.Templates -> OdSheet({ over = null }, full = true) {
+            de.swovo.opendesk.ui.ticket.WhatsAppTemplateContent(
+                templates, headerFile, templateSending, templateError,
+                onPick = { t -> templateError = null; headerFile = null; headerKind = t?.let(de.swovo.opendesk.core.support.WhatsAppTemplates::mediaHeader) },
+                onChooseMedia = { headerPicker.launch(when (headerKind) { "IMAGE" -> "image/*"; "VIDEO" -> "video/*"; else -> "*/*" }) },
+                onRemoveMedia = { headerFile = null },
+                onSend = { form ->
+                    templateSending = true; templateError = null
+                    scope.launch {
+                        try { store.sendTemplate(form); over = null; toaster.show(templateSent) }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (error: Exception) { templateError = error.userMessage }
+                        finally { templateSending = false }
+                    }
+                },
+                onDismiss = { over = null },
+            )
         }
         Over.From -> de.swovo.opendesk.ui.components.PickerDialog(stringResource(R.string.composer_pick_from), fromChoices.map { it.first }, { o -> over = null; fromChoices.firstOrNull { it.first.id == o.id }?.second?.invoke() }, { over = null })
         Over.SavedReplies -> OdSheet({ over = null }) {

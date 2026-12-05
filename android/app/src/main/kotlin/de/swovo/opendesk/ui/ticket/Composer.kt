@@ -102,6 +102,7 @@ import de.swovo.opendesk.core.model.ReplyRecipients
 import de.swovo.opendesk.core.model.SharedDraft
 import de.swovo.opendesk.core.model.TicketPatch
 import de.swovo.opendesk.core.model.TicketStatus
+import de.swovo.opendesk.core.model.WhatsAppWindow
 import de.swovo.opendesk.core.stores.ComposerState
 import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Busy
@@ -146,6 +147,10 @@ class ComposerCallbacks(
     val onInsertMention: (MentionToken, Member) -> Unit = { _, _ -> },
     /** The caret moved without typing. */
     val onCaretMoved: () -> Unit = {},
+    /** "Send later" was chosen in the send menu: open the time sheet. */
+    val onSendLater: () -> Unit = {},
+    /** The WhatsApp bar's "Send template" was tapped: open the template sheet. */
+    val onTemplates: () -> Unit = {},
 )
 
 /**
@@ -184,6 +189,12 @@ fun Composer(
     variables: Map<String, String> = emptyMap(),
     /** The workspace's members (`@` lists the ones who can be mentioned in a note). */
     members: List<Member> = emptyList(),
+    /** A reply on this ticket can be scheduled: the send menu offers "Send later" (never for a note). */
+    canSchedule: Boolean = false,
+    /** A WhatsApp ticket's window: outside it only a template can go out, so the free-form send is off. Null on any other ticket. */
+    whatsapp: WhatsAppBarUi? = null,
+    /** Why Send is off when the text cannot go as written (a limit of the channel); null when nothing blocks it. */
+    sendBlock: String? = null,
 ) {
     val c = OpendeskTheme.colors
     val focus = remember { FocusRequester() }
@@ -233,6 +244,7 @@ fun Composer(
                     Box(Modifier.weight(1f))
                     ToolIcon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.tp_close_composer), callbacks.onClose, "composer-close")
                 }
+                if (state.kind == MessageKind.Reply && whatsapp != null) WhatsAppStrip(whatsapp, callbacks.onTemplates)
                 if (state.kind == MessageKind.Reply && recipients != null) RecipientsBlock(state, recipients, callbacks)
                 if (state.kind == MessageKind.Reply && replyingAs != null) ReplyingAsRow(replyingAs, callbacks.onPickFrom)
                 if (state.kind == MessageKind.Reply && answers != null) AnswersGoToRow(answers, callbacks.onReplyTo)
@@ -273,6 +285,7 @@ fun Composer(
                     }
                 }
                 state.error?.let { Text(it, style = OdType.text(13f, FontWeight.Medium), color = c.dangerFg, modifier = Modifier.padding(horizontal = 6.dp).testTag("composer-error")) }
+                sendBlock?.let { Text(it, style = OdType.text(13f, FontWeight.Medium), color = c.dangerFg, modifier = Modifier.padding(horizontal = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("composer-send-block")) }
                 if (formatOpen) FormatRow(
                     active = RichText.active(state.spans, field.selection.min, field.selection.max, state.pending), linkOpen = linkRange != null,
                     onFormat = { kind -> callbacks.onFormat(kind, field.selection.min, field.selection.max) },
@@ -296,10 +309,12 @@ fun Composer(
                         ToolIcon(Icons.Outlined.TextFormat, stringResource(R.string.composer_format), { formatOpen = !formatOpen; if (!formatOpen) linkRange = null }, "composer-format")
                         if (state.kind == MessageKind.Reply && state.text.isNotBlank()) ToolIcon(Icons.Outlined.Preview, stringResource(R.string.composer_preview), callbacks.onPreview, "composer-preview")
                     }
+                    // A WhatsApp reply outside the window cannot go as free-form text; a note always can (it never reaches the customer).
+                    val windowShut = !note && whatsapp != null && whatsapp.mode != WhatsAppWindow.Mode.Open
                     SendCapsule(
-                        label = stringResource(if (note) R.string.composer_add_note else R.string.composer_send), enabled = state.canSend, busy = state.sending,
-                        statuses = if (note) emptyList() else statuses,
-                        onSend = { callbacks.onSend(null) }, onSendStatus = callbacks.onSend,
+                        label = stringResource(if (note) R.string.composer_add_note else R.string.composer_send), enabled = state.canSend && sendBlock == null && !windowShut, busy = state.sending,
+                        statuses = if (note) emptyList() else statuses, later = canSchedule && !note,
+                        onSend = { callbacks.onSend(null) }, onSendStatus = callbacks.onSend, onSendLater = callbacks.onSendLater,
                     )
                 }
             }
@@ -640,16 +655,18 @@ private fun statusLabel(status: TicketStatus) = when (status) {
  * empty, still uploading, or on its way.
  */
 @Composable
-private fun SendCapsule(label: String, enabled: Boolean, busy: Boolean, statuses: List<TicketStatus>, onSend: () -> Unit, onSendStatus: (TicketStatus) -> Unit) {
+private fun SendCapsule(label: String, enabled: Boolean, busy: Boolean, statuses: List<TicketStatus>, later: Boolean, onSend: () -> Unit, onSendStatus: (TicketStatus) -> Unit, onSendLater: () -> Unit) {
     val c = OpendeskTheme.colors
     var menu by remember { mutableStateOf(false) }
     val describe = stringResource(R.string.composer_send_status)
+    val menuOffered = statuses.isNotEmpty() || later
+    val laterWords = stringResource(R.string.composer_send_later)
     Row(Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(if (enabled) c.inverse else c.inverse.copy(alpha = 0.35f)), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.height(40.dp).tap(enabled = enabled && !busy, onClick = onSend).padding(start = 16.dp, end = if (statuses.isEmpty()) 16.dp else 12.dp).testTag("composer-send"), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Row(Modifier.height(40.dp).tap(enabled = enabled && !busy, onClick = onSend).padding(start = 16.dp, end = if (!menuOffered) 16.dp else 12.dp).testTag("composer-send"), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             if (busy) Busy(color = c.inverseFg) else Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null, tint = c.inverseFg, modifier = Modifier.size(16.dp))
             Text(label, style = OdType.text(14f, FontWeight.SemiBold), color = c.inverseFg, maxLines = 1)
         }
-        if (statuses.isNotEmpty()) {
+        if (menuOffered) {
             Box(Modifier.width(1.dp).height(18.dp).background(c.inverseFg.copy(alpha = 0.3f)))
             Box {
                 Box(
@@ -663,8 +680,28 @@ private fun SendCapsule(label: String, enabled: Boolean, busy: Boolean, statuses
                         text = { Text(statusLabel(status)) }, onClick = { menu = false; onSendStatus(status) },
                         modifier = Modifier.testTag("send-status-" + TicketPatch.wire(status)),
                     )
+                    if (later) DropdownMenuItem(
+                        text = { Text(laterWords) }, onClick = { menu = false; onSendLater() },
+                        modifier = Modifier.semantics { contentDescription = laterWords }.testTag("send-later"),
+                    )
                 }
             }
         }
+    }
+}
+
+/** A WhatsApp ticket's window above the bar: open with the time left, or closed with the way to a template, or the number is not connected. */
+@Composable
+private fun WhatsAppStrip(w: WhatsAppBarUi, onTemplates: () -> Unit) {
+    val c = OpendeskTheme.colors
+    val minutes = ((w.closesAtMs ?: 0L) - System.currentTimeMillis()).coerceAtLeast(0) / 60_000
+    val text = when (w.mode) {
+        WhatsAppWindow.Mode.Open -> stringResource(R.string.wa_open, if (minutes >= 60) stringResource(R.string.wa_left_hours, (minutes / 60).toInt()) else stringResource(R.string.wa_left_minutes, minutes.toInt()))
+        WhatsAppWindow.Mode.Closed -> stringResource(R.string.wa_closed)
+        WhatsAppWindow.Mode.Disconnected -> stringResource(R.string.wa_disconnected)
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Text(text, style = OdType.text(13f, FontWeight.Medium), color = if (w.mode == WhatsAppWindow.Mode.Open) c.fg3 else c.dangerFg, modifier = Modifier.weight(1f).testTag("whatsapp-window"))
+        if (w.mode == WhatsAppWindow.Mode.Closed) ActionChip(stringResource(R.string.wa_template), onTemplates, tag = "whatsapp-template")
     }
 }

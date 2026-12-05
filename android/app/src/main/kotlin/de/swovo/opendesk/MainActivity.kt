@@ -15,7 +15,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -164,6 +166,13 @@ class MainActivity : ComponentActivity() {
                             container.session, { container.signInFlow(adding = true) }, TurnstileHumanCheck, passkeys,
                             onDismiss = { showAccounts = false }, onOpenBrowser = ::openInBrowserTab,
                         )
+                        // Replies waiting out the undo hold stay in reach from every screen, under the toast at the top.
+                        val held by container.hold.held.collectAsState()
+                        val heldFailed by container.heldFailed.collectAsState()
+                        Column(Modifier.align(androidx.compose.ui.Alignment.TopCenter).safeDrawingPadding().padding(top = 56.dp)) {
+                            de.swovo.opendesk.ui.ticket.HeldSendsBar(held, onUndo = { container.hold.undo(it) })
+                            de.swovo.opendesk.ui.ticket.HeldFailedNotice(heldFailed, onDismiss = { container.heldFailed.value = null })
+                        }
                         // Last, so it is above everything in this window: a secret on screen takes the whole screen and the window is flagged secure.
                         de.swovo.opendesk.ui.settings.SecretOverlay(container.secrets)
                         }

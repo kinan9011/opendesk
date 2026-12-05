@@ -63,6 +63,7 @@ enum class Channel(val title: String) {
     @SerialName("api") Api("API"),
     @SerialName("portal") Portal("Portal"),
     @SerialName("phone") Phone("Phone"),
+    @SerialName("whatsapp") Whatsapp("WhatsApp"),
 }
 
 @Serializable

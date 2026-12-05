@@ -7,8 +7,10 @@ import de.swovo.opendesk.core.model.Attachment
 import de.swovo.opendesk.core.model.MessageKind
 import de.swovo.opendesk.core.model.ReplyRecipients
 import de.swovo.opendesk.core.model.SavedReply
+import de.swovo.opendesk.core.model.ReplyDraft
 import de.swovo.opendesk.core.model.TicketStatus
 import de.swovo.opendesk.core.model.UserRef
+import de.swovo.opendesk.core.net.ApiClient
 import de.swovo.opendesk.core.net.userMessage
 import de.swovo.opendesk.core.session.DeviceAccount
 import de.swovo.opendesk.core.model.Member
@@ -29,7 +31,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.util.UUID
+
+/**
+ * What lets the bar hold a reply for Undo: the app's [hold], how long this ticket's reply waits ([seconds], 0 sends at once), and where the reply was
+ * written (the account and workspace it is sent as, and its client). Without it a reply goes at once.
+ */
+class HoldConfig(val hold: SendHold, val seconds: () -> Int, val origin: () -> HeldOrigin, val api: () -> ApiClient?, val label: () -> String = { "" })
 
 /** A file on its way to a message: uploading, attached (its server id), or refused with the reason. */
 data class AttachmentItem(val localId: String, val name: String, val sizeBytes: Long, val attachment: Attachment? = null, val error: String? = null, val uri: String? = null) {
@@ -105,6 +114,8 @@ class TicketComposer(
     private val saveDebounceMs: Long = 600,
     /** Whether an account is still signed in on this phone: a draft is kept for it when the person only switches away. */
     private val known: (DeviceAccount) -> Boolean = { true },
+    /** Holds a reply for Undo before it is posted; null sends at once. */
+    private val holding: HoldConfig? = null,
 ) {
     private val mutable = MutableStateFlow(ComposerState())
     val state: StateFlow<ComposerState> = mutable.asStateFlow()
@@ -155,6 +166,8 @@ class TicketComposer(
     private suspend fun persist(snap: Snapshot, leaving: Boolean) {
         val acc = owner ?: return
         if (leaving) { if (!known(acc)) return } else if (account()?.id != acc.id) return
+        // A reply on hold is gone from the bar but not sent: its sealed draft stays until the send succeeds, so nothing is lost with the process.
+        if (snap.kind == DraftKind.Reply && snap.draft.text.isBlank() && onHold()) return
         val draft = sync(snap.kind, snap.draft)
         drafts.save(acc, ticketId, snap.kind, draft)
     }
@@ -393,19 +406,44 @@ class TicketComposer(
         )
     }
 
+    /** The bar emptied for the next message: what is typed, the recipients, the files and the From choice. The sealed draft is the caller's to clear. */
+    private fun clearBar() {
+        mutable.update { it.copy(text = "", spans = emptyList(), pending = emptyMap(), caret = null, cc = emptyList(), to = null, bcc = emptyList(), showCopies = false, replyAllAdded = emptyList(), attachments = emptyList(), savedReplies = emptyList(), sending = false, open = false, error = null, fromAccount = null, fromAlias = null, fromPicked = false, mailboxId = null, undo = null) }
+    }
+
+    /** A reply of this ticket is waiting out its undo hold. */
+    private fun onHold(): Boolean = holding?.hold?.held?.value?.any { it.ticketId == ticketId } == true
+
+    /** What the bar holds now, for Undo to put back. */
+    private fun restoreState(status: TicketStatus?): Restore = mutable.value.let { s ->
+        Restore(s.kind, s.text, s.spans, s.cc, s.to, s.bcc, s.mailboxId, s.fromAccount, s.fromAlias, s.fromPicked, status, s.attachments, s.savedReplies)
+    }
+
     /**
-     * Queues the message in the thread and clears the bar and its draft at once (as iOS does): from then on the thread's own
-     * "not delivered, Retry" is the only way to send it again. The delivery runs in this composer's scope, so leaving the screen
-     * does not cancel it. True when the message was queued.
+     * Sends the message. A reply waits out the workspace's undo hold first ([HoldConfig]): the bar clears at once, nothing is posted until the hold ends, and its sealed
+     * draft stays until then; Undo ([takeBack]) puts the whole bar back. With no hold (0 seconds, no hold given, or a note) it is queued in the thread and clears the
+     * bar and its draft at once (as iOS does): from then on the thread's own "not delivered, Retry" is the only way to send it again. The delivery runs in this
+     * composer's scope, so leaving the screen does not cancel it. True when the message was queued or held.
      */
     suspend fun send(status: TicketStatus? = null): Boolean {
         val message = outgoing(status) ?: return false
         val me = author() ?: return false
+        val h = holding
+        val seconds = if (h != null && message.kind == MessageKind.Reply) h.seconds() else 0
+        if (h != null && seconds > 0) {
+            val restore = restoreState(status)
+            saveJob?.cancel()
+            // The sealed draft is written before the bar clears, so a reply that is only held is never kept in memory alone.
+            owner?.let { acc -> if (account()?.id == acc.id) drafts.save(acc, ticketId, DraftKind.Reply, Draft(restore.text, restore.cc, restore.attachments.mapNotNull { it.attachment?.id }, to = restore.to.orEmpty(), bcc = restore.bcc, spans = restore.spans)) }
+            clearBar()
+            h.hold.submit(ticketId, message, restore, me, h.origin(), seconds, h.api(), h.label())
+            return true
+        }
         val localId = store.enqueue(message, me)
         saveJob?.cancel()
         val kind = draftKind(message.kind)
         owner?.let { acc -> scope.launch { drafts.clear(acc, ticketId, kind) } }
-        mutable.update { it.copy(text = "", spans = emptyList(), pending = emptyMap(), caret = null, cc = emptyList(), to = null, bcc = emptyList(), showCopies = false, replyAllAdded = emptyList(), attachments = emptyList(), savedReplies = emptyList(), sending = false, open = false, error = null, fromAccount = null, fromAlias = null, fromPicked = false, mailboxId = null, undo = null) }
+        clearBar()
         scope.launch {
             try {
                 store.deliver(localId)
@@ -416,5 +454,55 @@ class TicketComposer(
             }
         }
         return true
+    }
+
+    /** Runs [change] on the bar as a reply: a bar that is a note first switches to the reply (its own draft read in), so a reply never lands in a note. */
+    private fun intoReply(change: (ComposerState) -> ComposerState) {
+        if (mutable.value.kind == MessageKind.Reply) { mutable.update(change); saveSoon() }
+        else scope.launch { switchTo(MessageKind.Reply); mutable.update(change); saveSoon() }
+    }
+
+    /** Undo: a held reply goes back into the bar as it was; what was typed since stays after it, and the recipients and From choice are kept as typed since. */
+    fun takeBack(r: Restore) = intoReply { s ->
+        val blank = s.text.isBlank()
+        val joined = if (blank) Edited(r.text, r.spans) else RichText.concat(r.text, r.spans, s.text, s.spans)
+        s.copy(
+            text = joined.text, spans = joined.spans, pending = emptyMap(), caret = null, open = true, error = null,
+            cc = if (blank) r.cc else s.cc, to = if (blank) r.to else s.to, bcc = if (blank) r.bcc else s.bcc,
+            showCopies = s.showCopies || (blank && (r.cc.isNotEmpty() || r.bcc.isNotEmpty() || !r.to.isNullOrEmpty())),
+            attachments = s.attachments + r.attachments.filter { a -> s.attachments.none { it.localId == a.localId } },
+            savedReplies = (r.savedReplies + s.savedReplies).distinctBy { it.id },
+            mailboxId = if (blank) r.mailboxId else s.mailboxId, fromAccount = if (blank) r.fromAccount else s.fromAccount,
+            fromAlias = if (blank) r.fromAlias else s.fromAlias, fromPicked = if (blank) r.fromPicked else s.fromPicked,
+        )
+    }
+
+    /**
+     * Schedules the reply in the bar for [at]: the server holds it and sends it then (`POST /reply-draft/schedule`). A note cannot be scheduled. The bar clears
+     * only once the server took it; a refusal is thrown and the bar stays as it was. False, and nothing asked, for a note or an empty bar.
+     */
+    suspend fun schedule(at: Instant, status: TicketStatus? = null): Boolean {
+        if (mutable.value.kind != MessageKind.Reply) return false
+        val message = outgoing(status) ?: return false
+        store.schedule(message, at)
+        saveJob?.cancel()
+        owner?.let { acc -> scope.launch { drafts.clear(acc, ticketId, DraftKind.Reply) } }
+        clearBar()
+        return true
+    }
+
+    /** A cancelled schedule's words, recipients, From address and files go back into the bar (as plain text: the server keeps the sanitized HTML). */
+    fun takeSchedule(d: ReplyDraft) = intoReply { s ->
+        val text = HtmlText.toPlain(d.bodyHtml).trim()
+        val blank = s.text.isBlank()
+        val joined = if (blank) Edited(text, emptyList()) else RichText.concat(text, emptyList(), s.text, s.spans)
+        s.copy(
+            text = joined.text, spans = joined.spans, pending = emptyMap(), caret = null, open = true, error = null,
+            cc = if (blank) d.cc else s.cc, to = if (blank) d.to else s.to, bcc = if (blank) d.bcc else s.bcc,
+            showCopies = s.showCopies || (blank && (d.cc.isNotEmpty() || d.bcc.isNotEmpty() || !d.to.isNullOrEmpty())),
+            attachments = s.attachments + d.attachments.filter { a -> s.attachments.none { it.localId == a.id } }.map { AttachmentItem(it.id, it.filename, it.sizeBytes.toLong(), attachment = it) },
+            mailboxId = if (blank) d.mailboxId else s.mailboxId,
+            fromAccount = if (blank && d.fromAccount != null) d.fromAccount else s.fromAccount, fromPicked = s.fromPicked || (blank && d.fromAccount != null),
+        )
     }
 }

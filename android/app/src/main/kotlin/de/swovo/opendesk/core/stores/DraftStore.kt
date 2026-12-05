@@ -57,6 +57,11 @@ class DraftStore(private val sealed: SealedStore, private val clock: Clock = Sys
         recordName(account, ticketId, kind)?.let { sealed.remove(it) }
     }
 
+    /** Drops the draft only if it is still the text that was sent: what was typed since a held reply went out is not lost. */
+    suspend fun clearIfSent(account: DeviceAccount, ticketId: String, kind: DraftKind, text: String) {
+        if (load(account, ticketId, kind)?.text == text) clear(account, ticketId, kind)
+    }
+
     /** Every draft of an account: sign-out, removal, an ended session, a deleted account. */
     suspend fun wipe(account: DeviceAccount) {
         val prefix = prefix(account)

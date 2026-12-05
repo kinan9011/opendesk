@@ -233,11 +233,44 @@ class AppContainer(private val context: Context, val env: AppEnvironment = AppEn
     }
     private val composers = java.util.concurrent.ConcurrentHashMap<String, TicketComposer>()
 
+    /** Replies waiting out the undo hold, outside the reply bar and the open ticket so leaving the ticket changes nothing (contracts/api.md `undo_send_seconds`). */
+    /** The last held reply that could not be sent: its words are still the ticket's draft. Shown with the countdowns until dismissed. */
+    val heldFailed = MutableStateFlow<de.swovo.opendesk.core.stores.HeldSend?>(null)
+    val hold: de.swovo.opendesk.core.stores.SendHold = de.swovo.opendesk.core.stores.SendHold(
+        scope, nowMs = { System.currentTimeMillis() },
+        deliver = { h -> deliverHeld(h) },
+        onUndone = { h ->
+            val open = composers[h.ticketId]
+            if (open != null) open.takeBack(h.restore) else ticketRequest.value = h.ticketId
+        },
+        onFailed = { h -> heldFailed.value = h },
+    )
+
+    private suspend fun deliverHeld(h: de.swovo.opendesk.core.stores.HeldSend): Boolean {
+        val state = session.state.value
+        val here = h.origin.accountId == state.activeAccountId && h.origin.workspaceId == state.workspace?.id
+        val open = mutableTicket.value?.takeIf { it.ticketId == h.ticketId && here }
+        val store = open ?: TicketStore(
+            h.ticketId, h.api ?: session.api, scope, { h.author },
+            workspace = h.origin.workspaceId?.let { de.swovo.opendesk.core.net.WorkspaceScope.Id(it) } ?: de.swovo.opendesk.core.net.WorkspaceScope.Current,
+        )
+        val sent = store.send(h.message, h.author) != null
+        if (sent) state.accounts.firstOrNull { it.id == h.origin.accountId }?.let { drafts.clearIfSent(it, h.ticketId, de.swovo.opendesk.core.stores.DraftKind.Reply, h.restore.text) }
+        return sent
+    }
+
     /** The reply bar's state for a ticket: kept here, so rotating or folding the phone loses nothing. */
     fun composerFor(id: String, store: TicketStore): TicketComposer = composers.getOrPut(id) {
         TicketComposer(
             id, drafts, { session.state.value.activeAccount }, store, AttachmentUploader(session.api, ContentResolverSource(resolver2)), scope, ::meRef, onTyping = { realtime.noteTyping() },
             known = { acc -> session.state.value.accounts.any { it.id == acc.id } },
+            holding = de.swovo.opendesk.core.stores.HoldConfig(
+                hold,
+                seconds = { de.swovo.opendesk.core.support.UndoSend.seconds(session.state.value.workspace?.workspace?.settings, store.state.value.ticket?.channel) },
+                origin = { de.swovo.opendesk.core.stores.HeldOrigin(session.state.value.activeAccountId, session.state.value.workspace?.id) },
+                api = { session.api },
+                label = { store.state.value.ticket?.let { t -> "#" + t.number } ?: "" },
+            ),
         )
     }
 
@@ -268,6 +301,7 @@ class AppContainer(private val context: Context, val env: AppEnvironment = AppEn
 
     fun closeTicket(id: String) {
         composers.remove(id)?.flush()
+        mutableTicket.value?.takeIf { it.ticketId == id }?.close()
         imageGate.clear()
         if (mutableTicket.value?.ticketId != id) return
         mutableTicket.value = null
@@ -289,7 +323,11 @@ class AppContainer(private val context: Context, val env: AppEnvironment = AppEn
         scope.launch { themeMode.value = prefs.themeMode() }
         AccountWipes.install(session, drafts, attachments, scope)
         if (env.notificationChannel) PushNotifications.ensureChannel(context)
-        session.onBeforeRevoke = push::beforeRevoke
+        // A reply still held when the account signs out goes first, as that account, while its session is valid; then the phone is removed from the server's list.
+        session.onBeforeRevoke = { account, client ->
+            hold.flush { it.origin.accountId == account.id }
+            push.beforeRevoke(account, client)
+        }
         session.onReady = { membership ->
             val state = session.state.value
             val user = state.user
@@ -297,7 +335,8 @@ class AppContainer(private val context: Context, val env: AppEnvironment = AppEn
                 realtime.start(session.api, membership.id, user.id)
                 notifications.start(session.api, membership.id, state.memberships)
                 ticketCounts.start(session.api)
-                // A switch of workspace does not end the account: whatever belonged to the workspace left is forgotten here.
+                // A switch of workspace does not end the account: whatever belonged to the workspace left is forgotten here. A reply held there is sent there now.
+                scope.launch { hold.flush { it.origin.workspaceId != membership.id } }
                 directory.reset(); directoryRequest.value = null
                 knowledge.dropWorkspaceScoped(); docGate.clear()
                 // A knowledge screen that is up when the workspace changes starts again for the new one, whichever of the screen and this callback runs first.
@@ -325,7 +364,7 @@ class AppContainer(private val context: Context, val env: AppEnvironment = AppEn
         }
         session.onLeave = {
             // What is typed is saved under its own account before the stores are dropped: one flush for all of them, at most 2 s in all.
-            de.swovo.opendesk.core.support.LeaveFlush.run(2_000, composers.values.map { c -> suspend { c.flushForLeave() } } + mailThreads.values.map { t -> suspend { t.flushForLeave() } } + listOfNotNull(mutableMailCompose.value?.let { c -> suspend { c.flushForLeave() } }) + knowledge.flushJobs() + settings.flushJobs())
+            de.swovo.opendesk.core.support.LeaveFlush.run(2_000, composers.values.map { c -> suspend { c.flushForLeave() } } + listOf<suspend () -> Unit>({ hold.flush { true } }) + mailThreads.values.map { t -> suspend { t.flushForLeave() } } + listOfNotNull(mutableMailCompose.value?.let { c -> suspend { c.flushForLeave() } }) + knowledge.flushJobs() + settings.flushJobs())
             secrets.wipe(); settings.reset(); settingsRequest.value = null; de.swovo.opendesk.ui.shortcuts.ShortcutPrefs.overrides = emptyMap()
             assistant.clear(); ollieOpen.value = false
             spaces.stop(); overview.stop(); everywhere.stop()
