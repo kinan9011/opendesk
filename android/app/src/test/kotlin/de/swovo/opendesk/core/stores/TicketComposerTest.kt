@@ -114,7 +114,7 @@ class TicketComposerTest {
 
     @Test fun sendAndSolveSetsTheStatus() {
         desk.on("POST /v1/tickets/t1/messages") { json(201, """{"id":"m1","ticket_id":"t1","author":{"type":"user"}}""") }
-        composer.edit("Done"); runBlocking { composer.send(solve = true) }
+        composer.edit("Done"); runBlocking { composer.send(TicketStatus.Solved) }
         desk.await { desk.requests("POST /v1/tickets/t1/messages").isNotEmpty() }
         assertTrue(""""status":"solved"""" in desk.requests("POST /v1/tickets/t1/messages").single().bodyText)
         desk.await { store.state.value.ticket?.status == TicketStatus.Solved }
@@ -124,10 +124,54 @@ class TicketComposerTest {
     @Test fun aNoteIsNeverSolvedOrCopied() {
         desk.on("POST /v1/tickets/t1/messages") { json(201, """{"id":"m1","ticket_id":"t1","author":{"type":"user"}}""") }
         composer.setKind(MessageKind.Note); desk.await { s.kind == MessageKind.Note }
-        composer.setCc(listOf("x@y.com")); composer.edit("internal"); runBlocking { composer.send(solve = true) }
+        composer.setCc(listOf("x@y.com")); composer.edit("internal"); runBlocking { composer.send(TicketStatus.Solved) }
         desk.await { desk.requests("POST /v1/tickets/t1/messages").isNotEmpty() }
         val body = desk.requests("POST /v1/tickets/t1/messages").single().bodyText
         assertTrue(body, """"kind":"note"""" in body); assertFalse("status" in body); assertFalse("cc" in body)
+    }
+
+    // MARK: Send and set a status
+
+    @Test fun everyChosenStatusIsSentAsTheStatusOfTheReply() {
+        desk.on("POST /v1/tickets/t1/messages") { json(201, """{"id":"m1","ticket_id":"t1","author":{"type":"user"}}""") }
+        val wanted = listOf(TicketStatus.Pending to "pending", TicketStatus.OnHold to "on_hold", TicketStatus.Solved to "solved", TicketStatus.Closed to "closed")
+        wanted.forEachIndexed { i, (status, wire) ->
+            composer.edit("Answer $i"); assertEquals(status, composer.outgoing(status)!!.status)
+            runBlocking { composer.send(status) }
+            desk.await { desk.requests("POST /v1/tickets/t1/messages").size == i + 1 }
+            val body = desk.requests("POST /v1/tickets/t1/messages")[i].bodyText
+            assertTrue(body, """"status":"$wire"""" in body); assertTrue(body, """"kind":"reply"""" in body)
+        }
+    }
+
+    @Test fun aPlainSendCarriesNoStatus() {
+        desk.on("POST /v1/tickets/t1/messages") { json(201, """{"id":"m1","ticket_id":"t1","author":{"type":"user"}}""") }
+        composer.edit("Just an answer"); assertNull(composer.outgoing()!!.status)
+        runBlocking { composer.send() }
+        desk.await { desk.requests("POST /v1/tickets/t1/messages").isNotEmpty() }
+        assertFalse("status" in desk.requests("POST /v1/tickets/t1/messages").single().bodyText)
+        assertEquals("the ticket keeps its status", TicketStatus.Open, store.state.value.ticket?.status)
+    }
+
+    @Test fun theChosenStatusIsTheTicketsOnceItIsSent() {
+        desk.on("POST /v1/tickets/t1/messages") { json(201, """{"id":"m1","ticket_id":"t1","author":{"type":"user"}}""") }
+        composer.edit("Waiting on you"); runBlocking { composer.send(TicketStatus.Pending) }
+        desk.await { store.state.value.ticket?.status == TicketStatus.Pending }
+        assertEquals(TicketStatus.Pending, store.state.value.ticket?.status)
+    }
+
+    @Test fun aNoteNeverCarriesAStatusWhicheverIsChosen() {
+        composer.setKind(MessageKind.Note); desk.await { s.kind == MessageKind.Note }
+        composer.edit("internal")
+        for (status in listOf(TicketStatus.Pending, TicketStatus.OnHold, TicketStatus.Solved)) assertNull("$status", composer.outgoing(status)!!.status)
+    }
+
+    @Test fun theMenuOffersTheStatusesTheTicketIsNotIn() {
+        val all = listOf(TicketStatus.Pending, TicketStatus.OnHold, TicketStatus.Solved)
+        assertEquals(all, sendStatuses(null)); assertEquals(all, sendStatuses(TicketStatus.Open)); assertEquals(all, sendStatuses(TicketStatus.Closed))
+        assertEquals(listOf(TicketStatus.OnHold, TicketStatus.Solved), sendStatuses(TicketStatus.Pending))
+        assertEquals(listOf(TicketStatus.Pending, TicketStatus.Solved), sendStatuses(TicketStatus.OnHold))
+        assertEquals(listOf(TicketStatus.Pending, TicketStatus.OnHold), sendStatuses(TicketStatus.Solved))
     }
 
     @Test fun failureMessageNeverContainsTheText() {

@@ -22,11 +22,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReplyAll
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Notes
 import androidx.compose.material.icons.outlined.Preview
 import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.outlined.TextSnippet
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +62,8 @@ import de.swovo.opendesk.R
 import de.swovo.opendesk.core.model.MessageKind
 import de.swovo.opendesk.core.model.ReplyRecipients
 import de.swovo.opendesk.core.model.SharedDraft
+import de.swovo.opendesk.core.model.TicketPatch
+import de.swovo.opendesk.core.model.TicketStatus
 import de.swovo.opendesk.core.stores.ComposerState
 import de.swovo.opendesk.ui.components.ActionChip
 import de.swovo.opendesk.ui.components.Busy
@@ -73,7 +78,8 @@ class ComposerCallbacks(
     val onOpen: (MessageKind) -> Unit = {},
     val onClose: () -> Unit = {},
     val onText: (String) -> Unit = {},
-    val onSend: (solve: Boolean) -> Unit = {},
+    /** Send (null) or send and set the ticket to a status; a note is always sent with null. */
+    val onSend: (TicketStatus?) -> Unit = {},
     val onAttach: () -> Unit = {},
     val onRemoveAttachment: (String) -> Unit = {},
     val onSavedReplies: () -> Unit = {},
@@ -90,7 +96,15 @@ class ComposerCallbacks(
     val onBcc: (List<String>) -> Unit = {},
     val onCopies: (Boolean) -> Unit = {},
     val onReplyAll: (Boolean) -> Unit = {},
+    /** Where answers go changed: "address", "mailbox" or an email address. */
+    val onReplyTo: (String) -> Unit = {},
 )
+
+/**
+ * What the "Answers go to" row shows for a reply from one of the member's own addresses: the address [shown], the [mode] it comes from ("address", "mailbox" or an
+ * address typed), the personal address itself ([own]) and the ticket's reply address ([mailbox], null when it has none).
+ */
+class AnswersGoToUi(val shown: String, val mode: String, val own: String, val mailbox: String?)
 
 /** What the To line needs: the customer's reply address, and the others on their latest email that Reply all would copy. */
 class ReplyRecipientsUi(val defaultTo: String, val replyAllExtras: List<String> = emptyList())
@@ -106,7 +120,8 @@ class ReplyRecipientsUi(val defaultTo: String, val replyAllExtras: List<String> 
 fun Composer(
     state: ComposerState,
     sharedDraft: SharedDraft?,
-    sendAndSolve: Boolean,
+    /** What "Send and set status" offers (empty: just Send). */
+    statuses: List<TicketStatus>,
     callbacks: ComposerCallbacks,
     modifier: Modifier = Modifier,
     /** The From line a reply goes out as (null for a chat with no email to send, or when nothing is known yet). */
@@ -115,6 +130,8 @@ fun Composer(
     recipients: ReplyRecipientsUi? = null,
     /** The signature the chosen From address adds when the reply is sent, as plain text. */
     signature: String? = null,
+    /** Where answers go, when the reply is sent from one of the member's own addresses (null: the ticket's reply address, nothing to choose). */
+    answers: AnswersGoToUi? = null,
 ) {
     val c = OpendeskTheme.colors
     val focus = remember { FocusRequester() }
@@ -150,6 +167,7 @@ fun Composer(
                 }
                 if (state.kind == MessageKind.Reply && recipients != null) RecipientsBlock(state, recipients, callbacks)
                 if (state.kind == MessageKind.Reply && replyingAs != null) ReplyingAsRow(replyingAs, callbacks.onPickFrom)
+                if (state.kind == MessageKind.Reply && answers != null) AnswersGoToRow(answers, callbacks.onReplyTo)
                 val hint = stringResource(if (note) R.string.composer_note_hint else R.string.composer_reply_hint)
                 Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp)) {
                     if (state.text.isEmpty()) Text(hint, style = OdType.text(15.5f), color = c.fg3)
@@ -178,8 +196,8 @@ fun Composer(
                     Box(Modifier.weight(1f))
                     SendCapsule(
                         label = stringResource(if (note) R.string.composer_add_note else R.string.composer_send), enabled = state.canSend, busy = state.sending,
-                        solveLabel = if (sendAndSolve && !note) stringResource(R.string.composer_send_solve) else null,
-                        onSend = { callbacks.onSend(false) }, onSendSolve = { callbacks.onSend(true) },
+                        statuses = if (note) emptyList() else statuses,
+                        onSend = { callbacks.onSend(null) }, onSendStatus = callbacks.onSend,
                     )
                 }
             }
@@ -206,6 +224,63 @@ private fun ReplyingAsRow(from: ReplyingAs, onPick: () -> Unit) {
             if (from.pickable) Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = c.fg3, modifier = Modifier.size(16.dp))
         }
         from.replyTo?.let { Text(stringResource(R.string.composer_replies_to, it), style = OdType.text(12f), color = c.fg3, modifier = Modifier.padding(horizontal = 6.dp).testTag("composer-replies-to")) }
+    }
+}
+
+/**
+ * "Answers go to a@b.com v": where the customer's answers go when the reply is sent from one of the member's own addresses (the web's `ReplyToLine`).
+ * A menu of this address, the ticket's address and an address typed here; a typed address is checked with [ReplyRecipients.isEmail].
+ */
+@Composable
+private fun AnswersGoToRow(a: AnswersGoToUi, onChange: (String) -> Unit) {
+    val c = OpendeskTheme.colors
+    var menu by remember { mutableStateOf(false) }
+    var typing by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf("") }
+    var bad by remember { mutableStateOf<String?>(null) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(typing) { if (typing) runCatching { focus.requestFocus() } }
+    fun commit() {
+        val v = typed.trim()
+        if (v.length <= ReplyRecipients.MAX_LENGTH && ReplyRecipients.isEmail(v)) { onChange(v); typing = false; typed = ""; bad = null } else bad = v
+    }
+    val change = stringResource(R.string.composer_change_answers, a.shown)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+        Box {
+            Row(
+                Modifier.fillMaxWidth().tap(role = Role.Button) { menu = true }.semantics { contentDescription = change }.testTag("composer-answers"),
+                Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.composer_answers_go_to), style = OdType.text(13f), color = c.fg3, maxLines = 1)
+                Text(a.shown, style = OdType.text(12.5f, FontWeight.Medium), color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = c.fg3, modifier = Modifier.size(16.dp))
+            }
+            DropdownMenu(menu, { menu = false }) {
+                @Composable fun item(text: String, tag: String, on: Boolean, run: () -> Unit) = DropdownMenuItem(
+                    text = { Text(text) }, onClick = { menu = false; run() }, modifier = Modifier.testTag(tag),
+                    trailingIcon = if (on) ({ Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }) else null,
+                )
+                item(stringResource(R.string.composer_answers_address, a.own), "answers-address", a.mode == "address") { onChange("address") }
+                if (a.mailbox != null) item(stringResource(R.string.composer_answers_mailbox, a.mailbox), "answers-mailbox", a.mode == "mailbox") { onChange("mailbox") }
+                if (a.mode != "address" && a.mode != "mailbox") item(a.mode, "answers-custom", true) {}
+                item(stringResource(R.string.composer_answers_type), "answers-type", false) { typed = ""; bad = null; typing = true }
+            }
+        }
+        if (typing) {
+            Row(Modifier.fillMaxWidth().height(36.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), Alignment.CenterStart) {
+                    if (typed.isEmpty()) Text(stringResource(R.string.composer_answers_hint), style = OdType.text(13.5f), color = c.fg3)
+                    BasicTextField(
+                        value = typed, onValueChange = { typed = it; bad = null }, singleLine = true,
+                        textStyle = OdType.text(13.5f).copy(color = c.fg), cursorBrush = SolidColor(c.fg),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { commit() }),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = change }.testTag("answers-input"),
+                    )
+                }
+                ActionChip(stringResource(R.string.composer_answers_use), { commit() }, tag = "answers-use")
+            }
+            bad?.let { Text(stringResource(R.string.composer_not_address, it), style = OdType.text(12f, FontWeight.Medium), color = c.dangerFg, modifier = Modifier.testTag("answers-error")) }
+        }
     }
 }
 
@@ -320,22 +395,45 @@ private fun ModeCapsule(label: String, icon: ImageVector, selected: Boolean, onC
     }
 }
 
+/** The words of one item of the status menu. */
+@Composable
+private fun statusLabel(status: TicketStatus) = when (status) {
+    TicketStatus.Pending -> stringResource(R.string.composer_send_pending)
+    TicketStatus.OnHold -> stringResource(R.string.composer_send_on_hold)
+    TicketStatus.Solved -> stringResource(R.string.composer_send_solve)
+    else -> stringResource(R.string.composer_send_mark, status.title.lowercase())
+}
+
 /**
- * The ink send capsule: Send (or Add note), and "Send and solve" beside it for a reply, the two halves of one capsule. Nothing
- * is sent while it is empty, still uploading, or on its way.
+ * The ink send capsule: Send (or Add note), and for a reply a chevron beside it, the two halves of one capsule. The chevron opens a menu that
+ * sends and sets the ticket's status ([statuses]); a popover that closes on a tap outside and on Back or Escape. Nothing is sent while it is
+ * empty, still uploading, or on its way.
  */
 @Composable
-private fun SendCapsule(label: String, enabled: Boolean, busy: Boolean, solveLabel: String?, onSend: () -> Unit, onSendSolve: () -> Unit) {
+private fun SendCapsule(label: String, enabled: Boolean, busy: Boolean, statuses: List<TicketStatus>, onSend: () -> Unit, onSendStatus: (TicketStatus) -> Unit) {
     val c = OpendeskTheme.colors
+    var menu by remember { mutableStateOf(false) }
+    val describe = stringResource(R.string.composer_send_status)
     Row(Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(if (enabled) c.inverse else c.inverse.copy(alpha = 0.35f)), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.height(40.dp).tap(enabled = enabled && !busy, onClick = onSend).padding(start = 16.dp, end = if (solveLabel == null) 16.dp else 12.dp).testTag("composer-send"), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Row(Modifier.height(40.dp).tap(enabled = enabled && !busy, onClick = onSend).padding(start = 16.dp, end = if (statuses.isEmpty()) 16.dp else 12.dp).testTag("composer-send"), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             if (busy) Busy(color = c.inverseFg) else Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null, tint = c.inverseFg, modifier = Modifier.size(16.dp))
             Text(label, style = OdType.text(14f, FontWeight.SemiBold), color = c.inverseFg, maxLines = 1)
         }
-        if (solveLabel != null) {
+        if (statuses.isNotEmpty()) {
             Box(Modifier.width(1.dp).height(18.dp).background(c.inverseFg.copy(alpha = 0.3f)))
-            Box(Modifier.height(40.dp).tap(enabled = enabled && !busy, onClick = onSendSolve).padding(start = 12.dp, end = 16.dp).testTag("composer-send-solve"), Alignment.Center) {
-                Text(solveLabel, style = OdType.text(14f, FontWeight.Medium), color = c.inverseFg, maxLines = 1)
+            Box {
+                Box(
+                    Modifier.height(40.dp).tap(enabled = enabled && !busy, role = Role.Button) { menu = true }.semantics { contentDescription = describe }.padding(horizontal = 10.dp).testTag("composer-send-status"),
+                    Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = c.inverseFg, modifier = Modifier.size(20.dp))
+                }
+                DropdownMenu(menu, { menu = false }) {
+                    for (status in statuses) DropdownMenuItem(
+                        text = { Text(statusLabel(status)) }, onClick = { menu = false; onSendStatus(status) },
+                        modifier = Modifier.testTag("send-status-" + TicketPatch.wire(status)),
+                    )
+                }
             }
         }
     }

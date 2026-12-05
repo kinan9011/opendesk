@@ -178,7 +178,7 @@ class DemoTicketControlsWalkTest {
         tap("composer-attach"); nothingBroke("attach")
         for (m in ticket().messages.filter { it.deletedAt == null }.take(2)) tapText(m.authorName, "message-${m.id}")
         tap("kind-note"); tap("kind-reply")
-        tap("composer-send-solve"); settle("sent and solved") { ticket().ticket?.status?.isDone == true && ticket().messages.any { it.bodyText.startsWith("Hello ") && !it.isLocal } }; nothingBroke("send and solve")
+        tap("composer-send-status"); awaitTag("send-status-solved"); tap("send-status-solved"); settle("sent and solved") { ticket().ticket?.status?.isDone == true && ticket().messages.any { it.bodyText.startsWith("Hello ") && !it.isLocal } }; nothingBroke("send and solve")
         tap("composer-collapsed"); tap("composer-close"); nothingBroke("composer")
         tap("quick-reopen"); settle("reopened") { ticket().ticket?.status?.isDone == false }; nothingBroke("reopen after send and solve")
     }

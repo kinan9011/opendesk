@@ -26,11 +26,13 @@ import de.swovo.opendesk.core.files.ContentResolverSource
 import de.swovo.opendesk.core.files.ShareAttachment
 import de.swovo.opendesk.core.model.Channel
 import de.swovo.opendesk.core.model.Message
-import de.swovo.opendesk.core.model.MessageFromAccount
 import de.swovo.opendesk.core.model.MessageKind
 import de.swovo.opendesk.core.model.ReplyFrom
 import de.swovo.opendesk.core.model.ReplyRecipients
 import de.swovo.opendesk.core.stores.replySignature
+import de.swovo.opendesk.core.stores.sendStatuses
+import de.swovo.opendesk.core.model.TicketStatus
+import de.swovo.opendesk.ui.ticket.AnswersGoToUi
 import de.swovo.opendesk.core.model.SideThread
 import de.swovo.opendesk.core.model.ThreadStatus
 import de.swovo.opendesk.core.model.TicketPatch
@@ -92,6 +94,7 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
     val features by container.features.state.collectAsState()
     val sessionRole = container.session.state.collectAsState().value.role
     val sessionWorkspaceSetting = container.session.state.collectAsState().value.workspace?.workspace?.settings?.collabTicketReplies
+    val sessionWorkspaceReplyTo = container.session.state.collectAsState().value.workspace?.workspace?.settings?.collabTicketReplyTo
     LaunchedEffect(id, features.collabOn) { store.loadMailAccounts(features.collabOn) }
     // Ollie on the ticket: only while the workspace has AI; its requests carry only what the person asked for.
     val ai = remember(id) { de.swovo.opendesk.core.stores.TicketAi(id, container.session.api) }
@@ -127,14 +130,14 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
         container.realtime.setPresenceState(if (composerState.open && composerState.text.isNotBlank()) PresenceState.Replying else PresenceState.Viewing)
     }
 
-    val send: (Boolean) -> Unit = { solve -> scope.launch { composer.send(solve) } }
+    val send: (TicketStatus?) -> Unit = { status -> scope.launch { composer.send(status) } }
     DisposableEffect(id) {
         container.composerKeys = { action ->
             when (action) {
                 ShortcutAction.Reply -> { composer.setKind(MessageKind.Reply); composer.open(); true }
                 ShortcutAction.Note -> { composer.setKind(MessageKind.Note); composer.open(); true }
-                ShortcutAction.Send -> { send(false); true }
-                ShortcutAction.SendAndClose -> { send(true); true }
+                ShortcutAction.Send -> { send(null); true }
+                ShortcutAction.SendAndClose -> { send(TicketStatus.Solved); true }
                 else -> false
             }
         }
@@ -145,10 +148,15 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
     val ticket = state.ticket
     val emailTicket = ticket?.channel == Channel.Email
     val replyBox = lookups.mailboxes.firstOrNull { it.id == (composerState.mailboxId ?: ticket?.mailboxId) }
-    val personal = if (features.collabOn) store.personalSenders(replyBox, sessionWorkspaceSetting, emailTicket && !ticket?.contact?.email.isNullOrBlank()) else emptyList()
+    val personal = if (features.collabOn) store.personalSenders(replyBox, sessionWorkspaceSetting, emailTicket && !ticket?.contact?.email.isNullOrBlank(), sessionRole.canWrite) else emptyList()
+    // A new reply starts from the personal address the member last answered this ticket from, where they may still use it; a pick in the bar wins.
+    val sticky = store.defaultPersonalFrom(me?.id, personal)
+    LaunchedEffect(sticky) { composer.setDefaultFrom(sticky) }
+    val personalFrom = composerState.personalFrom
+    val chosenPersonal = personalFrom?.let { f -> personal.firstOrNull { it.matches(f) } }
     val fromChoices: List<Pair<PickerOption, () -> Unit>> = if (ticket == null || replyBox == null || !emailTicket) emptyList() else buildList<Pair<PickerOption, () -> Unit>> {
         val current = ReplyFrom.alias(replyBox, composerState.fromAlias ?: ticket.replyAlias, ticket.receivedAt)
-        val mine = composerState.fromAccount == null
+        val mine = personalFrom == null
         // The ticket's own mailbox sends no mailbox_id; its main address names itself as the alias so the server forgets an earlier alias.
         fun pick(m: de.swovo.opendesk.core.model.ReplyAddress, alias: String?) {
             val other = m.id != ticket.mailboxId
@@ -161,14 +169,15 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
             for (a in m.aliases) add(PickerOption("a:${m.id}:$a", "${ReplyFrom.aliasLabel(m, a)} <$a>", here && current == a.lowercase()) to { pick(m, a) })
         }
         for (snd in personal) {
-            val chosen = composerState.fromAccount?.let { it.accountId == snd.account.id && it.email.equals(snd.email, true) } == true
-            add(PickerOption("p:${snd.id}", snd.label, chosen) to { composer.setFromAccount(MessageFromAccount(snd.account.id, snd.email)) })
+            val chosen = personalFrom?.let { snd.matches(it) } == true
+            add(PickerOption("p:${snd.id}", snd.label, chosen) to { composer.pickPersonal(snd.account.id, snd.email) })
         }
     }
     val replyingAs: ReplyingAs? = run {
-        val chosen = composerState.fromAccount
+        val chosen = personalFrom
         when {
-            chosen != null -> ReplyingAs(personal.firstOrNull { it.account.id == chosen.accountId && it.email.equals(chosen.email, true) }?.name?.ifEmpty { null } ?: me?.name.orEmpty(), chosen.email, chosen.replyTo.ifEmpty { null }, pickable = fromChoices.size > 1)
+            // Where answers go is the "Answers go to" row's, so this line does not say it again.
+            chosen != null -> ReplyingAs(chosenPersonal?.name?.ifEmpty { null } ?: me?.name.orEmpty(), chosen.email, pickable = fromChoices.size > 1)
             ticket != null && replyBox != null && emailTicket -> {
                 val line = ReplyFrom.line(replyBox, ReplyFrom.alias(replyBox, composerState.fromAlias ?: ticket.replyAlias, ticket.receivedAt), me?.name.orEmpty(), lookups.teams.firstOrNull { it.id == ticket.teamId }?.name.orEmpty())
                 ReplyingAs(line.name, line.email, line.replyTo, pickable = fromChoices.size > 1)
@@ -185,8 +194,13 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
     }
     val recipients = defaultTo?.let { ReplyRecipientsUi(it, replyAllExtras) }
 
+    // Where answers go: this address (its own reply-to, else itself), the ticket's address or one typed; the rule of the reply address, else the workspace's, until chosen.
+    val replyToRule = replyBox?.personalReplies?.replyTo ?: sessionWorkspaceReplyTo ?: "address"
+    val answers = if (personalFrom != null && chosenPersonal != null) AnswersGoToUi(
+        ReplyFrom.answersGoTo(personalFrom.replyTo, replyToRule, chosenPersonal.ownReplyTo, replyBox?.email), personalFrom.replyTo.ifEmpty { replyToRule }, chosenPersonal.ownReplyTo, replyBox?.email,
+    ) else null
+
     // The signature follows the From choice: the personal address's own, else the server's for the chosen team address or alias (an alias, or the address itself to drop an earlier alias).
-    val chosenPersonal = composerState.fromAccount?.let { f -> personal.firstOrNull { it.account.id == f.accountId && it.email.equals(f.email, true) } }
     val fromAlias = replyBox?.let { ReplyFrom.alias(it, composerState.fromAlias ?: ticket?.replyAlias, ticket?.receivedAt.orEmpty()) }
     val fromAddress = fromAlias ?: replyBox?.email
     LaunchedEffect(id, ticket != null && emailTicket, composerState.mailboxId, fromAddress) { if (ticket != null && emailTicket) store.loadVariables(composerState.mailboxId, fromAddress) }
@@ -256,7 +270,7 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
                 ),
             )
             Composer(
-                composerState, state.sharedDraft, sendAndSolve = true,
+                composerState, state.sharedDraft, statuses = sendStatuses(state.ticket?.status),
                 callbacks = ComposerCallbacks(
                     onOpen = { kind -> composer.setKind(kind); composer.open() }, onClose = composer::close, onText = composer::edit, onSend = send,
                     onAttach = { picker.launch("*/*") }, onRemoveAttachment = composer::removeAttachment, onSavedReplies = { over = Over.SavedReplies },
@@ -267,7 +281,9 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
                         over = Over.Preview(
                             if (chosenPersonal != null) {
                                 // From one of the member's own addresses it is personal mail: the reply filled, then the signature, no layout.
-                                ReplyPreviewData(replyingAs, to, composerState.cc, composerState.bcc, subject, store.render(html) + "<p></p>" + chosenPersonal.signatureHtml)
+                                // The preview also says where answers go, when that is not the address itself.
+                                val previewAs = replyingAs?.let { f -> ReplyingAs(f.name, f.email, answers?.shown?.takeIf { !it.equals(f.email, true) }) }
+                                ReplyPreviewData(previewAs, to, composerState.cc, composerState.bcc, subject, store.render(html) + "<p></p>" + chosenPersonal.signatureHtml)
                             } else {
                                 val p = store.previewReply(html, composerState.mailboxId ?: ticket?.mailboxId, fromAddress)
                                 ReplyPreviewData(replyingAs, to, composerState.cc, composerState.bcc, p.subject.ifBlank { subject }, p.html, p.problems)
@@ -278,10 +294,10 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
                     onDiscardSharedDraft = { guard { store.discardDraft() } },
                     onPickFrom = { over = Over.From },
                     onTo = { composer.setTo(it, defaultTo) }, onCc = composer::setCc, onBcc = composer::setBcc, onCopies = composer::setCopies,
-                    onReplyAll = { on -> composer.setReplyAll(on, replyAllExtras) },
+                    onReplyAll = { on -> composer.setReplyAll(on, replyAllExtras) }, onReplyTo = { composer.setReplyTo(it, replyToRule) },
                     onSide = { over = state.threads.lastOrNull()?.let { Over.Thread(it.id) } ?: Over.NewThread },
                 ),
-                replyingAs = replyingAs, recipients = recipients, signature = signature,
+                replyingAs = replyingAs, recipients = recipients, signature = signature, answers = answers,
             )
             }
         },

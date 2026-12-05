@@ -53,9 +53,19 @@ data class ComposerState(
     val fromAccount: de.swovo.opendesk.core.model.MessageFromAccount? = null,
     /** Answering from one of the reply address's aliases (or its own address, which resets the alias); null follows the ticket. Reset when a new bar starts. */
     val fromAlias: String? = null,
+    /** [fromAccount] (or its absence, a team address) was chosen for this reply; until then [defaultFrom] applies. Reset when a new bar starts. */
+    val fromPicked: Boolean = false,
+    /** The personal address the member last answered this ticket from, where a new reply starts; set by the screen, and only where one may be used. */
+    val defaultFrom: de.swovo.opendesk.core.model.MessageFromAccount? = null,
 ) {
+    /** The personal address this reply goes out from: the one chosen, else the default; null is the ticket's reply address. */
+    val personalFrom: de.swovo.opendesk.core.model.MessageFromAccount? get() = if (fromPicked) fromAccount else defaultFrom
+
     val canSend: Boolean get() = !sending && attachments.none { it.uploading } && (text.isNotBlank() || attachments.any { it.attachment != null })
 }
+
+/** The statuses "Send and set status" offers, in the web's order: pending, on hold, solved; never the one the ticket is in. */
+fun sendStatuses(current: TicketStatus?): List<TicketStatus> = listOf(TicketStatus.Pending, TicketStatus.OnHold, TicketStatus.Solved).filter { it != current }
 
 /** What an AI text replaced: the composer as it was (kind and text) and the target kind's own text, so Undo puts back both. */
 data class ComposerUndo(val beforeKind: MessageKind, val beforeText: String, val targetKind: MessageKind, val targetText: String)
@@ -180,13 +190,32 @@ class TicketComposer(
     }
     fun setMailbox(id: String?) { mutable.update { it.copy(mailboxId = id) } }
     /** Answer from one of the member's own addresses (null: the ticket's reply address). Never persisted: it is a choice for the reply being written. */
-    fun setFromAccount(from: de.swovo.opendesk.core.model.MessageFromAccount?) { mutable.update { it.copy(fromAccount = from, fromAlias = if (from != null) null else it.fromAlias) } }
+    fun setFromAccount(from: de.swovo.opendesk.core.model.MessageFromAccount?) { mutable.update { it.copy(fromAccount = from, fromPicked = true, fromAlias = if (from != null) null else it.fromAlias) } }
+
+    /** Answer from another of the member's own addresses; where answers go stays as it was chosen. */
+    fun pickPersonal(accountId: String, email: String) = setFromAccount(de.swovo.opendesk.core.model.MessageFromAccount(accountId, email, mutable.value.personalFrom?.replyTo.orEmpty()))
+
+    /** Sets where a new reply starts (null: the ticket's reply address); a pick made for the reply being written is left alone. */
+    fun setDefaultFrom(from: de.swovo.opendesk.core.model.MessageFromAccount?) { mutable.update { if (it.defaultFrom == from) it else it.copy(defaultFrom = from) } }
+
+    /**
+     * Where the customer's answers go when the reply is sent from a personal address: "address", "mailbox" or an email address; [default] (the
+     * rule of the reply address or workspace) is stored as "" so it keeps following the rule. False, and nothing changes, without a personal
+     * address or when [value] is none of those.
+     */
+    fun setReplyTo(value: String, default: String): Boolean {
+        val v = value.trim().lowercase()
+        val from = mutable.value.personalFrom ?: return false
+        if (v != "address" && v != "mailbox" && (v.length > ReplyRecipients.MAX_LENGTH || !ReplyRecipients.isEmail(v))) return false
+        mutable.update { it.copy(fromAccount = from.copy(replyTo = if (v == default) "" else v), fromPicked = true, fromAlias = null) }
+        return true
+    }
 
     /**
      * Answer from a ticket address: [mailboxId] only when it is not the ticket's own (null keeps it), [alias] an alias of it, or its own address
      * to go back to the main address. Either replaces a personal address. Never persisted, like [setFromAccount].
      */
-    fun setFrom(mailboxId: String?, alias: String?) { mutable.update { it.copy(mailboxId = mailboxId, fromAlias = alias, fromAccount = null) } }
+    fun setFrom(mailboxId: String?, alias: String?) { mutable.update { it.copy(mailboxId = mailboxId, fromAlias = alias, fromAccount = null, fromPicked = true) } }
 
     /** Inserts a saved reply's text as typed text, `{{ }}` untouched; its id goes with the message so the server applies its actions. */
     fun useSavedReply(reply: SavedReply) {
@@ -275,16 +304,17 @@ class TicketComposer(
 
     // MARK: Send
 
-    /** The message as it would be sent now; the HTML is only ever the escaped text. */
-    fun outgoing(solve: Boolean = false): OutgoingMessage? {
+    /** The message as it would be sent now; the HTML is only ever the escaped text. A reply takes [status] once it is sent; a note never does. */
+    fun outgoing(status: TicketStatus? = null): OutgoingMessage? {
         val s = mutable.value
         if (!s.canSend) return null
+        val personal = s.personalFrom
         return OutgoingMessage(
             kind = s.kind, html = HtmlText.fromPlain(s.text), text = s.text, cc = if (s.kind == MessageKind.Reply) s.cc else emptyList(),
             to = if (s.kind == MessageKind.Reply) s.to.orEmpty() else emptyList(), bcc = if (s.kind == MessageKind.Reply) s.bcc else emptyList(),
-            attachments = s.attachments.mapNotNull { it.attachment }, status = if (solve && s.kind == MessageKind.Reply) TicketStatus.Solved else null,
-            mailboxId = s.mailboxId.takeIf { s.kind == MessageKind.Reply && s.fromAccount == null }, fromAccount = s.fromAccount.takeIf { s.kind == MessageKind.Reply },
-            fromAlias = s.fromAlias.takeIf { s.kind == MessageKind.Reply && s.fromAccount == null }, savedReplyIds = s.savedReplies.map { it.id }.distinct().takeIf { s.kind == MessageKind.Reply }.orEmpty(),
+            attachments = s.attachments.mapNotNull { it.attachment }, status = status.takeIf { s.kind == MessageKind.Reply },
+            mailboxId = s.mailboxId.takeIf { s.kind == MessageKind.Reply && personal == null }, fromAccount = personal.takeIf { s.kind == MessageKind.Reply },
+            fromAlias = s.fromAlias.takeIf { s.kind == MessageKind.Reply && personal == null }, savedReplyIds = s.savedReplies.map { it.id }.distinct().takeIf { s.kind == MessageKind.Reply }.orEmpty(),
         )
     }
 
@@ -293,14 +323,14 @@ class TicketComposer(
      * "not delivered, Retry" is the only way to send it again. The delivery runs in this composer's scope, so leaving the screen
      * does not cancel it. True when the message was queued.
      */
-    suspend fun send(solve: Boolean = false): Boolean {
-        val message = outgoing(solve) ?: return false
+    suspend fun send(status: TicketStatus? = null): Boolean {
+        val message = outgoing(status) ?: return false
         val me = author() ?: return false
         val localId = store.enqueue(message, me)
         saveJob?.cancel()
         val kind = draftKind(message.kind)
         owner?.let { acc -> scope.launch { drafts.clear(acc, ticketId, kind) } }
-        mutable.update { it.copy(text = "", cc = emptyList(), to = null, bcc = emptyList(), showCopies = false, replyAllAdded = emptyList(), attachments = emptyList(), savedReplies = emptyList(), sending = false, open = false, error = null, fromAccount = null, fromAlias = null, mailboxId = null, undo = null) }
+        mutable.update { it.copy(text = "", cc = emptyList(), to = null, bcc = emptyList(), showCopies = false, replyAllAdded = emptyList(), attachments = emptyList(), savedReplies = emptyList(), sending = false, open = false, error = null, fromAccount = null, fromAlias = null, fromPicked = false, mailboxId = null, undo = null) }
         scope.launch {
             try {
                 store.deliver(localId)

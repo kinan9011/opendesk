@@ -64,6 +64,15 @@ class ReplyFromTest {
         assertFalse(ReplyFrom.addresses(all, null, emptySet()).any { it.id == "off" })
     }
 
+    @Test fun answersGoToTheAddressItselfThenTheTicketsAddressOrWhatWasTyped() {
+        assertEquals("me@acme.com", ReplyFrom.answersGoTo("", "address", "me@acme.com", "help@acme.com"))
+        assertEquals("help@acme.com", ReplyFrom.answersGoTo("", "mailbox", "me@acme.com", "help@acme.com"))
+        assertEquals("a ticket without an address of its own falls back to the personal one", "me@acme.com", ReplyFrom.answersGoTo("", "mailbox", "me@acme.com", null))
+        assertEquals("a typed address wins over the rule", "boss@x.com", ReplyFrom.answersGoTo("boss@x.com", "address", "me@acme.com", "help@acme.com"))
+        assertEquals("a chosen mode wins over the rule", "me@acme.com", ReplyFrom.answersGoTo("address", "mailbox", "me@acme.com", "help@acme.com"))
+        assertEquals("help@acme.com", ReplyFrom.answersGoTo("mailbox", "address", "me@acme.com", "help@acme.com"))
+    }
+
     @Test fun anAliasOfTheBrandMakesTheAddressTheBrands() {
         val m = box().copy(aliasSettings = mapOf("reem.salloum@elektron.email" to AliasSettings(brandId = "b2")))
         assertEquals(listOf("mb"), ReplyFrom.addresses(listOf(m, box().copy(id = "x", brandId = "b1")), "b2", emptySet()).map { it.id })

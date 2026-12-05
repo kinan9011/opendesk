@@ -98,6 +98,12 @@ data class PersonalSender(val account: de.swovo.opendesk.core.model.MailAccount,
     val id: String get() = account.id + "/" + email
     val label: String get() = if (name.isEmpty()) email else "$name <$email>"
 
+    /** Whether [from] names this address. */
+    fun matches(from: de.swovo.opendesk.core.model.MessageFromAccount) = account.id == from.accountId && email.equals(from.email, ignoreCase = true)
+
+    /** Where answers go when the member leaves it at "This address": the identity's own reply-to, else the address. */
+    val ownReplyTo: String get() = account.identities.firstOrNull { it.email.equals(email, ignoreCase = true) }?.replyTo?.ifEmpty { null } ?: email
+
     /** The signature this address adds: its own identity's, else the account's. */
     val signatureHtml: String get() = account.identities.firstOrNull { it.email.equals(email, ignoreCase = true) }?.signature?.ifEmpty { null } ?: account.signatureHtml
 }
@@ -171,9 +177,9 @@ class TicketStore(
      * overrides the workspace's `collab_ticket_replies`; both default to on), and a ticket that is an email conversation with a customer address.
      * Anything else the server would refuse with `409 collab_ticket_replies_off`.
      */
-    fun personalSenders(address: de.swovo.opendesk.core.model.ReplyAddress?, workspaceEnabled: Boolean?, emailTicket: Boolean): List<PersonalSender> {
+    fun personalSenders(address: de.swovo.opendesk.core.model.ReplyAddress?, workspaceEnabled: Boolean?, emailTicket: Boolean, canWrite: Boolean = true): List<PersonalSender> {
         val allowed = address?.personalReplies?.enabled ?: workspaceEnabled ?: true
-        return if (allowed && emailTicket) personalSenders(address) else emptyList()
+        return if (allowed && emailTicket && canWrite) personalSenders(address) else emptyList()
     }
 
     /** The addresses the member may answer from under [address]'s rules ("Answering tickets"): accounts they see that need no reconnecting, limited to shared accounts or the address's own domains when its mailbox says so. */
@@ -189,11 +195,15 @@ class TicketStore(
         }
     }
 
-    /** Where the member's next reply starts: the address they last answered this ticket from. */
+    /** The address the member last answered this ticket from: their latest reply that is not deleted, if it went out from a personal address. */
     fun lastPersonalFrom(me: String?): de.swovo.opendesk.core.model.MessageFromAccount? {
         me ?: return null
-        return mutable.value.messages.lastOrNull { it.direction == "outbound" && it.kind == MessageKind.Reply && it.threadId == null && it.author.user?.id == me }?.fromAccount
+        return mutable.value.messages.lastOrNull { it.direction == "outbound" && it.kind == MessageKind.Reply && it.threadId == null && it.deletedAt == null && it.author.user?.id == me }?.fromAccount
     }
+
+    /** Where the member's next reply starts: [lastPersonalFrom], when it is still one of the [senders] they may answer from. */
+    fun defaultPersonalFrom(me: String?, senders: List<PersonalSender>): de.swovo.opendesk.core.model.MessageFromAccount? =
+        lastPersonalFrom(me)?.takeIf { last -> senders.any { it.matches(last) } }
 
     // MARK: Loading
 
@@ -438,6 +448,7 @@ class TicketStore(
             id = "tmp-" + UUID.randomUUID(), ticketId = ticketId, kind = message.kind, direction = "outbound",
             author = MessageAuthor(type = "user", user = author), bodyHtml = message.html, bodyText = message.text, to = to, cc = message.cc, bcc = message.bcc,
             attachments = message.attachments, deliveryStatus = if (message.kind == MessageKind.Note) "none" else "pending", createdAt = Instant.now().toString(),
+            fromAccount = message.fromAccount,
         )
         outgoing[local.id] = message
         mutable.update { s ->

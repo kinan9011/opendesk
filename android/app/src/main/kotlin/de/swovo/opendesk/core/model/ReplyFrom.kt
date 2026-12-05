@@ -86,6 +86,16 @@ object ReplyFrom {
     /** The name an alias shows in the picker: its own From name, else the mailbox's. */
     fun aliasLabel(m: ReplyAddress, alias: String): String = (m.aliasSettings[alias]?.displayName?.ifEmpty { null } ?: m.label)
 
+    /**
+     * The address a personal reply's answers go to: [replyTo] as chosen, else [rule] (the reply address's or workspace's, `"address"` by default).
+     * `"address"` is [own] (the identity's reply-to, else the address), `"mailbox"` the ticket's [mailbox] address (or [own] without one), else an address typed.
+     */
+    fun answersGoTo(replyTo: String, rule: String, own: String, mailbox: String?): String = when (val mode = replyTo.ifEmpty { rule }) {
+        "address" -> own
+        "mailbox" -> mailbox ?: own
+        else -> mode
+    }
+
     private fun ofBrand(m: ReplyAddress, brandId: String) = m.brandId == brandId || m.aliasSettings.values.any { it.brandId == brandId }
 
     /** The addresses a reply on a ticket of [brandId] may go out from: its brand's, minus disabled ones, ones that cannot send, and a private team's the member is not on. */

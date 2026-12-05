@@ -309,6 +309,17 @@
     <string name="composer_preview">Preview</string>
     <string name="composer_send">Send</string>
     <string name="composer_send_solve">Send and solve</string>
+    <string name="composer_send_status">Send and set the ticket\'s status</string>
+    <string name="composer_send_pending">Send and mark pending</string>
+    <string name="composer_send_on_hold">Send and mark on hold</string>
+    <string name="composer_send_mark">Send and mark %1$s</string>
+    <string name="composer_answers_go_to">Answers go to</string>
+    <string name="composer_change_answers">Answers go to %1$s. Change where answers go</string>
+    <string name="composer_answers_address">This address (%1$s)</string>
+    <string name="composer_answers_mailbox">The ticket\'s address (%1$s)</string>
+    <string name="composer_answers_type">Type an address</string>
+    <string name="composer_answers_hint">Type an email address</string>
+    <string name="composer_answers_use">Use</string>
     <string name="composer_add_note">Add note</string>
     <string name="composer_shared_draft">%1$s wrote a draft</string>
     <string name="composer_use_draft">Use draft</string>
