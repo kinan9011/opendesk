@@ -100,6 +100,11 @@ data class Ticket(
     val severity: Severity? = null,
     val channel: Channel = Channel.Email,
     @SerialName("mailbox_id") val mailboxId: String? = null,
+    /** The address of ours the first email was written to; the reply's default From when it is one of the mailbox's aliases. */
+    @SerialName("received_at") val receivedAt: String = "",
+    /** The address an agent chose to answer from: an alias, `""` for the mailbox's own address, null to follow [receivedAt]. */
+    @SerialName("reply_alias") val replyAlias: String? = null,
+    @SerialName("brand_id") val brandId: String? = null,
     val contact: ContactRef? = null,
     val assignee: UserRef? = null,
     @SerialName("team_id") val teamId: String? = null,

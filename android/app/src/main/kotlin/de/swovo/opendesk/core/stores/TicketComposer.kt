@@ -43,6 +43,8 @@ data class ComposerState(
     val undo: ComposerUndo? = null,
     /** Answering from one of the member's own addresses instead of the ticket's reply address; reset when a new bar starts. */
     val fromAccount: de.swovo.opendesk.core.model.MessageFromAccount? = null,
+    /** Answering from one of the reply address's aliases (or its own address, which resets the alias); null follows the ticket. Reset when a new bar starts. */
+    val fromAlias: String? = null,
 ) {
     val canSend: Boolean get() = !sending && attachments.none { it.uploading } && (text.isNotBlank() || attachments.any { it.attachment != null })
 }
@@ -144,7 +146,13 @@ class TicketComposer(
     fun setCc(cc: List<String>) { mutable.update { it.copy(cc = cc) }; saveSoon() }
     fun setMailbox(id: String?) { mutable.update { it.copy(mailboxId = id) } }
     /** Answer from one of the member's own addresses (null: the ticket's reply address). Never persisted: it is a choice for the reply being written. */
-    fun setFromAccount(from: de.swovo.opendesk.core.model.MessageFromAccount?) { mutable.update { it.copy(fromAccount = from) } }
+    fun setFromAccount(from: de.swovo.opendesk.core.model.MessageFromAccount?) { mutable.update { it.copy(fromAccount = from, fromAlias = if (from != null) null else it.fromAlias) } }
+
+    /**
+     * Answer from a ticket address: [mailboxId] only when it is not the ticket's own (null keeps it), [alias] an alias of it, or its own address
+     * to go back to the main address. Either replaces a personal address. Never persisted, like [setFromAccount].
+     */
+    fun setFrom(mailboxId: String?, alias: String?) { mutable.update { it.copy(mailboxId = mailboxId, fromAlias = alias, fromAccount = null) } }
 
     /** Inserts a saved reply's text as typed text, `{{ }}` untouched; its id goes with the message so the server applies its actions. */
     fun useSavedReply(reply: SavedReply) {
@@ -240,7 +248,8 @@ class TicketComposer(
         return OutgoingMessage(
             kind = s.kind, html = HtmlText.fromPlain(s.text), text = s.text, cc = if (s.kind == MessageKind.Reply) s.cc else emptyList(),
             attachments = s.attachments.mapNotNull { it.attachment }, status = if (solve && s.kind == MessageKind.Reply) TicketStatus.Solved else null,
-            mailboxId = s.mailboxId.takeIf { s.kind == MessageKind.Reply && s.fromAccount == null }, fromAccount = s.fromAccount.takeIf { s.kind == MessageKind.Reply }, savedReplyIds = s.savedReplies.map { it.id }.distinct().takeIf { s.kind == MessageKind.Reply }.orEmpty(),
+            mailboxId = s.mailboxId.takeIf { s.kind == MessageKind.Reply && s.fromAccount == null }, fromAccount = s.fromAccount.takeIf { s.kind == MessageKind.Reply },
+            fromAlias = s.fromAlias.takeIf { s.kind == MessageKind.Reply && s.fromAccount == null }, savedReplyIds = s.savedReplies.map { it.id }.distinct().takeIf { s.kind == MessageKind.Reply }.orEmpty(),
         )
     }
 
@@ -256,7 +265,7 @@ class TicketComposer(
         saveJob?.cancel()
         val kind = draftKind(message.kind)
         owner?.let { acc -> scope.launch { drafts.clear(acc, ticketId, kind) } }
-        mutable.update { it.copy(text = "", cc = emptyList(), attachments = emptyList(), savedReplies = emptyList(), sending = false, open = false, error = null, fromAccount = null, undo = null) }
+        mutable.update { it.copy(text = "", cc = emptyList(), attachments = emptyList(), savedReplies = emptyList(), sending = false, open = false, error = null, fromAccount = null, fromAlias = null, mailboxId = null, undo = null) }
         scope.launch {
             try {
                 store.deliver(localId)

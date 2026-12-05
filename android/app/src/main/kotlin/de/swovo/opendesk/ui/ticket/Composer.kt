@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.swovo.opendesk.R
 import de.swovo.opendesk.core.model.MessageKind
@@ -70,7 +71,8 @@ class ComposerCallbacks(
     val onPreview: () -> Unit = {},
     val onUseSharedDraft: () -> Unit = {},
     val onDiscardSharedDraft: () -> Unit = {},
-    val onFromAccount: (de.swovo.opendesk.core.model.MessageFromAccount?) -> Unit = {},
+    /** The "Replying as" row was tapped: open the picker of addresses a reply may go out from. */
+    val onPickFrom: () -> Unit = {},
     /** Side: write to someone else about this ticket (opens the side conversation sheet). */
     val onSide: () -> Unit = {},
 )
@@ -89,8 +91,8 @@ fun Composer(
     sendAndSolve: Boolean,
     callbacks: ComposerCallbacks,
     modifier: Modifier = Modifier,
-    /** The member's own addresses a reply may go from (empty without Collab, or when the mailbox allows none). */
-    personalSenders: List<de.swovo.opendesk.core.stores.PersonalSender> = emptyList(),
+    /** The From line a reply goes out as (null for a chat with no email to send, or when nothing is known yet). */
+    replyingAs: ReplyingAs? = null,
 ) {
     val c = OpendeskTheme.colors
     val focus = remember { FocusRequester() }
@@ -124,13 +126,7 @@ fun Composer(
                     Box(Modifier.weight(1f))
                     ToolIcon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.tp_close_composer), callbacks.onClose, "composer-close")
                 }
-                if (state.kind == MessageKind.Reply && personalSenders.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(0.dp), modifier = Modifier.fillMaxWidth()) {
-                    Chip(stringResource(R.string.composer_from_team), state.fromAccount == null, { callbacks.onFromAccount(null) }, tag = "composer-from-team")
-                    personalSenders.forEach { snd ->
-                        val chosen = state.fromAccount?.let { it.accountId == snd.account.id && it.email.equals(snd.email, true) } == true
-                        Chip(snd.label, chosen, { callbacks.onFromAccount(de.swovo.opendesk.core.model.MessageFromAccount(snd.account.id, snd.email)) }, tag = "composer-from-${snd.email}")
-                    }
-                }
+                if (state.kind == MessageKind.Reply && replyingAs != null) ReplyingAsRow(replyingAs, callbacks.onPickFrom)
                 val hint = stringResource(if (note) R.string.composer_note_hint else R.string.composer_reply_hint)
                 Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp)) {
                     if (state.text.isEmpty()) Text(hint, style = OdType.text(15.5f), color = c.fg3)
@@ -164,6 +160,28 @@ fun Composer(
                 }
             }
         }
+    }
+}
+
+/** What the "Replying as" row shows: the name and address a reply goes out as, and where answers go when the provider cannot send as the alias. */
+class ReplyingAs(val name: String, val email: String, val replyTo: String? = null, val pickable: Boolean = false)
+
+/** "Replying as Name <address> v": one line that opens the picker (the web's `ReplyingAs`). */
+@Composable
+private fun ReplyingAsRow(from: ReplyingAs, onPick: () -> Unit) {
+    val c = OpendeskTheme.colors
+    val change = stringResource(R.string.composer_change_address)
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().tap(enabled = from.pickable, onClick = onPick).semantics { contentDescription = change }.padding(horizontal = 6.dp).testTag("composer-from"),
+            Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.composer_replying_as), style = OdType.text(13f), color = c.fg3, maxLines = 1)
+            Text(from.name, style = OdType.text(13f, FontWeight.Medium), color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text("<${from.email}>", style = OdType.text(12.5f), color = c.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (from.pickable) Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = c.fg3, modifier = Modifier.size(16.dp))
+        }
+        from.replyTo?.let { Text(stringResource(R.string.composer_replies_to, it), style = OdType.text(12f), color = c.fg3, modifier = Modifier.padding(horizontal = 6.dp).testTag("composer-replies-to")) }
     }
 }
 

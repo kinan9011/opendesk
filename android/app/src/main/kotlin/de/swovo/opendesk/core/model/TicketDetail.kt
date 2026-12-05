@@ -81,6 +81,14 @@ data class HtmlResult(
 @Serializable
 data class PersonalReplies(val enabled: Boolean? = null, @SerialName("reply_to") val replyTo: String? = null, val accounts: String = "")
 
+/** What a mailbox keeps per alias: its From name, brand, and whether replies go out From it (`verified`, `unverified`, `unknown`). */
+@Serializable
+data class AliasSettings(
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("brand_id") val brandId: String? = null,
+    @SerialName("send_as") val sendAs: String = "unknown",
+)
+
 /** An address a reply can go out from: a ticket inbox (`GET /v1/mailboxes`). */
 @Serializable
 data class ReplyAddress(
@@ -94,6 +102,10 @@ data class ReplyAddress(
     @SerialName("team_id") val teamId: String? = null,
     @SerialName("private") val isPrivate: Boolean = false,
     @SerialName("personal_replies") val personalReplies: PersonalReplies? = null,
+    @SerialName("outbound_kind") val outboundKind: String = "",
+    @SerialName("from_name_format") val fromNameFormat: String = "",
+    @SerialName("brand_id") val brandId: String? = null,
+    @SerialName("alias_settings") val aliasSettings: Map<String, AliasSettings> = emptyMap(),
 ) {
     val label: String get() = displayName.ifEmpty { name.ifEmpty { email } }
     val canSend: Boolean get() = sending != "system_off"

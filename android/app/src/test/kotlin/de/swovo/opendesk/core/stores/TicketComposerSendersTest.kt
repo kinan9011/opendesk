@@ -74,6 +74,32 @@ class TicketComposerSendersTest {
         assertNull("the choice is for one reply", composer.state.value.fromAccount)
     }
 
+    @Test fun anAliasPickIsSentAsFromAliasAndIsForOneReply() = runBlocking {
+        val composer = TicketComposer("t1", DraftStore(FakeSealed.make(desk)), { null }, store, null, desk.scope, { ada })
+        composer.setFrom(null, "support@alias.io"); composer.edit("hello")
+        assertEquals("support@alias.io", composer.outgoing()!!.fromAlias)
+        assertTrue(composer.send())
+        desk.await { desk.requests("POST /v1/tickets/t1/messages").isNotEmpty() }
+        assertTrue(desk.requests("POST /v1/tickets/t1/messages").single().bodyText.contains(""""from_alias":"support@alias.io""""))
+        assertNull(composer.state.value.fromAlias); assertNull(composer.state.value.mailboxId)
+    }
+
+    @Test fun anotherMailboxIsSentWithoutAnAliasAndAPersonalAddressDropsTheAlias() = runBlocking {
+        val composer = TicketComposer("t1", DraftStore(FakeSealed.make(desk)), { null }, store, null, desk.scope, { ada })
+        composer.setFrom("mb2", null); composer.edit("hello")
+        assertEquals("mb2", composer.outgoing()!!.mailboxId); assertNull(composer.outgoing()!!.fromAlias)
+        composer.setFrom(null, "support@alias.io"); composer.setFromAccount(MessageFromAccount("a1", "me@acme.com"))
+        assertNull(composer.state.value.fromAlias); assertNull(composer.outgoing()!!.fromAlias)
+        composer.setFrom(null, "support@alias.io")
+        assertNull("an alias pick replaces a personal address", composer.state.value.fromAccount)
+    }
+
+    @Test fun aNoteNeverGoesFromAnAlias() = runBlocking {
+        val composer = TicketComposer("t1", DraftStore(FakeSealed.make(desk)), { null }, store, null, desk.scope, { ada })
+        composer.setFrom(null, "support@alias.io"); composer.setKind(MessageKind.Note); composer.edit("internal")
+        assertNull(composer.outgoing()!!.fromAlias)
+    }
+
     @Test fun aNoteNeverGoesFromAPersonalAddress() = runBlocking {
         val composer = TicketComposer("t1", DraftStore(FakeSealed.make(desk)), { null }, store, null, desk.scope, { ada })
         composer.setFromAccount(MessageFromAccount("a1", "me@acme.com")); composer.setKind(MessageKind.Note); composer.edit("internal")

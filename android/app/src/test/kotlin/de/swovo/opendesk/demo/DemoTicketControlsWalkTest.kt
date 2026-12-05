@@ -298,7 +298,7 @@ class DemoTicketControlsWalkTest {
             "chip-team" to "opens the team picker, whose pick is tapped from the details row; local",
             "chip-add-label" to "opens the label picker, whose pick is tapped in the labels step; local",
             "ticket-back-icon" to "closes the pane on a compact screen; local",
-            "composer-from-team" to "which address a reply goes from; only with a personal sender, which the demo has none of",
+            "composer-from" to "opens the picker of addresses a reply goes out from; local",
             "thread-cancel" to "closes the new-thread form; local",
             "confirm-cancel" to "closes a confirmation; local",
             "note-cancel" to "closes the note editor; local",

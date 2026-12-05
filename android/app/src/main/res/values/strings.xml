@@ -482,7 +482,10 @@
     <string name="mail_compose_forward_files">Include the attachments</string>
     <string name="mail_compose_discard_title">Discard this draft?</string>
     <string name="mail_compose_discard_body">The draft is deleted from your mail account too.</string>
-    <string name="composer_from_team">Team address</string>
+    <string name="composer_replying_as">Replying as</string>
+    <string name="composer_change_address">Change the address this reply goes out from</string>
+    <string name="composer_replies_to">Answers go to %1$s</string>
+    <string name="composer_pick_from">Reply from</string>
     <!-- W3: Ollie -->
     <string name="ollie_title">Ollie</string>
     <string name="ollie_open">Ask Ollie</string>

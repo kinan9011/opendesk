@@ -61,6 +61,8 @@ data class OutgoingMessage(
     val savedReplyIds: List<String> = emptyList(),
     /** Answer from one of the member's own Collab addresses (`from_account`); then the ticket's reply address is not named. */
     val fromAccount: de.swovo.opendesk.core.model.MessageFromAccount? = null,
+    /** Answer from this alias of the reply address (`from_alias`); the reply address's own address resets it. */
+    val fromAlias: String? = null,
 ) {
     val attachmentIds: List<String> get() = attachments.map { it.id }
 }
@@ -432,6 +434,7 @@ class TicketStore(
             "bcc" to message.bcc.takeIf { it.isNotEmpty() }?.let { JsonArray(it.map(::JsonPrimitive)) },
             "attachment_ids" to message.attachmentIds.takeIf { it.isNotEmpty() }?.let { JsonArray(it.map(::JsonPrimitive)) },
             "status" to message.status?.let { TicketPatch.wire(it) }, "mailbox_id" to message.mailboxId.takeIf { message.fromAccount == null }, "from_note_id" to message.fromNoteId,
+            "from_alias" to message.fromAlias.takeIf { message.fromAccount == null },
             "from_account" to message.fromAccount?.let { f -> jsonBody("account_id" to f.accountId, "email" to f.email.ifEmpty { null }, "reply_to" to f.replyTo.ifEmpty { null }) },
             "saved_reply_ids" to message.savedReplyIds.takeIf { it.isNotEmpty() }?.let { JsonArray(it.map(::JsonPrimitive)) },
         )

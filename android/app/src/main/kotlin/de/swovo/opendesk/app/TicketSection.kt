@@ -26,7 +26,9 @@ import de.swovo.opendesk.core.files.ContentResolverSource
 import de.swovo.opendesk.core.files.ShareAttachment
 import de.swovo.opendesk.core.model.Channel
 import de.swovo.opendesk.core.model.Message
+import de.swovo.opendesk.core.model.MessageFromAccount
 import de.swovo.opendesk.core.model.MessageKind
+import de.swovo.opendesk.core.model.ReplyFrom
 import de.swovo.opendesk.core.model.SideThread
 import de.swovo.opendesk.core.model.ThreadStatus
 import de.swovo.opendesk.core.model.TicketPatch
@@ -46,6 +48,7 @@ import de.swovo.opendesk.ui.ticket.EditNoteContent
 import de.swovo.opendesk.ui.ticket.LinkLauncher
 import de.swovo.opendesk.ui.ticket.MessageEnv
 import de.swovo.opendesk.ui.ticket.NewThreadContent
+import de.swovo.opendesk.ui.ticket.ReplyingAs
 import de.swovo.opendesk.ui.ticket.ThreadContent
 import de.swovo.opendesk.ui.ticket.TicketActionDialogs
 import de.swovo.opendesk.ui.ticket.TicketActionsController
@@ -62,6 +65,7 @@ private sealed interface Over {
     data class DeleteMessage(val message: Message) : Over
     data class Retract(val message: Message) : Over
     data object SavedReplies : Over
+    data object From : Over
     data class Preview(val text: String) : Over
 }
 
@@ -130,6 +134,42 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
             }
         }
         onDispose { container.composerKeys = null }
+    }
+
+    // "Replying as": the address the reply goes out as (the alias the customer wrote to by default) and the addresses it may go out from.
+    val ticket = state.ticket
+    val emailTicket = ticket?.channel == Channel.Email
+    val replyBox = lookups.mailboxes.firstOrNull { it.id == (composerState.mailboxId ?: ticket?.mailboxId) }
+    val personal = if (features.collabOn) store.personalSenders(replyBox, sessionWorkspaceSetting, emailTicket && !ticket?.contact?.email.isNullOrBlank()) else emptyList()
+    val fromChoices: List<Pair<PickerOption, () -> Unit>> = if (ticket == null || replyBox == null || !emailTicket) emptyList() else buildList<Pair<PickerOption, () -> Unit>> {
+        val current = ReplyFrom.alias(replyBox, composerState.fromAlias ?: ticket.replyAlias, ticket.receivedAt)
+        val mine = composerState.fromAccount == null
+        // The ticket's own mailbox sends no mailbox_id; its main address names itself as the alias so the server forgets an earlier alias.
+        fun pick(m: de.swovo.opendesk.core.model.ReplyAddress, alias: String?) {
+            val other = m.id != ticket.mailboxId
+            composer.setFrom(m.id.takeIf { other }, alias ?: m.email.takeIf { !other && m.aliases.isNotEmpty() })
+        }
+        val boxes = ReplyFrom.addresses(lookups.mailboxes, ticket.brandId, lookups.myTeamIds(me?.id)).let { l -> if (l.any { it.id == replyBox.id }) l else listOf(replyBox) + l }
+        for (m in boxes) {
+            val here = m.id == replyBox.id && mine
+            add(PickerOption("m:${m.id}", ReplyFrom.addressLabel(m), here && current == null) to { pick(m, null) })
+            for (a in m.aliases) add(PickerOption("a:${m.id}:$a", "${ReplyFrom.aliasLabel(m, a)} <$a>", here && current == a.lowercase()) to { pick(m, a) })
+        }
+        for (snd in personal) {
+            val chosen = composerState.fromAccount?.let { it.accountId == snd.account.id && it.email.equals(snd.email, true) } == true
+            add(PickerOption("p:${snd.id}", snd.label, chosen) to { composer.setFromAccount(MessageFromAccount(snd.account.id, snd.email)) })
+        }
+    }
+    val replyingAs: ReplyingAs? = run {
+        val chosen = composerState.fromAccount
+        when {
+            chosen != null -> ReplyingAs(personal.firstOrNull { it.account.id == chosen.accountId && it.email.equals(chosen.email, true) }?.name?.ifEmpty { null } ?: me?.name.orEmpty(), chosen.email, chosen.replyTo.ifEmpty { null }, pickable = fromChoices.size > 1)
+            ticket != null && replyBox != null && emailTicket -> {
+                val line = ReplyFrom.line(replyBox, ReplyFrom.alias(replyBox, composerState.fromAlias ?: ticket.replyAlias, ticket.receivedAt), me?.name.orEmpty(), lookups.teams.firstOrNull { it.id == ticket.teamId }?.name.orEmpty())
+                ReplyingAs(line.name, line.email, line.replyTo, pickable = fromChoices.size > 1)
+            }
+            else -> null
+        }
     }
 
     val demoFilesOff = androidx.compose.ui.res.stringResource(de.swovo.opendesk.R.string.demo_files_off)
@@ -203,10 +243,10 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
                     onPreview = { guard { over = Over.Preview(HtmlText.toPlain(store.previewReply(HtmlText.fromPlain(composerState.text), composerState.mailboxId).html)) } },
                     onUseSharedDraft = { state.sharedDraft?.let { composer.takeText(it.text) } },
                     onDiscardSharedDraft = { guard { store.discardDraft() } },
-                    onFromAccount = composer::setFromAccount,
+                    onPickFrom = { over = Over.From },
                     onSide = { over = state.threads.lastOrNull()?.let { Over.Thread(it.id) } ?: Over.NewThread },
                 ),
-                personalSenders = if (features.collabOn) store.personalSenders(lookups.mailboxes.firstOrNull { it.id == (composerState.mailboxId ?: state.ticket?.mailboxId) }, sessionWorkspaceSetting, state.ticket?.channel == de.swovo.opendesk.core.model.Channel.Email && !state.ticket?.contact?.email.isNullOrBlank()) else emptyList(),
+                replyingAs = replyingAs,
             )
             }
         },
@@ -269,6 +309,7 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
         is Over.Retract -> OdSheet({ over = null }) {
             ConfirmContent(stringResource(R.string.retract_title), stringResource(R.string.retract_body), stringResource(R.string.action_take_back), { over = null; guard { store.retract(dialog.message) } }, { over = null })
         }
+        Over.From -> de.swovo.opendesk.ui.components.PickerDialog(stringResource(R.string.composer_pick_from), fromChoices.map { it.first }, { o -> over = null; fromChoices.firstOrNull { it.first.id == o.id }?.second?.invoke() }, { over = null })
         Over.SavedReplies -> OdSheet({ over = null }) {
             PickerContent(stringResource(R.string.composer_pick_saved), lookups.savedReplies.map { PickerOption(it.id, it.title) }) { o ->
                 over = null; lookups.savedReplies.firstOrNull { it.id == o.id }?.let(composer::useSavedReply)
