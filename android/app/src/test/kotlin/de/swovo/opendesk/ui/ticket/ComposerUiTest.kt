@@ -12,8 +12,24 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.text.TextRange
+import de.swovo.opendesk.core.model.Member
+import de.swovo.opendesk.core.model.MemberUser
 import de.swovo.opendesk.core.model.MessageKind
+import de.swovo.opendesk.core.model.Role
 import de.swovo.opendesk.core.model.SharedDraft
+import de.swovo.opendesk.core.support.MentionToken
+import de.swovo.opendesk.core.support.RichSpan
+import de.swovo.opendesk.core.support.SpanKind
+import de.swovo.opendesk.core.support.VariableToken
 import de.swovo.opendesk.core.model.SharedDraftBy
 import de.swovo.opendesk.core.model.TicketStatus
 import de.swovo.opendesk.core.net.ApiJson
@@ -36,16 +52,22 @@ class ComposerUiTest {
     private val tos = mutableListOf<List<String>>(); private val ccs = mutableListOf<List<String>>(); private val bccs = mutableListOf<List<String>>()
     private val copies = mutableListOf<Boolean>(); private val replyAlls = mutableListOf<Boolean>(); private var previews = 0
 
+    private val formats = mutableListOf<Triple<SpanKind, Int, Int>>(); private val links = mutableListOf<Triple<Int, Int, String>>(); private val unlinks = mutableListOf<Pair<Int, Int>>()
+    private val variablePicks = mutableListOf<Pair<VariableToken, String>>(); private val mentionPicks = mutableListOf<Pair<MentionToken, Member>>(); private var linkAnswer: (String) -> Boolean = { true }
+
     private fun show(
         state: ComposerState, shared: SharedDraft? = null, statuses: List<TicketStatus> = listOf(TicketStatus.Pending, TicketStatus.OnHold, TicketStatus.Solved),
         recipients: ReplyRecipientsUi? = null, signature: String? = null, answers: AnswersGoToUi? = null,
+        variables: Map<String, String> = emptyMap(), members: List<Member> = emptyList(),
     ) = rule.setContent {
         OpendeskTheme {
             Composer(state, shared, statuses, ComposerCallbacks(
                 onOpen = { opened += it }, onClose = { closed++ }, onText = { texts += it }, onSend = { sends += it }, onAttach = { attached++ },
                 onUseSharedDraft = { used++ }, onDiscardSharedDraft = { discarded++ }, onSide = { sides++ }, onPreview = { previews++ },
                 onTo = { tos += it }, onCc = { ccs += it }, onBcc = { bccs += it }, onCopies = { copies += it }, onReplyAll = { replyAlls += it }, onReplyTo = { replyTos += it },
-            ), recipients = recipients, signature = signature, answers = answers)
+                onFormat = { kind, from, to -> formats += Triple(kind, from, to) }, onLink = { from, to, url -> links += Triple(from, to, url); linkAnswer(url) }, onUnlink = { from, to -> unlinks += from to to },
+                onInsertVariable = { token, key -> variablePicks += token to key }, onInsertMention = { token, member -> mentionPicks += token to member },
+            ), recipients = recipients, signature = signature, answers = answers, variables = variables, members = members)
         }
     }
 
@@ -353,5 +375,202 @@ class ComposerUiTest {
         show(ComposerState(open = true, showCopies = true, cc = listOf("cy@x.com", "di@x.com"), replyAllAdded = listOf("cy@x.com", "di@x.com")), recipients = recipients)
         rule.onNodeWithTag("composer-reply-all").performClick()
         assertEquals(listOf(false), replyAlls)
+    }
+
+    // MARK: Formatting
+
+    @Test fun theFormattingRowIsHiddenUntilItsButtonIsUsedAndHidesAgain() {
+        show(ComposerState(open = true, text = "Hello"))
+        rule.onAllNodesWithTag("composer-format-row").assertCountEquals(0)
+        rule.onNodeWithContentDescription("Formatting").performClick()
+        rule.onNodeWithTag("composer-format-row").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Formatting").performClick()
+        rule.onAllNodesWithTag("composer-format-row").assertCountEquals(0)
+    }
+
+    @Test fun everyFormattingButtonIsNamedForTalkBack() {
+        show(ComposerState(open = true, text = "Hello"))
+        rule.onNodeWithTag("composer-format").performClick()
+        for (name in listOf("Bold", "Italic", "Underline", "Link", "Bulleted list", "Numbered list")) rule.onNodeWithContentDescription(name).assertIsDisplayed()
+    }
+
+    @Test fun theSendCapsuleStaysInReachWhileTheFormattingRowIsOpen() {
+        show(ComposerState(open = true, text = "Hello"))
+        rule.onNodeWithTag("composer-format").performClick()
+        rule.onNodeWithTag("composer-send").assertIsDisplayed().assertIsEnabled()
+        rule.onNodeWithTag("composer-send-status").assertIsDisplayed()
+    }
+
+    @Test fun eachButtonAppliesItsMarkToTheSelection() {
+        show(ComposerState(open = true, text = "Hello brave world"))
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(6, 11))
+        rule.onNodeWithTag("composer-format").performClick()
+        rule.onNodeWithTag("format-bold").performClick(); rule.onNodeWithTag("format-italic").performClick(); rule.onNodeWithTag("format-underline").performClick()
+        rule.onNodeWithTag("format-bullet").performClick(); rule.onNodeWithTag("format-numbered").performClick()
+        assertEquals(
+            listOf(SpanKind.Bold, SpanKind.Italic, SpanKind.Underline, SpanKind.Bullet, SpanKind.Numbered).map { Triple(it, 6, 11) }, formats,
+        )
+    }
+
+    @Test fun aNoteHasTheSameButtons() {
+        show(ComposerState(open = true, text = "Hello", kind = MessageKind.Note))
+        rule.onNodeWithTag("composer-format").performClick()
+        rule.onNodeWithTag("format-bold").assertIsDisplayed().performClick()
+        assertEquals(1, formats.size)
+    }
+
+    @Test fun theButtonsShowWhichMarksTheSelectionHas() {
+        show(ComposerState(open = true, text = "Hello world", spans = listOf(RichSpan(0, 5, SpanKind.Bold), RichSpan(0, 11, SpanKind.Bullet))))
+        rule.onNodeWithTag("composer-format").performClick()
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(0, 5))
+        rule.onNodeWithTag("format-bold").assertIsSelected(); rule.onNodeWithTag("format-italic").assertIsNotSelected()
+        rule.onNodeWithTag("format-bullet").assertIsSelected(); rule.onNodeWithTag("format-numbered").assertIsNotSelected()
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(6, 11))
+        rule.onNodeWithTag("format-bold").assertIsNotSelected()
+    }
+
+    @Test fun aMarkWaitingForTheNextTypingShowsAsOn() {
+        show(ComposerState(open = true, text = "Hello", pending = mapOf(SpanKind.Italic to true)))
+        rule.onNodeWithTag("composer-format").performClick()
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(5))
+        rule.onNodeWithTag("format-italic").assertIsSelected()
+    }
+
+    @Test fun aLinkIsAskedForAndAppliedToTheSelection() {
+        show(ComposerState(open = true, text = "see this"))
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(4, 8))
+        rule.onNodeWithTag("composer-format").performClick(); rule.onNodeWithTag("format-link").performClick()
+        rule.onNodeWithTag("link-input").assertIsDisplayed().performTextInput("example.com")
+        rule.onNodeWithTag("link-add").performClick()
+        assertEquals(listOf(Triple(4, 8, "example.com")), links)
+        rule.onAllNodesWithTag("link-input").assertCountEquals(0)
+    }
+
+    @Test fun aRefusedLinkStaysOpenWithTheReasonAndSendsNothingElse() {
+        linkAnswer = { false }
+        show(ComposerState(open = true, text = "see this"))
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(4, 8))
+        rule.onNodeWithTag("composer-format").performClick(); rule.onNodeWithTag("format-link").performClick()
+        rule.onNodeWithTag("link-input").performTextInput("javascript:alert(1)")
+        rule.onNodeWithTag("link-add").performClick()
+        rule.onNodeWithTag("link-error").assertIsDisplayed().assertTextContains("https", substring = true)
+        rule.onNodeWithTag("link-input").assertIsDisplayed()
+    }
+
+    @Test fun theLinkRowClosesWithEscape() {
+        show(ComposerState(open = true, text = "see this"))
+        rule.onNodeWithTag("composer-format").performClick(); rule.onNodeWithTag("format-link").performClick()
+        rule.onNodeWithTag("link-input").assertIsDisplayed()
+        @OptIn(ExperimentalTestApi::class) rule.onNodeWithTag("link-input").performKeyInput { pressKey(Key.Escape) }
+        rule.onAllNodesWithTag("link-input").assertCountEquals(0)
+    }
+
+    @Test fun theLinkButtonOnALinkTakesTheLinkOffInsteadOfAsking() {
+        show(ComposerState(open = true, text = "see this", spans = listOf(RichSpan(4, 8, SpanKind.Link, "https://example.com"))))
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(5, 6))
+        rule.onNodeWithTag("composer-format").performClick(); rule.onNodeWithTag("format-link").assertIsSelected().performClick()
+        assertEquals(listOf(5 to 6), unlinks)
+        rule.onAllNodesWithTag("link-input").assertCountEquals(0)
+    }
+
+    // MARK: Variables and mentions
+
+    private val values = mapOf("contact.name" to "Bo", "contact.first_name" to "Bo", "agent.name" to "Ada", "ticket.number" to "12")
+    private val ada = Member(MemberUser("0b1f6d2e-3c4a-4d5e-8f60-7a8b9c0d1e2f", "Ada Lovelace", "ada@example.com"), Role.Agent)
+    private val bo = Member(MemberUser("7c9e6679-7425-40de-944b-e07fc1f90ae7", "Bo Peep", "bo@example.com"), Role.Admin)
+    private val cy = Member(MemberUser("1b4e28ba-2fa1-11d2-883f-0016d3cca427", "Cy Viewer", "cy@example.com"), Role.Viewer)
+
+    @Test fun twoBracesListTheTicketsVariables() {
+        show(ComposerState(open = true, text = "Hi {{"), variables = values)
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(5))
+        for (key in values.keys) rule.onNodeWithTag("suggest-variable-$key").assertIsDisplayed()
+    }
+
+    @Test fun theVariableListNarrowsAsMoreIsTyped() {
+        show(ComposerState(open = true, text = "Hi {{ con"), variables = values)
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(9))
+        rule.onNodeWithTag("suggest-variable-contact.name").assertIsDisplayed(); rule.onNodeWithTag("suggest-variable-contact.first_name").assertIsDisplayed()
+        rule.onAllNodesWithTag("suggest-variable-agent.name").assertCountEquals(0)
+    }
+
+    @Test fun aVariableRowShowsTheValueItHasForThisTicket() {
+        show(ComposerState(open = true, text = "{{"), variables = values)
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(2))
+        rule.onNodeWithTag("suggest-variable-ticket.number").assertTextContains("12", substring = true)
+    }
+
+    @Test fun choosingAVariableHandsItsKeyAndTheTokenBack() {
+        show(ComposerState(open = true, text = "Hi {{ con"), variables = values)
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(9))
+        rule.onNodeWithTag("suggest-variable-contact.name").performClick()
+        assertEquals(listOf(VariableToken("con", 3, 9) to "contact.name"), variablePicks)
+    }
+
+    @Test fun theCaretDecidesWhichWordIsTheTrigger() {
+        show(ComposerState(open = true, text = "Hi {{ con and more"), variables = values)
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(18))
+        rule.onAllNodesWithTag("suggestions").assertCountEquals(0)
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(9))
+        rule.onNodeWithTag("suggestions").assertIsDisplayed()
+    }
+
+    @Test fun noListWhenThereIsNothingToOffer() {
+        show(ComposerState(open = true, text = "{{ zzz"), variables = values)
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(6))
+        rule.onAllNodesWithTag("suggestions").assertCountEquals(0)
+    }
+
+    @Test fun variablesAreNotOfferedInANote() {
+        show(ComposerState(open = true, text = "{{", kind = MessageKind.Note), variables = values)
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(2))
+        rule.onAllNodesWithTag("suggestions").assertCountEquals(0)
+    }
+
+    @Test fun anAtInANoteListsTeammatesButNotViewers() {
+        show(ComposerState(open = true, text = "ping @", kind = MessageKind.Note), members = listOf(ada, bo, cy))
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(6))
+        rule.onNodeWithTag("suggest-member-${ada.id}").assertIsDisplayed(); rule.onNodeWithTag("suggest-member-${bo.id}").assertIsDisplayed()
+        rule.onAllNodesWithTag("suggest-member-${cy.id}").assertCountEquals(0)
+    }
+
+    @Test fun choosingATeammateHandsTheMemberAndTheTokenBack() {
+        show(ComposerState(open = true, text = "ping @b", kind = MessageKind.Note), members = listOf(ada, bo))
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(7))
+        rule.onAllNodesWithTag("suggest-member-${ada.id}").assertCountEquals(0)
+        rule.onNodeWithTag("suggest-member-${bo.id}").performClick()
+        assertEquals(listOf(MentionToken("b", 5, 7) to bo), mentionPicks)
+    }
+
+    @Test fun anAtInAReplyListsNobody() {
+        show(ComposerState(open = true, text = "ping @", kind = MessageKind.Reply), members = listOf(ada, bo))
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(6))
+        rule.onAllNodesWithTag("suggestions").assertCountEquals(0)
+    }
+
+    @Test fun anAtInsideAnAddressListsNobody() {
+        show(ComposerState(open = true, text = "mail ada@", kind = MessageKind.Note), members = listOf(ada, bo))
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(9))
+        rule.onAllNodesWithTag("suggestions").assertCountEquals(0)
+    }
+
+    @Test fun escapeClosesTheListAndItComesBackForTheNextToken() {
+        show(ComposerState(open = true, text = "Hi {{ con"), variables = values)
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(9))
+        rule.onNodeWithTag("suggestions").assertIsDisplayed()
+        @OptIn(ExperimentalTestApi::class) rule.onNodeWithTag("composer-field").performKeyInput { pressKey(Key.Escape) }
+        rule.onAllNodesWithTag("suggestions").assertCountEquals(0)
+    }
+
+    @Test fun theListsRowsAreButtonsWithWordsForTalkBack() {
+        show(ComposerState(open = true, text = "{{"), variables = values)
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(2))
+        rule.onNodeWithContentDescription("Insert {{ contact.name }}").assertIsDisplayed()
+    }
+
+    @Test fun theSendCapsuleStaysInReachWhileAListIsOpen() {
+        show(ComposerState(open = true, text = "{{"), variables = values)
+        rule.onNodeWithTag("composer-field").performTextInputSelection(TextRange(2))
+        rule.onNodeWithTag("suggestions").assertIsDisplayed()
+        rule.onNodeWithTag("composer-send").assertIsDisplayed()
     }
 }

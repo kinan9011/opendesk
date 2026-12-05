@@ -510,6 +510,20 @@
     <string name="composer_signature_less">Show less</string>
     <string name="composer_preview_from">From</string>
     <string name="composer_preview_problems">Check the variables: %1$s</string>
+    <string name="composer_format">Formatting</string>
+    <string name="composer_bold">Bold</string>
+    <string name="composer_italic">Italic</string>
+    <string name="composer_underline">Underline</string>
+    <string name="composer_link">Link</string>
+    <string name="composer_bulleted">Bulleted list</string>
+    <string name="composer_numbered">Numbered list</string>
+    <string name="composer_link_hint">Paste or type a link</string>
+    <string name="composer_link_add">Add link</string>
+    <string name="composer_link_refused">Use a link that starts with https://, http:// or mailto:</string>
+    <string name="composer_variables_title">Ticket variables</string>
+    <string name="composer_mentions_title">Teammates</string>
+    <string name="composer_insert_variable">Insert %1$s</string>
+    <string name="composer_mention_person">Mention %1$s</string>
     <!-- W3: Ollie -->
     <string name="ollie_title">Ollie</string>
     <string name="ollie_open">Ask Ollie</string>

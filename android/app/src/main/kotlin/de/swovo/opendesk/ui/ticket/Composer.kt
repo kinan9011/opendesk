@@ -1,6 +1,44 @@
 package de.swovo.opendesk.ui.ticket
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.outlined.FormatBold
+import androidx.compose.material.icons.outlined.FormatItalic
+import androidx.compose.material.icons.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.FormatListNumbered
+import androidx.compose.material.icons.outlined.FormatUnderlined
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.TextFormat
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
+import de.swovo.opendesk.core.model.Member
+import de.swovo.opendesk.core.support.ComposerSuggestions
+import de.swovo.opendesk.core.support.MentionToken
+import de.swovo.opendesk.core.support.RichSpan
+import de.swovo.opendesk.core.support.RichText
+import de.swovo.opendesk.core.support.SpanKind
+import de.swovo.opendesk.core.support.VariableToken
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -98,6 +136,16 @@ class ComposerCallbacks(
     val onReplyAll: (Boolean) -> Unit = {},
     /** Where answers go changed: "address", "mailbox" or an email address. */
     val onReplyTo: (String) -> Unit = {},
+    /** A mark or a list was tapped for the selection (start, end; equal for a caret). */
+    val onFormat: (SpanKind, Int, Int) -> Unit = { _, _, _ -> },
+    /** A link was entered for the selection; true when it was applied, false when the address is refused (the row stays open with the reason). */
+    val onLink: (Int, Int, String) -> Boolean = { _, _, _ -> true },
+    val onUnlink: (Int, Int) -> Unit = { _, _ -> },
+    /** A variable or a teammate was chosen from the list that `{{` or `@` opened. */
+    val onInsertVariable: (VariableToken, String) -> Unit = { _, _ -> },
+    val onInsertMention: (MentionToken, Member) -> Unit = { _, _ -> },
+    /** The caret moved without typing. */
+    val onCaretMoved: () -> Unit = {},
 )
 
 /**
@@ -132,12 +180,32 @@ fun Composer(
     signature: String? = null,
     /** Where answers go, when the reply is sent from one of the member's own addresses (null: the ticket's reply address, nothing to choose). */
     answers: AnswersGoToUi? = null,
+    /** The ticket's variables and what each is for this ticket (`{{` lists them in a reply). */
+    variables: Map<String, String> = emptyMap(),
+    /** The workspace's members (`@` lists the ones who can be mentioned in a note). */
+    members: List<Member> = emptyList(),
 ) {
     val c = OpendeskTheme.colors
     val focus = remember { FocusRequester() }
     LaunchedEffect(state.open) { if (state.open) runCatching { focus.requestFocus() } }
     val note = state.kind == MessageKind.Note
     val shape = RoundedCornerShape(22.dp)
+    // The field keeps its own selection; the store's text wins whenever it changed the text itself (a list ended, an insertion, AI text).
+    var field by remember { mutableStateOf(TextFieldValue(state.text, TextRange(state.text.length))) }
+    LaunchedEffect(state.text, state.spans, state.caret) {
+        if (field.text != state.text) field = TextFieldValue(state.text, TextRange((state.caret ?: state.text.length).coerceIn(0, state.text.length)))
+    }
+    var formatOpen by remember { mutableStateOf(false) }
+    var linkRange by remember { mutableStateOf<TextRange?>(null) }
+    // `{{` and `@` open a list while the caret is at the end of what was typed; Escape, a tap away or leaving the token closes it.
+    val token = field.selection.takeIf { it.collapsed }?.let { ComposerSuggestions.token(field.text, it.start, state.kind) }
+    var dismissed by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(token != null) { if (token == null) dismissed = null }
+    val variableChoices = (token as? VariableToken)?.let { ComposerSuggestions.variables(variables, it.query) }.orEmpty()
+    val memberChoices = (token as? MentionToken)?.let { ComposerSuggestions.members(members, it.query) }.orEmpty()
+    val listOpen = token != null && dismissed != token.start && (variableChoices.isNotEmpty() || memberChoices.isNotEmpty())
+    var focused by remember { mutableStateOf(false) }
+    val transformation = remember(state.spans, c.fg3, c.info) { RichTransformation(state.spans, c.fg3, c.info) }
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).testTag("composer"), Arrangement.spacedBy(8.dp)) {
         if (sharedDraft != null) {
             Row(Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp)).padding(start = 14.dp, end = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
@@ -170,13 +238,29 @@ fun Composer(
                 if (state.kind == MessageKind.Reply && answers != null) AnswersGoToRow(answers, callbacks.onReplyTo)
                 val hint = stringResource(if (note) R.string.composer_note_hint else R.string.composer_reply_hint)
                 Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp)) {
-                    if (state.text.isEmpty()) Text(hint, style = OdType.text(15.5f), color = c.fg3)
+                    if (field.text.isEmpty()) Text(hint, style = OdType.text(15.5f), color = c.fg3)
                     BasicTextField(
-                        value = state.text, onValueChange = callbacks.onText, minLines = 2, maxLines = 8,
+                        value = field,
+                        onValueChange = { v ->
+                            val before = field
+                            field = v
+                            if (v.text != before.text) callbacks.onText(v.text) else if (v.selection != before.selection) callbacks.onCaretMoved()
+                        },
+                        minLines = 2, maxLines = 8, visualTransformation = transformation,
                         textStyle = OdType.text(15.5f).copy(color = c.fg), cursorBrush = SolidColor(c.fg),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = hint }.trackTyping().testTag("composer-field"),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = hint }.trackTyping()
+                            .onPreviewKeyEvent { e -> if (listOpen && e.key == Key.Escape && e.type == KeyEventType.KeyDown) { dismissed = token?.start; true } else false }
+                            // Leaving the field closes the list (a tap away, or the Escape the screen turns into a blur).
+                            .onFocusChanged { s -> if (focused && !s.isFocused && listOpen) dismissed = token?.start; focused = s.isFocused }
+                            .testTag("composer-field"),
                     )
+                }
+                if (listOpen && token is VariableToken) SuggestionList(stringResource(R.string.composer_variables_title)) {
+                    for (v in variableChoices) VariableRow(v.key, v.value) { callbacks.onInsertVariable(token, v.key) }
+                }
+                if (listOpen && token is MentionToken) SuggestionList(stringResource(R.string.composer_mentions_title)) {
+                    for (m in memberChoices) MemberRow(m) { callbacks.onInsertMention(token, m) }
                 }
                 if (state.kind == MessageKind.Reply && !signature.isNullOrBlank()) ReplySignature(signature)
                 if (state.attachments.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
@@ -189,11 +273,29 @@ fun Composer(
                     }
                 }
                 state.error?.let { Text(it, style = OdType.text(13f, FontWeight.Medium), color = c.dangerFg, modifier = Modifier.padding(horizontal = 6.dp).testTag("composer-error")) }
+                if (formatOpen) FormatRow(
+                    active = RichText.active(state.spans, field.selection.min, field.selection.max, state.pending), linkOpen = linkRange != null,
+                    onFormat = { kind -> callbacks.onFormat(kind, field.selection.min, field.selection.max) },
+                    onLink = {
+                        val sel = field.selection
+                        if (SpanKind.Link in RichText.active(state.spans, sel.min, sel.max, emptyMap())) { linkRange = null; callbacks.onUnlink(sel.min, sel.max) }
+                        else linkRange = if (linkRange == null) TextRange(sel.min, sel.max) else null
+                    },
+                )
+                linkRange?.let { range ->
+                    LinkRow(
+                        onAdd = { url -> callbacks.onLink(range.min, range.max, url).also { if (it) { linkRange = null; runCatching { focus.requestFocus() } } } },
+                        onClose = { linkRange = null; runCatching { focus.requestFocus() } },
+                    )
+                }
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
-                    ToolIcon(Icons.Outlined.AttachFile, stringResource(R.string.composer_attach), callbacks.onAttach, "composer-attach")
-                    ToolIcon(Icons.Outlined.TextSnippet, stringResource(R.string.composer_saved_replies), callbacks.onSavedReplies, "composer-saved-replies")
-                    if (state.kind == MessageKind.Reply && state.text.isNotBlank()) ToolIcon(Icons.Outlined.Preview, stringResource(R.string.composer_preview), callbacks.onPreview, "composer-preview")
-                    Box(Modifier.weight(1f))
+                    // The tools scroll when the bar is narrow, so the send capsule is always in reach.
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+                        ToolIcon(Icons.Outlined.AttachFile, stringResource(R.string.composer_attach), callbacks.onAttach, "composer-attach")
+                        ToolIcon(Icons.Outlined.TextSnippet, stringResource(R.string.composer_saved_replies), callbacks.onSavedReplies, "composer-saved-replies")
+                        ToolIcon(Icons.Outlined.TextFormat, stringResource(R.string.composer_format), { formatOpen = !formatOpen; if (!formatOpen) linkRange = null }, "composer-format")
+                        if (state.kind == MessageKind.Reply && state.text.isNotBlank()) ToolIcon(Icons.Outlined.Preview, stringResource(R.string.composer_preview), callbacks.onPreview, "composer-preview")
+                    }
                     SendCapsule(
                         label = stringResource(if (note) R.string.composer_add_note else R.string.composer_send), enabled = state.canSend, busy = state.sending,
                         statuses = if (note) emptyList() else statuses,
@@ -369,6 +471,134 @@ private fun ReplySignature(text: String) {
             stringResource(if (open) R.string.composer_signature_less else R.string.composer_signature_more), style = OdType.text(12f, FontWeight.Medium), color = c.fg2,
             modifier = Modifier.tap { open = !open }.padding(vertical = 2.dp).testTag("composer-signature-toggle"),
         )
+    }
+}
+
+/**
+ * The text as the field draws it: marks, links and mentions styled, and a bullet or number before each list line. The typed text is untouched;
+ * the offsets are mapped so the caret and selection stay on the typed characters.
+ */
+private class RichTransformation(private val spans: List<RichSpan>, private val markerColor: Color, private val accent: Color) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val clean = RichText.normalize(text.text, spans)
+        val markers = RichText.prefixes(text.text, clean)
+        val map = RichText.markerMapping(markers)
+        val shown = StringBuilder(text.length + markers.sumOf { it.text.length })
+        var at = 0
+        for (m in markers) { shown.append(text.text, at, m.start).append(m.text); at = m.start }
+        shown.append(text.text, at, text.length)
+        val styles = ArrayList<AnnotatedString.Range<SpanStyle>>()
+        for (sp in clean) {
+            val style = when (sp.kind) {
+                SpanKind.Bold -> SpanStyle(fontWeight = FontWeight.Bold)
+                SpanKind.Italic -> SpanStyle(fontStyle = FontStyle.Italic)
+                SpanKind.Underline -> SpanStyle(textDecoration = TextDecoration.Underline)
+                SpanKind.Link -> SpanStyle(color = accent, textDecoration = TextDecoration.Underline)
+                SpanKind.Mention -> SpanStyle(color = accent, fontWeight = FontWeight.Medium)
+                else -> null
+            } ?: continue
+            styles += AnnotatedString.Range(style, map.toTransformed(sp.start), map.toTransformed(sp.end))
+        }
+        for (m in markers) { val end = map.toTransformed(m.start); styles += AnnotatedString.Range(SpanStyle(color = markerColor), end - m.text.length, end) }
+        return TransformedText(AnnotatedString(shown.toString(), styles), object : OffsetMapping {
+            override fun originalToTransformed(offset: Int) = map.toTransformed(offset)
+            override fun transformedToOriginal(offset: Int) = map.toOriginal(offset).coerceIn(0, text.length)
+        })
+    }
+}
+
+/** Bold, italic, underline, link and the two lists, each a 44 dp button named for TalkBack and marked selected while the selection has it. */
+@Composable
+private fun FormatRow(active: Set<SpanKind>, linkOpen: Boolean, onFormat: (SpanKind) -> Unit, onLink: () -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("composer-format-row"), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+        FormatButton(Icons.Outlined.FormatBold, stringResource(R.string.composer_bold), SpanKind.Bold in active, { onFormat(SpanKind.Bold) }, "format-bold")
+        FormatButton(Icons.Outlined.FormatItalic, stringResource(R.string.composer_italic), SpanKind.Italic in active, { onFormat(SpanKind.Italic) }, "format-italic")
+        FormatButton(Icons.Outlined.FormatUnderlined, stringResource(R.string.composer_underline), SpanKind.Underline in active, { onFormat(SpanKind.Underline) }, "format-underline")
+        FormatButton(Icons.Outlined.Link, stringResource(R.string.composer_link), SpanKind.Link in active || linkOpen, onLink, "format-link")
+        FormatButton(Icons.Outlined.FormatListBulleted, stringResource(R.string.composer_bulleted), SpanKind.Bullet in active, { onFormat(SpanKind.Bullet) }, "format-bullet")
+        FormatButton(Icons.Outlined.FormatListNumbered, stringResource(R.string.composer_numbered), SpanKind.Numbered in active, { onFormat(SpanKind.Numbered) }, "format-numbered")
+    }
+}
+
+@Composable
+private fun FormatButton(icon: ImageVector, description: String, on: Boolean, onClick: () -> Unit, tag: String) {
+    val c = OpendeskTheme.colors
+    Box(
+        Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(if (on) c.active else Color.Transparent).tap(onClick = onClick)
+            .semantics { contentDescription = description; selected = on }.testTag(tag),
+        Alignment.Center,
+    ) { Icon(icon, contentDescription = null, tint = if (on) c.fg else c.fg2, modifier = Modifier.size(20.dp)) }
+}
+
+/**
+ * The address of a link, asked for in a line of its own (the pattern of the "Answers go to" row): Done or Add link applies it to the selection the
+ * row was opened for, and an address the store refuses stays here with the reason. Escape closes it.
+ */
+@Composable
+private fun LinkRow(onAdd: (String) -> Boolean, onClose: () -> Unit) {
+    val c = OpendeskTheme.colors
+    var url by remember { mutableStateOf("") }
+    var refused by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val label = stringResource(R.string.composer_link_hint)
+    fun commit() { if (!onAdd(url)) refused = true }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+        Row(Modifier.fillMaxWidth().height(36.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Box(Modifier.weight(1f), Alignment.CenterStart) {
+                if (url.isEmpty()) Text(label, style = OdType.text(13.5f), color = c.fg3)
+                BasicTextField(
+                    value = url, onValueChange = { url = it; refused = false }, singleLine = true,
+                    textStyle = OdType.text(13.5f).copy(color = c.fg), cursorBrush = SolidColor(c.fg),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { commit() }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = label }
+                        .onPreviewKeyEvent { e -> if (e.key == Key.Escape && e.type == KeyEventType.KeyDown) { onClose(); true } else false }.testTag("link-input"),
+                )
+            }
+            ActionChip(stringResource(R.string.composer_link_add), { commit() }, tag = "link-add")
+        }
+        if (refused) Text(stringResource(R.string.composer_link_refused), style = OdType.text(12f, FontWeight.Medium), color = c.dangerFg, modifier = Modifier.testTag("link-error"))
+    }
+}
+
+/** The list `{{` or `@` opens, between the field and the tools: a short column that scrolls, announced to TalkBack when it appears. */
+@Composable
+private fun SuggestionList(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(12.dp)).background(OpendeskTheme.colors.hover).verticalScroll(rememberScrollState())
+            .semantics { paneTitle = title; liveRegion = LiveRegionMode.Polite }.testTag("suggestions"),
+        content = content,
+    )
+}
+
+/** `{{ contact.name }}` and what it is for this ticket. */
+@Composable
+private fun VariableRow(key: String, value: String, onPick: () -> Unit) {
+    val c = OpendeskTheme.colors
+    val tag = "{{ $key }}"
+    val insert = stringResource(R.string.composer_insert_variable, tag)
+    Row(
+        Modifier.fillMaxWidth().tap(role = Role.Button, onClick = onPick).semantics(mergeDescendants = true) { contentDescription = insert; if (value.isNotBlank()) stateDescription = value }
+            .padding(horizontal = 12.dp, vertical = 4.dp).testTag("suggest-variable-$key"),
+        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+    ) {
+        Text(tag, style = OdType.mono(13f), color = c.fg, maxLines = 1)
+        Text(value, style = OdType.text(12.5f), color = c.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    }
+}
+
+/** A teammate: the name, and the address beside it. */
+@Composable
+private fun MemberRow(member: Member, onPick: () -> Unit) {
+    val c = OpendeskTheme.colors
+    val mention = stringResource(R.string.composer_mention_person, member.user.name)
+    Row(
+        Modifier.fillMaxWidth().tap(role = Role.Button, onClick = onPick).semantics(mergeDescendants = true) { contentDescription = mention }
+            .padding(horizontal = 12.dp, vertical = 4.dp).testTag("suggest-member-${member.id}"),
+        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+    ) {
+        Text(member.user.name, style = OdType.text(14f, FontWeight.Medium), color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(member.user.email.orEmpty(), style = OdType.text(12.5f), color = c.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 }
 

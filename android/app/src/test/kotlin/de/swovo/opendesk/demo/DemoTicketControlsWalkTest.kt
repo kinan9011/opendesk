@@ -171,6 +171,12 @@ class DemoTicketControlsWalkTest {
         // The rest of the composer and a message's own header.
         tap("composer-collapsed"); awaitTag("composer-field")
         type("composer-field", "Hello {{ticket.number}}")
+        // Formatting (the toggle is new): the row opens and every button is tapped. A mark with no selection waits for typing, a list covers the line and a
+        // second tap takes it off, and a link asks for an address, which the empty one is refused for. Nothing is requested; what goes out is the send below.
+        tap("composer-format"); awaitTag("composer-format-row")
+        for (button in listOf("format-bold", "format-italic", "format-underline")) tap(button)
+        tap("format-bullet"); tap("format-bullet"); tap("format-numbered"); tap("format-numbered")
+        tap("format-link"); awaitTag("link-input"); type("link-input", "javascript:alert(1)"); tap("link-add"); awaitTag("link-error"); tap("format-link"); nothingBroke("formatting")
         tap("composer-preview"); awaitTag("reply-preview"); tap("preview-done"); nothingBroke("preview")
         tap("composer-saved-replies"); awaitTag("picker")
         walk.container.lookups.state.value.savedReplies.firstOrNull()?.let { tap("pick-${it.id}") }

@@ -275,7 +275,7 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
                     onOpen = { kind -> composer.setKind(kind); composer.open() }, onClose = composer::close, onText = composer::edit, onSend = send,
                     onAttach = { picker.launch("*/*") }, onRemoveAttachment = composer::removeAttachment, onSavedReplies = { over = Over.SavedReplies },
                     onPreview = { guard {
-                        val html = HtmlText.fromPlain(composerState.text)
+                        val html = composer.html()
                         val to = (composerState.to ?: listOfNotNull(defaultTo)).joinToString(", ")
                         val subject = ticket?.subject.orEmpty().let { if (it.startsWith("Re:", ignoreCase = true)) it else "Re: $it" }
                         over = Over.Preview(
@@ -295,9 +295,12 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
                     onPickFrom = { over = Over.From },
                     onTo = { composer.setTo(it, defaultTo) }, onCc = composer::setCc, onBcc = composer::setBcc, onCopies = composer::setCopies,
                     onReplyAll = { on -> composer.setReplyAll(on, replyAllExtras) }, onReplyTo = { composer.setReplyTo(it, replyToRule) },
+                    onFormat = composer::format, onLink = composer::link, onUnlink = composer::unlink, onCaretMoved = composer::moved,
+                    onInsertVariable = { token, key -> composer.insertVariable(token, key) }, onInsertMention = { token, member -> composer.insertMention(token, member) },
                     onSide = { over = state.threads.lastOrNull()?.let { Over.Thread(it.id) } ?: Over.NewThread },
                 ),
                 replyingAs = replyingAs, recipients = recipients, signature = signature, answers = answers,
+                variables = state.variables?.values.orEmpty(), members = lookups.members,
             )
             }
         },
