@@ -10,11 +10,13 @@ import androidx.compose.material.icons.automirrored.outlined.CallSplit
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReplyAll
@@ -29,12 +31,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -44,11 +50,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.swovo.opendesk.R
 import de.swovo.opendesk.core.model.MessageKind
+import de.swovo.opendesk.core.model.ReplyRecipients
 import de.swovo.opendesk.core.model.SharedDraft
 import de.swovo.opendesk.core.stores.ComposerState
 import de.swovo.opendesk.ui.components.ActionChip
@@ -75,7 +84,16 @@ class ComposerCallbacks(
     val onPickFrom: () -> Unit = {},
     /** Side: write to someone else about this ticket (opens the side conversation sheet). */
     val onSide: () -> Unit = {},
+    /** The To, Cc and Bcc fields changed (the whole list each time); the fields are open or closed; Reply all went on or off. */
+    val onTo: (List<String>) -> Unit = {},
+    val onCc: (List<String>) -> Unit = {},
+    val onBcc: (List<String>) -> Unit = {},
+    val onCopies: (Boolean) -> Unit = {},
+    val onReplyAll: (Boolean) -> Unit = {},
 )
+
+/** What the To line needs: the customer's reply address, and the others on their latest email that Reply all would copy. */
+class ReplyRecipientsUi(val defaultTo: String, val replyAllExtras: List<String> = emptyList())
 
 /**
  * The reply bar, a floating glass card over the foot of the thread (`TicketComposer.swift`; the pattern of `CommentBar` on the web):
@@ -93,6 +111,10 @@ fun Composer(
     modifier: Modifier = Modifier,
     /** The From line a reply goes out as (null for a chat with no email to send, or when nothing is known yet). */
     replyingAs: ReplyingAs? = null,
+    /** Who an email reply goes to (null for a chat, which has no address to edit). */
+    recipients: ReplyRecipientsUi? = null,
+    /** The signature the chosen From address adds when the reply is sent, as plain text. */
+    signature: String? = null,
 ) {
     val c = OpendeskTheme.colors
     val focus = remember { FocusRequester() }
@@ -126,6 +148,7 @@ fun Composer(
                     Box(Modifier.weight(1f))
                     ToolIcon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.tp_close_composer), callbacks.onClose, "composer-close")
                 }
+                if (state.kind == MessageKind.Reply && recipients != null) RecipientsBlock(state, recipients, callbacks)
                 if (state.kind == MessageKind.Reply && replyingAs != null) ReplyingAsRow(replyingAs, callbacks.onPickFrom)
                 val hint = stringResource(if (note) R.string.composer_note_hint else R.string.composer_reply_hint)
                 Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp)) {
@@ -137,6 +160,7 @@ fun Composer(
                         modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = hint }.trackTyping().testTag("composer-field"),
                     )
                 }
+                if (state.kind == MessageKind.Reply && !signature.isNullOrBlank()) ReplySignature(signature)
                 if (state.attachments.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                     for (a in state.attachments) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         AttachmentThumb(a.uri, a.name)
@@ -150,7 +174,7 @@ fun Composer(
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
                     ToolIcon(Icons.Outlined.AttachFile, stringResource(R.string.composer_attach), callbacks.onAttach, "composer-attach")
                     ToolIcon(Icons.Outlined.TextSnippet, stringResource(R.string.composer_saved_replies), callbacks.onSavedReplies, "composer-saved-replies")
-                    if (state.text.contains("{{")) ToolIcon(Icons.Outlined.Preview, stringResource(R.string.composer_preview), callbacks.onPreview, "composer-preview")
+                    if (state.kind == MessageKind.Reply && state.text.isNotBlank()) ToolIcon(Icons.Outlined.Preview, stringResource(R.string.composer_preview), callbacks.onPreview, "composer-preview")
                     Box(Modifier.weight(1f))
                     SendCapsule(
                         label = stringResource(if (note) R.string.composer_add_note else R.string.composer_send), enabled = state.canSend, busy = state.sending,
@@ -182,6 +206,94 @@ private fun ReplyingAsRow(from: ReplyingAs, onPick: () -> Unit) {
             if (from.pickable) Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = c.fg3, modifier = Modifier.size(16.dp))
         }
         from.replyTo?.let { Text(stringResource(R.string.composer_replies_to, it), style = OdType.text(12f), color = c.fg3, modifier = Modifier.padding(horizontal = 6.dp).testTag("composer-replies-to")) }
+    }
+}
+
+/** "To bo@x.com", the Reply all and Cc / Bcc switches, and, opened, the To, Cc and Bcc fields as chips (the web's recipients row). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RecipientsBlock(state: ComposerState, r: ReplyRecipientsUi, callbacks: ComposerCallbacks) {
+    val c = OpendeskTheme.colors
+    val to = state.to ?: listOf(r.defaultTo)
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.composer_to_line, to.joinToString(", ")), style = OdType.text(13f), color = c.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).tap { callbacks.onCopies(true) }.testTag("composer-to"),
+            )
+            if (r.replyAllExtras.isNotEmpty()) {
+                val on = ReplyRecipients.replyAllOn(state.cc, state.replyAllAdded)
+                Chip(stringResource(R.string.composer_reply_all), on, { callbacks.onReplyAll(!on) }, tag = "composer-reply-all")
+            }
+            Chip(stringResource(R.string.composer_copies), state.showCopies, { callbacks.onCopies(!state.showCopies) }, tag = "composer-copies")
+        }
+        if (state.showCopies) {
+            RecipientRow(stringResource(R.string.thread_to), "to", to, callbacks.onTo)
+            RecipientRow(stringResource(R.string.thread_cc), "cc", state.cc, callbacks.onCc)
+            RecipientRow(stringResource(R.string.mail_compose_bcc), "bcc", state.bcc, callbacks.onBcc)
+        }
+    }
+}
+
+/**
+ * One recipients field: its addresses as chips (a tap takes one off) and a field that turns what is typed into chips at a comma, a semicolon,
+ * a space, Done or when it loses focus. What is not an address stays typed with the reason; nothing invalid is ever added.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RecipientRow(label: String, key: String, values: List<String>, onChange: (List<String>) -> Unit) {
+    val c = OpendeskTheme.colors
+    var typed by remember { mutableStateOf("") }
+    var rejected by remember { mutableStateOf<String?>(null) }
+    fun commit(text: String) {
+        val added = ReplyRecipients.add(values, text)
+        if (added.values != values) onChange(added.values)
+        typed = added.rejected.joinToString(" ")
+        rejected = added.rejected.firstOrNull()
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp).testTag("recipients-$key")) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.Top) {
+            Text(label, style = OdType.text(13f), color = c.fg3, maxLines = 1, modifier = Modifier.width(28.dp).padding(top = 6.dp))
+            FlowRow(Modifier.weight(1f), Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
+                for (a in values) {
+                    val remove = stringResource(R.string.composer_remove_address, a)
+                    ActionChip(a, { onChange(values.filter { it != a }) }, Modifier.semantics { contentDescription = remove }, tag = "recipient-chip-$key-$a")
+                }
+                Box(Modifier.widthIn(min = 120.dp).height(32.dp), Alignment.CenterStart) {
+                    if (typed.isEmpty() && values.isEmpty()) Text(stringResource(R.string.composer_add_people), style = OdType.text(13.5f), color = c.fg3)
+                    BasicTextField(
+                        value = typed,
+                        onValueChange = { v -> if (v.isNotEmpty() && v.last() in ",; \n") commit(v) else { typed = v; rejected = null } },
+                        singleLine = true, textStyle = OdType.text(13.5f).copy(color = c.fg), cursorBrush = SolidColor(c.fg),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { commit(typed) }),
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused && typed.isNotBlank()) commit(typed) }.semantics { contentDescription = label }.testTag("recipient-input-$key"),
+                    )
+                }
+            }
+        }
+        rejected?.let { bad ->
+            Text(
+                stringResource(if (ReplyRecipients.isEmail(bad)) R.string.composer_address_limit else R.string.composer_not_address, bad),
+                style = OdType.text(12f, FontWeight.Medium), color = c.dangerFg, modifier = Modifier.padding(start = 36.dp).testTag("recipient-error"),
+            )
+        }
+    }
+}
+
+/** The signature the chosen address adds when the reply goes out: plain text under the field (never its HTML), folded to three lines until tapped. */
+@Composable
+private fun ReplySignature(text: String) {
+    val c = OpendeskTheme.colors
+    var open by remember { mutableStateOf(false) }
+    val long = text.trim().lines().size > 3 || text.trim().length > 160
+    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp).testTag("composer-signature"), Arrangement.spacedBy(2.dp)) {
+        Text(stringResource(R.string.composer_signature), style = OdType.text(11f, FontWeight.Medium), color = c.fg3)
+        Text(text.trim(), style = OdType.text(13f), color = c.fg3, maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+        if (long) Text(
+            stringResource(if (open) R.string.composer_signature_less else R.string.composer_signature_more), style = OdType.text(12f, FontWeight.Medium), color = c.fg2,
+            modifier = Modifier.tap { open = !open }.padding(vertical = 2.dp).testTag("composer-signature-toggle"),
+        )
     }
 }
 

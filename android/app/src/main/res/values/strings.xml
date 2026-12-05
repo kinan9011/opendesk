@@ -486,6 +486,19 @@
     <string name="composer_change_address">Change the address this reply goes out from</string>
     <string name="composer_replies_to">Answers go to %1$s</string>
     <string name="composer_pick_from">Reply from</string>
+    <string name="composer_to_line">To %1$s</string>
+    <string name="composer_to_edit">Edit who this reply goes to</string>
+    <string name="composer_copies">Cc / Bcc</string>
+    <string name="composer_reply_all">Reply all</string>
+    <string name="composer_add_people">Add people</string>
+    <string name="composer_remove_address">Remove %1$s</string>
+    <string name="composer_not_address">%1$s is not an email address</string>
+    <string name="composer_address_limit">A field holds 20 addresses at most</string>
+    <string name="composer_signature">Signature, added when it\'s sent</string>
+    <string name="composer_signature_more">Show all</string>
+    <string name="composer_signature_less">Show less</string>
+    <string name="composer_preview_from">From</string>
+    <string name="composer_preview_problems">Check the variables: %1$s</string>
     <!-- W3: Ollie -->
     <string name="ollie_title">Ollie</string>
     <string name="ollie_open">Ask Ollie</string>

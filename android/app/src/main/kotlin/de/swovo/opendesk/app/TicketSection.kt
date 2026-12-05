@@ -29,6 +29,8 @@ import de.swovo.opendesk.core.model.Message
 import de.swovo.opendesk.core.model.MessageFromAccount
 import de.swovo.opendesk.core.model.MessageKind
 import de.swovo.opendesk.core.model.ReplyFrom
+import de.swovo.opendesk.core.model.ReplyRecipients
+import de.swovo.opendesk.core.stores.replySignature
 import de.swovo.opendesk.core.model.SideThread
 import de.swovo.opendesk.core.model.ThreadStatus
 import de.swovo.opendesk.core.model.TicketPatch
@@ -48,6 +50,9 @@ import de.swovo.opendesk.ui.ticket.EditNoteContent
 import de.swovo.opendesk.ui.ticket.LinkLauncher
 import de.swovo.opendesk.ui.ticket.MessageEnv
 import de.swovo.opendesk.ui.ticket.NewThreadContent
+import de.swovo.opendesk.ui.ticket.ReplyPreviewContent
+import de.swovo.opendesk.ui.ticket.ReplyPreviewData
+import de.swovo.opendesk.ui.ticket.ReplyRecipientsUi
 import de.swovo.opendesk.ui.ticket.ReplyingAs
 import de.swovo.opendesk.ui.ticket.ThreadContent
 import de.swovo.opendesk.ui.ticket.TicketActionDialogs
@@ -66,7 +71,7 @@ private sealed interface Over {
     data class Retract(val message: Message) : Over
     data object SavedReplies : Over
     data object From : Over
-    data class Preview(val text: String) : Over
+    data class Preview(val data: ReplyPreviewData) : Over
 }
 
 /** One ticket: its store, its reply bar, the sandboxed message environment, the attachment share, and the dialogs over it. */
@@ -172,6 +177,21 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
         }
     }
 
+    // To, Cc and Bcc: the customer's reply address, and the others on their latest email that Reply all copies.
+    val contactEmail = ticket?.contact?.email.orEmpty()
+    val defaultTo = if (emailTicket && contactEmail.isNotBlank()) ReplyRecipients.replyRecipient(contactEmail, state.messages) else null
+    val replyAllExtras = remember(state.messages, lookups.mailboxes, me?.email, contactEmail, composerState.to, composerState.bcc, defaultTo) {
+        ReplyRecipients.replyAllExtras(ReplyRecipients.latestInbound(state.messages), ReplyRecipients.ownAddresses(lookups.mailboxes, me?.email), contactEmail, composerState.to ?: listOfNotNull(defaultTo), composerState.bcc)
+    }
+    val recipients = defaultTo?.let { ReplyRecipientsUi(it, replyAllExtras) }
+
+    // The signature follows the From choice: the personal address's own, else the server's for the chosen team address or alias (an alias, or the address itself to drop an earlier alias).
+    val chosenPersonal = composerState.fromAccount?.let { f -> personal.firstOrNull { it.account.id == f.accountId && it.email.equals(f.email, true) } }
+    val fromAlias = replyBox?.let { ReplyFrom.alias(it, composerState.fromAlias ?: ticket?.replyAlias, ticket?.receivedAt.orEmpty()) }
+    val fromAddress = fromAlias ?: replyBox?.email
+    LaunchedEffect(id, ticket != null && emailTicket, composerState.mailboxId, fromAddress) { if (ticket != null && emailTicket) store.loadVariables(composerState.mailboxId, fromAddress) }
+    val signature = if (emailTicket) replySignature(state.variables, chosenPersonal) else ""
+
     val demoFilesOff = androidx.compose.ui.res.stringResource(de.swovo.opendesk.R.string.demo_files_off)
     val env = remember(id, apiOrigin, me?.id, state.ticket?.channel) {
         MessageEnv(
@@ -240,13 +260,28 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
                 callbacks = ComposerCallbacks(
                     onOpen = { kind -> composer.setKind(kind); composer.open() }, onClose = composer::close, onText = composer::edit, onSend = send,
                     onAttach = { picker.launch("*/*") }, onRemoveAttachment = composer::removeAttachment, onSavedReplies = { over = Over.SavedReplies },
-                    onPreview = { guard { over = Over.Preview(HtmlText.toPlain(store.previewReply(HtmlText.fromPlain(composerState.text), composerState.mailboxId).html)) } },
+                    onPreview = { guard {
+                        val html = HtmlText.fromPlain(composerState.text)
+                        val to = (composerState.to ?: listOfNotNull(defaultTo)).joinToString(", ")
+                        val subject = ticket?.subject.orEmpty().let { if (it.startsWith("Re:", ignoreCase = true)) it else "Re: $it" }
+                        over = Over.Preview(
+                            if (chosenPersonal != null) {
+                                // From one of the member's own addresses it is personal mail: the reply filled, then the signature, no layout.
+                                ReplyPreviewData(replyingAs, to, composerState.cc, composerState.bcc, subject, store.render(html) + "<p></p>" + chosenPersonal.signatureHtml)
+                            } else {
+                                val p = store.previewReply(html, composerState.mailboxId ?: ticket?.mailboxId, fromAddress)
+                                ReplyPreviewData(replyingAs, to, composerState.cc, composerState.bcc, p.subject.ifBlank { subject }, p.html, p.problems)
+                            },
+                        )
+                    } },
                     onUseSharedDraft = { state.sharedDraft?.let { composer.takeText(it.text) } },
                     onDiscardSharedDraft = { guard { store.discardDraft() } },
                     onPickFrom = { over = Over.From },
+                    onTo = { composer.setTo(it, defaultTo) }, onCc = composer::setCc, onBcc = composer::setBcc, onCopies = composer::setCopies,
+                    onReplyAll = { on -> composer.setReplyAll(on, replyAllExtras) },
                     onSide = { over = state.threads.lastOrNull()?.let { Over.Thread(it.id) } ?: Over.NewThread },
                 ),
-                replyingAs = replyingAs,
+                replyingAs = replyingAs, recipients = recipients, signature = signature,
             )
             }
         },
@@ -315,8 +350,8 @@ fun TicketSection(container: AppContainer, id: String, layout: InboxLayout, clos
                 over = null; lookups.savedReplies.firstOrNull { it.id == o.id }?.let(composer::useSavedReply)
             }
         }
-        is Over.Preview -> OdSheet({ over = null }) {
-            ConfirmContent(stringResource(R.string.composer_preview_title), dialog.text, stringResource(R.string.action_done), { over = null }, { over = null })
+        is Over.Preview -> OdSheet({ over = null }, full = true) {
+            ReplyPreviewContent(dialog.data, env, { over = null })
         }
     }
 }

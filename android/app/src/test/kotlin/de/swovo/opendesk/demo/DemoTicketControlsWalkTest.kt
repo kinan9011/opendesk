@@ -171,7 +171,7 @@ class DemoTicketControlsWalkTest {
         // The rest of the composer and a message's own header.
         tap("composer-collapsed"); awaitTag("composer-field")
         type("composer-field", "Hello {{ticket.number}}")
-        tap("composer-preview"); awaitTag("confirm"); tap("confirm-ok"); nothingBroke("preview")
+        tap("composer-preview"); awaitTag("reply-preview"); tap("preview-done"); nothingBroke("preview")
         tap("composer-saved-replies"); awaitTag("picker")
         walk.container.lookups.state.value.savedReplies.firstOrNull()?.let { tap("pick-${it.id}") }
         nothingBroke("saved replies")

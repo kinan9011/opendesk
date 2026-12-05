@@ -106,6 +106,8 @@ data class ReplyAddress(
     @SerialName("from_name_format") val fromNameFormat: String = "",
     @SerialName("brand_id") val brandId: String? = null,
     @SerialName("alias_settings") val aliasSettings: Map<String, AliasSettings> = emptyMap(),
+    /** The address our mail is forwarded in at; reply all never copies it. */
+    @SerialName("forwarding_address") val forwardingAddress: String? = null,
 ) {
     val label: String get() = displayName.ifEmpty { name.ifEmpty { email } }
     val canSend: Boolean get() = sending != "system_off"

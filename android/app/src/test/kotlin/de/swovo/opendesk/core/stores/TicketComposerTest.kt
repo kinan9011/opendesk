@@ -171,4 +171,69 @@ class TicketComposerTest {
         composer.attach(listOf("c1")) { "report.pdf" to 5L }; desk.await { s.attachments.single().attachment != null }
         composer.removeAttachment(s.attachments.single().localId); assertEquals(0, s.attachments.size)
     }
+
+    // MARK: Recipients (To, Cc, Bcc, Reply all)
+
+    @Test fun aReplyCarriesItsToCcAndBccAndANoteCarriesNone() {
+        composer.edit("Hello"); composer.setTo(listOf("other@x.com"), "bo@x.com"); composer.setCc(listOf("cc@x.com")); composer.setBcc(listOf("bcc@x.com"))
+        val out = composer.outgoing()!!
+        assertEquals(listOf("other@x.com"), out.to); assertEquals(listOf("cc@x.com"), out.cc); assertEquals(listOf("bcc@x.com"), out.bcc)
+        composer.setKind(MessageKind.Note); desk.await { s.kind == MessageKind.Note }
+        composer.edit("internal")
+        val note = composer.outgoing()!!
+        assertEquals(emptyList<String>(), note.to); assertEquals(emptyList<String>(), note.cc); assertEquals(emptyList<String>(), note.bcc)
+    }
+
+    @Test fun theDefaultRecipientIsNotSentAsAChoice() {
+        composer.setTo(listOf("Bo@X.com"), "bo@x.com")
+        assertNull(s.to); composer.edit("Hi"); assertEquals(emptyList<String>(), composer.outgoing()!!.to)
+        composer.setTo(listOf("bo@x.com", "second@x.com"), "bo@x.com")
+        assertEquals(listOf("bo@x.com", "second@x.com"), s.to)
+    }
+
+    @Test fun clearingTheToLineFallsBackToTheDefault() {
+        composer.setTo(listOf("other@x.com"), "bo@x.com"); composer.setTo(emptyList(), "bo@x.com")
+        assertNull(s.to)
+    }
+
+    @Test fun toCcAndBccAreKeptInTheDraftAndComeBack() {
+        composer.edit("Hello"); composer.setTo(listOf("other@x.com"), "bo@x.com"); composer.setCc(listOf("cc@x.com")); composer.setBcc(listOf("bcc@x.com"))
+        desk.await { runBlocking { drafts.load(account, "t1", DraftKind.Reply) }?.bcc == listOf("bcc@x.com") }
+        val stored = runBlocking { drafts.load(account, "t1", DraftKind.Reply) }!!
+        assertEquals(listOf("other@x.com"), stored.to); assertEquals(listOf("cc@x.com"), stored.cc); assertEquals(listOf("bcc@x.com"), stored.bcc)
+        val again = TicketComposer("t1", drafts, { account }, store, null, desk.scope, { ada }, saveDebounceMs = 30)
+        runBlocking { again.restore() }
+        val back = again.state.value
+        assertEquals("Hello", back.text); assertEquals(listOf("other@x.com"), back.to); assertEquals(listOf("cc@x.com"), back.cc); assertEquals(listOf("bcc@x.com"), back.bcc)
+        assertTrue("the copies show when the draft has some", back.showCopies)
+    }
+
+    @Test fun aSentReplyGoesToTheChosenPeopleAndTheBarStartsClean() {
+        desk.on("POST /v1/tickets/t1/messages") { json(201, """{"id":"m1","ticket_id":"t1","author":{"type":"user"}}""") }
+        composer.edit("Hello"); composer.setTo(listOf("other@x.com"), "bo@x.com"); composer.setCc(listOf("cc@x.com")); composer.setBcc(listOf("bcc@x.com")); composer.setCopies(true)
+        runBlocking { composer.send() }
+        desk.await { desk.requests("POST /v1/tickets/t1/messages").isNotEmpty() }
+        val body = desk.requests("POST /v1/tickets/t1/messages").single().bodyText
+        assertTrue(body, """"to":["other@x.com"]""" in body); assertTrue(body, """"cc":["cc@x.com"]""" in body); assertTrue(body, """"bcc":["bcc@x.com"]""" in body)
+        assertNull(s.to); assertEquals(emptyList<String>(), s.cc); assertEquals(emptyList<String>(), s.bcc); assertFalse(s.showCopies); assertEquals(emptyList<String>(), s.replyAllAdded)
+    }
+
+    @Test fun replyAllFillsTheCcAndBackToReplyTakesOnlyThoseOutAgain() {
+        composer.setCc(listOf("typed@x.com"))
+        composer.setReplyAll(true, listOf("cy@x.com", "di@x.com"))
+        assertEquals(listOf("typed@x.com", "cy@x.com", "di@x.com"), s.cc); assertEquals(listOf("cy@x.com", "di@x.com"), s.replyAllAdded); assertTrue(s.showCopies)
+        composer.setReplyAll(false, listOf("cy@x.com", "di@x.com"))
+        assertEquals(listOf("typed@x.com"), s.cc); assertEquals(emptyList<String>(), s.replyAllAdded)
+    }
+
+    @Test fun replyAllDoesNotCopyWhoIsAlreadyInTheCc() {
+        composer.setCc(listOf("cy@x.com")); composer.setReplyAll(true, listOf("CY@x.com", "di@x.com"))
+        assertEquals(listOf("cy@x.com", "di@x.com"), s.cc); assertEquals(listOf("di@x.com"), s.replyAllAdded)
+    }
+
+    @Test fun switchingToANoteLeavesTheRecipientsOfTheReplyBehind() {
+        composer.setCc(listOf("cc@x.com")); composer.setBcc(listOf("bcc@x.com")); composer.setTo(listOf("o@x.com"), "bo@x.com")
+        composer.setKind(MessageKind.Note); desk.await { s.kind == MessageKind.Note }
+        assertEquals(emptyList<String>(), s.cc); assertEquals(emptyList<String>(), s.bcc); assertNull(s.to); assertFalse(s.showCopies)
+    }
 }

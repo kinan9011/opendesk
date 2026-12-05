@@ -5,6 +5,7 @@ import de.swovo.opendesk.core.files.AttachmentUploader
 import de.swovo.opendesk.core.files.UploadResult
 import de.swovo.opendesk.core.model.Attachment
 import de.swovo.opendesk.core.model.MessageKind
+import de.swovo.opendesk.core.model.ReplyRecipients
 import de.swovo.opendesk.core.model.SavedReply
 import de.swovo.opendesk.core.model.TicketStatus
 import de.swovo.opendesk.core.model.UserRef
@@ -31,6 +32,13 @@ data class ComposerState(
     val kind: MessageKind = MessageKind.Reply,
     val text: String = "",
     val cc: List<String> = emptyList(),
+    /** Who the reply goes to when the agent chose them; null follows the customer's reply address. */
+    val to: List<String>? = null,
+    val bcc: List<String> = emptyList(),
+    /** The To, Cc and Bcc fields are open. */
+    val showCopies: Boolean = false,
+    /** The addresses Reply all put in the Cc, so turning it off takes out exactly those. */
+    val replyAllAdded: List<String> = emptyList(),
     val attachments: List<AttachmentItem> = emptyList(),
     val savedReplies: List<SavedReply> = emptyList(),
     val mailboxId: String? = null,
@@ -85,7 +93,7 @@ class TicketComposer(
     /** Reads the sealed draft of the current kind into the bar (merged with what was typed meanwhile); called when the ticket opens. */
     suspend fun restore() {
         val kind = draftKind(mutable.value.kind)
-        val merged = sync(kind, mutable.value.let { Draft(it.text, it.cc, it.attachments.mapNotNull { a -> a.attachment?.id }) }, force = true)
+        val merged = sync(kind, mutable.value.let { Draft(it.text, it.cc, it.attachments.mapNotNull { a -> a.attachment?.id }, to = it.to.orEmpty(), bcc = it.bcc) }, force = true)
         if (merged.text.isNotBlank()) saveSoon()
     }
 
@@ -96,8 +104,13 @@ class TicketComposer(
         val stored = drafts.load(acc, ticketId, kind)
         synced += kind
         if (stored == null || stored.text.isBlank()) return typed
-        val merged = if (typed.text.isBlank()) stored else if (stored.text in typed.text) typed else typed.copy(text = stored.text.trimEnd() + "\n\n" + typed.text, cc = typed.cc.ifEmpty { stored.cc })
-        mutable.update { if (draftKind(it.kind) == kind && (it.text == typed.text)) it.copy(text = merged.text, cc = merged.cc, open = merged.text.isNotBlank() || it.open) else it }
+        val merged = if (typed.text.isBlank()) stored else if (stored.text in typed.text) typed else typed.copy(text = stored.text.trimEnd() + "\n\n" + typed.text, cc = typed.cc.ifEmpty { stored.cc }, to = typed.to.ifEmpty { stored.to }, bcc = typed.bcc.ifEmpty { stored.bcc })
+        mutable.update {
+            if (draftKind(it.kind) == kind && (it.text == typed.text)) it.copy(
+                text = merged.text, cc = merged.cc, to = merged.to.ifEmpty { null }, bcc = merged.bcc, open = merged.text.isNotBlank() || it.open,
+                showCopies = it.showCopies || merged.cc.isNotEmpty() || merged.bcc.isNotEmpty() || merged.to.isNotEmpty(),
+            ) else it
+        }
         return merged
     }
 
@@ -105,7 +118,7 @@ class TicketComposer(
 
     private fun snapshot(): Snapshot {
         val s = mutable.value
-        return Snapshot(draftKind(s.kind), Draft(s.text, s.cc, s.attachments.mapNotNull { it.attachment?.id }))
+        return Snapshot(draftKind(s.kind), Draft(s.text, s.cc, s.attachments.mapNotNull { it.attachment?.id }, to = s.to.orEmpty(), bcc = s.bcc))
     }
 
     /** Writes a snapshot (taken when the save was asked for, not when it runs) under the account this composer was made for. */
@@ -133,7 +146,7 @@ class TicketComposer(
     fun setKind(kind: MessageKind) {
         if (kind == mutable.value.kind) return
         flush()
-        mutable.update { it.copy(kind = kind, text = "", cc = emptyList(), attachments = emptyList(), savedReplies = emptyList(), error = null) }
+        mutable.update { it.copy(kind = kind, text = "", cc = emptyList(), to = null, bcc = emptyList(), showCopies = false, replyAllAdded = emptyList(), attachments = emptyList(), savedReplies = emptyList(), error = null) }
         scope.launch { restore() }
     }
 
@@ -144,6 +157,27 @@ class TicketComposer(
     }
 
     fun setCc(cc: List<String>) { mutable.update { it.copy(cc = cc) }; saveSoon() }
+    fun setBcc(bcc: List<String>) { mutable.update { it.copy(bcc = bcc) }; saveSoon() }
+
+    /** Who the reply goes to; none, or only the [default] (the customer's reply address), is no choice and follows the ticket. */
+    fun setTo(to: List<String>, default: String?) {
+        val follows = to.isEmpty() || (to.size == 1 && default != null && to[0].equals(default, ignoreCase = true))
+        mutable.update { it.copy(to = if (follows) null else to) }
+        saveSoon()
+    }
+
+    fun setCopies(open: Boolean) { mutable.update { it.copy(showCopies = open) } }
+
+    /** Reply all on puts [extras] (the others on the latest email) in the Cc after what is there; off takes out exactly what it put in. */
+    fun setReplyAll(on: Boolean, extras: List<String>) {
+        mutable.update { s ->
+            if (on) {
+                val (cc, added) = ReplyRecipients.addReplyAll(s.cc, extras)
+                s.copy(cc = cc, replyAllAdded = s.replyAllAdded + added, showCopies = true)
+            } else s.copy(cc = ReplyRecipients.removeReplyAll(s.cc, s.replyAllAdded), replyAllAdded = emptyList())
+        }
+        saveSoon()
+    }
     fun setMailbox(id: String?) { mutable.update { it.copy(mailboxId = id) } }
     /** Answer from one of the member's own addresses (null: the ticket's reply address). Never persisted: it is a choice for the reply being written. */
     fun setFromAccount(from: de.swovo.opendesk.core.model.MessageFromAccount?) { mutable.update { it.copy(fromAccount = from, fromAlias = if (from != null) null else it.fromAlias) } }
@@ -166,7 +200,7 @@ class TicketComposer(
     private suspend fun switchTo(kind: MessageKind) {
         if (kind == mutable.value.kind) return
         flush()
-        mutable.update { it.copy(kind = kind, text = "", cc = emptyList(), attachments = emptyList(), savedReplies = emptyList(), error = null) }
+        mutable.update { it.copy(kind = kind, text = "", cc = emptyList(), to = null, bcc = emptyList(), showCopies = false, replyAllAdded = emptyList(), attachments = emptyList(), savedReplies = emptyList(), error = null) }
         restore()
     }
 
@@ -247,6 +281,7 @@ class TicketComposer(
         if (!s.canSend) return null
         return OutgoingMessage(
             kind = s.kind, html = HtmlText.fromPlain(s.text), text = s.text, cc = if (s.kind == MessageKind.Reply) s.cc else emptyList(),
+            to = if (s.kind == MessageKind.Reply) s.to.orEmpty() else emptyList(), bcc = if (s.kind == MessageKind.Reply) s.bcc else emptyList(),
             attachments = s.attachments.mapNotNull { it.attachment }, status = if (solve && s.kind == MessageKind.Reply) TicketStatus.Solved else null,
             mailboxId = s.mailboxId.takeIf { s.kind == MessageKind.Reply && s.fromAccount == null }, fromAccount = s.fromAccount.takeIf { s.kind == MessageKind.Reply },
             fromAlias = s.fromAlias.takeIf { s.kind == MessageKind.Reply && s.fromAccount == null }, savedReplyIds = s.savedReplies.map { it.id }.distinct().takeIf { s.kind == MessageKind.Reply }.orEmpty(),
@@ -265,7 +300,7 @@ class TicketComposer(
         saveJob?.cancel()
         val kind = draftKind(message.kind)
         owner?.let { acc -> scope.launch { drafts.clear(acc, ticketId, kind) } }
-        mutable.update { it.copy(text = "", cc = emptyList(), attachments = emptyList(), savedReplies = emptyList(), sending = false, open = false, error = null, fromAccount = null, fromAlias = null, mailboxId = null, undo = null) }
+        mutable.update { it.copy(text = "", cc = emptyList(), to = null, bcc = emptyList(), showCopies = false, replyAllAdded = emptyList(), attachments = emptyList(), savedReplies = emptyList(), sending = false, open = false, error = null, fromAccount = null, fromAlias = null, mailboxId = null, undo = null) }
         scope.launch {
             try {
                 store.deliver(localId)

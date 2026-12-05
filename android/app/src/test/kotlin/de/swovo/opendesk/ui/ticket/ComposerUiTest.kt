@@ -4,9 +4,11 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import de.swovo.opendesk.core.model.MessageKind
@@ -29,13 +31,18 @@ class ComposerUiTest {
     @get:Rule val rule = createComposeRule()
     private val opened = mutableListOf<MessageKind>(); private val texts = mutableListOf<String>(); private val sends = mutableListOf<Boolean>()
     private var sides = 0; private var closed = 0; private var used = 0; private var discarded = 0; private var attached = 0
+    private val tos = mutableListOf<List<String>>(); private val ccs = mutableListOf<List<String>>(); private val bccs = mutableListOf<List<String>>()
+    private val copies = mutableListOf<Boolean>(); private val replyAlls = mutableListOf<Boolean>(); private var previews = 0
 
-    private fun show(state: ComposerState, shared: SharedDraft? = null, solve: Boolean = true) = rule.setContent {
+    private fun show(
+        state: ComposerState, shared: SharedDraft? = null, solve: Boolean = true, recipients: ReplyRecipientsUi? = null, signature: String? = null,
+    ) = rule.setContent {
         OpendeskTheme {
             Composer(state, shared, solve, ComposerCallbacks(
                 onOpen = { opened += it }, onClose = { closed++ }, onText = { texts += it }, onSend = { sends += it }, onAttach = { attached++ },
-                onUseSharedDraft = { used++ }, onDiscardSharedDraft = { discarded++ }, onSide = { sides++ },
-            ))
+                onUseSharedDraft = { used++ }, onDiscardSharedDraft = { discarded++ }, onSide = { sides++ }, onPreview = { previews++ },
+                onTo = { tos += it }, onCc = { ccs += it }, onBcc = { bccs += it }, onCopies = { copies += it }, onReplyAll = { replyAlls += it },
+            ), recipients = recipients, signature = signature)
         }
     }
 
@@ -114,5 +121,129 @@ class ComposerUiTest {
     @Test fun thePreviewShowsOnlyWhenThereAreVariables() {
         show(ComposerState(open = true, text = "Hi {{customer.name}}"))
         rule.onNodeWithTag("composer-preview").assertIsDisplayed()
+    }
+
+    // MARK: Preview
+
+    @Test fun thePreviewShowsForAnyNonEmptyReplyNotOnlyOnesWithVariables() {
+        show(ComposerState(open = true, text = "Thanks, we will look into it."))
+        rule.onNodeWithTag("composer-preview").assertIsDisplayed().performClick()
+        assertEquals(1, previews)
+    }
+
+    @Test fun thePreviewIsOffForAnEmptyReply() {
+        show(ComposerState(open = true, text = ""))
+        rule.onAllNodesWithTag("composer-preview").assertCountEquals(0)
+    }
+
+    @Test fun aNoteHasNoPreview() {
+        show(ComposerState(open = true, text = "internal", kind = MessageKind.Note))
+        rule.onAllNodesWithTag("composer-preview").assertCountEquals(0)
+    }
+
+    // MARK: Signature
+
+    @Test fun theSignatureShowsUnderTheFieldOfAReply() {
+        show(ComposerState(open = true, text = "Hello"), signature = "Ada Lovelace\nSupport")
+        rule.onNodeWithTag("composer-signature").assertIsDisplayed(); rule.onNodeWithText("Ada Lovelace", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun aNoteAndAReplyWithoutASignatureShowNone() {
+        show(ComposerState(open = true, text = "x", kind = MessageKind.Note), signature = "Ada")
+        rule.onAllNodesWithTag("composer-signature").assertCountEquals(0)
+    }
+
+    @Test fun aBlankSignatureShowsNothing() {
+        show(ComposerState(open = true, text = "x"), signature = "  \n ")
+        rule.onAllNodesWithTag("composer-signature").assertCountEquals(0)
+    }
+
+    // MARK: To, Cc and Bcc
+
+    private val recipients = ReplyRecipientsUi("bo@x.com", replyAllExtras = listOf("cy@x.com", "di@x.com"))
+
+    @Test fun theToLineShowsTheDefaultRecipient() {
+        show(ComposerState(open = true), recipients = recipients)
+        rule.onNodeWithTag("composer-to").assertIsDisplayed().assertTextContains("bo@x.com", substring = true)
+    }
+
+    @Test fun theToLineShowsWhoWasChosenInstead() {
+        show(ComposerState(open = true, to = listOf("o@x.com", "p@x.com")), recipients = recipients)
+        rule.onNodeWithTag("composer-to").assertTextContains("o@x.com", substring = true)
+    }
+
+    @Test fun noRecipientRowsForANoteOrAChat() {
+        show(ComposerState(open = true, kind = MessageKind.Note), recipients = recipients)
+        rule.onAllNodesWithTag("composer-to").assertCountEquals(0); rule.onAllNodesWithTag("composer-copies").assertCountEquals(0)
+    }
+
+    @Test fun ccAndBccOpenFromTheToggle() {
+        show(ComposerState(open = true), recipients = recipients)
+        rule.onAllNodesWithTag("recipients-cc").assertCountEquals(0)
+        rule.onNodeWithTag("composer-copies").performClick()
+        assertEquals(listOf(true), copies)
+    }
+
+    @Test fun tappingTheToLineOpensTheFieldsToEditIt() {
+        show(ComposerState(open = true), recipients = recipients)
+        rule.onNodeWithTag("composer-to").performClick()
+        assertEquals(listOf(true), copies)
+    }
+
+    @Test fun whenOpenToCcAndBccEachShowTheirAddressesAsChips() {
+        show(ComposerState(open = true, showCopies = true, cc = listOf("c@x.com"), bcc = listOf("b@x.com")), recipients = recipients)
+        rule.onNodeWithTag("recipients-to").assertIsDisplayed(); rule.onNodeWithTag("recipients-cc").assertIsDisplayed(); rule.onNodeWithTag("recipients-bcc").assertIsDisplayed()
+        rule.onNodeWithTag("recipient-chip-to-bo@x.com").assertIsDisplayed(); rule.onNodeWithTag("recipient-chip-cc-c@x.com").assertIsDisplayed(); rule.onNodeWithTag("recipient-chip-bcc-b@x.com").assertIsDisplayed()
+    }
+
+    @Test fun aChipIsTakenOffWithATap() {
+        show(ComposerState(open = true, showCopies = true, cc = listOf("a@x.com", "b@x.com"), bcc = listOf("z@x.com")), recipients = recipients)
+        rule.onNodeWithTag("recipient-chip-cc-a@x.com").performClick(); rule.onNodeWithTag("recipient-chip-bcc-z@x.com").performClick()
+        assertEquals(listOf(listOf("b@x.com")), ccs); assertEquals(listOf(emptyList<String>()), bccs)
+    }
+
+    @Test fun aTypedAddressBecomesAChipWhenItIsEndedWithAComma() {
+        show(ComposerState(open = true, showCopies = true, cc = listOf("a@x.com")), recipients = recipients)
+        rule.onNodeWithTag("recipient-input-cc").performTextInput("New@x.com,")
+        assertEquals(listOf(listOf("a@x.com", "New@x.com")), ccs)
+        rule.onAllNodesWithTag("recipient-error").assertCountEquals(0)
+    }
+
+    @Test fun anAddressTypedIntoTheBccIsKeptThereAndNotInTheCc() {
+        show(ComposerState(open = true, showCopies = true), recipients = recipients)
+        rule.onNodeWithTag("recipient-input-bcc").performTextInput("hidden@x.com ")
+        assertEquals(listOf(listOf("hidden@x.com")), bccs); assertEquals(emptyList<List<String>>(), ccs)
+    }
+
+    @Test fun somethingThatIsNotAnAddressIsRefusedWithAReason() {
+        show(ComposerState(open = true, showCopies = true), recipients = recipients)
+        rule.onNodeWithTag("recipient-input-cc").performTextInput("not-an-address,")
+        rule.onNodeWithTag("recipient-error").assertIsDisplayed().assertTextContains("not-an-address", substring = true)
+        assertEquals(emptyList<List<String>>(), ccs)
+    }
+
+    @Test fun anAddedToAddressReachesTheToCallback() {
+        show(ComposerState(open = true, showCopies = true), recipients = recipients)
+        rule.onNodeWithTag("recipient-input-to").performTextInput("second@x.com,")
+        assertEquals(listOf(listOf("bo@x.com", "second@x.com")), tos)
+    }
+
+    // MARK: Reply all
+
+    @Test fun replyAllIsOfferedWhenTheLatestEmailNamedOthers() {
+        show(ComposerState(open = true), recipients = recipients)
+        rule.onNodeWithTag("composer-reply-all").assertIsDisplayed().performClick()
+        assertEquals(listOf(true), replyAlls)
+    }
+
+    @Test fun replyAllIsNotOfferedWhenThereIsNoOneToAdd() {
+        show(ComposerState(open = true), recipients = ReplyRecipientsUi("bo@x.com"))
+        rule.onAllNodesWithTag("composer-reply-all").assertCountEquals(0)
+    }
+
+    @Test fun replyAllIsOnWhileWhatItAddedIsInTheCcAndTurnsOffWithATap() {
+        show(ComposerState(open = true, showCopies = true, cc = listOf("cy@x.com", "di@x.com"), replyAllAdded = listOf("cy@x.com", "di@x.com")), recipients = recipients)
+        rule.onNodeWithTag("composer-reply-all").performClick()
+        assertEquals(listOf(false), replyAlls)
     }
 }

@@ -262,6 +262,10 @@ data class Message(
     val bcc: List<String> = emptyList(),
     @SerialName("deleted_at") val deletedAt: String? = null,
     @SerialName("sent_as_reply_id") val sentAsReplyId: String? = null,
+    /** Where a reply to this inbound email goes instead of [fromEmail] (a Reply-To at the sender's own organisation); empty otherwise. */
+    @SerialName("reply_address") val replyAddress: String = "",
+    /** An inbound email whose From failed sender authentication: it never changes who a reply reaches. */
+    @SerialName("auth_failed") val authFailed: Boolean = false,
 ) {
     /** A deleted message, or a note sent as a reply: a marker the app does not show. */
     val isHidden: Boolean get() = deletedAt != null || sentAsReplyId != null

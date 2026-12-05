@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import de.swovo.opendesk.R
 import de.swovo.opendesk.core.model.Message
+import de.swovo.opendesk.core.model.ReplyRecipients
 import de.swovo.opendesk.core.model.SideThread
 import de.swovo.opendesk.core.model.ThreadStatus
 import de.swovo.opendesk.core.support.HtmlText
@@ -35,13 +36,11 @@ import de.swovo.opendesk.ui.shortcuts.trackTyping
 import de.swovo.opendesk.ui.theme.OpendeskTheme
 import de.swovo.opendesk.ui.theme.Radius
 
-private val EMAIL = Regex("""^[^\s<>"',;:\\@]+@[^\s<>"',;:\\@]+\.[^\s<>"',;:\\@]+$""")
-
 /** Addresses typed into a recipients field: separated by commas, semicolons or spaces; null when one is not an address, none is given, or there are more than 20. */
 fun parseRecipients(text: String): List<String>? {
     val parts = text.split(',', ';', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     if (parts.isEmpty() || parts.size > 20) return null
-    return parts.takeIf { list -> list.all { it.length <= 254 && EMAIL.matches(it) } }
+    return parts.takeIf { list -> list.all { it.length <= 254 && ReplyRecipients.isEmail(it) } }
 }
 
 /** What a new side conversation sends. */

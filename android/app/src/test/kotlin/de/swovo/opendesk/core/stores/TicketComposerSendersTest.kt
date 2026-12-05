@@ -105,6 +105,38 @@ class TicketComposerSendersTest {
         composer.setFromAccount(MessageFromAccount("a1", "me@acme.com")); composer.setKind(MessageKind.Note); composer.edit("internal")
         assertNull(composer.outgoing()!!.fromAccount)
     }
+
+    // MARK: The signature follows the From choice
+
+    private fun sender(account: String, email: String): PersonalSender {
+        val a = ApiJson.decodeFromString(
+            MailAccount.serializer(),
+            """{"id":"a1","email":"me@acme.com","signature_html":"<p>Account sig</p>","identities":[{"email":"me@acme.com","can_send":true,"signature_html":"<p>Ada</p><p>Support</p>"},{"email":"boss@acme.com","can_send":true}]}""",
+        )
+        return PersonalSender(a, email, account)
+    }
+
+    @Test fun aTeamAddressUsesTheSignatureTheServerResolvedAsText() {
+        val team = ApiJson.decodeFromString(de.swovo.opendesk.core.model.TicketVariables.serializer(), """{"values":{},"signature_html":"<p>Acme support</p><p>acme.com</p>"}""")
+        assertEquals("Acme support\nacme.com", replySignature(team, null))
+        assertEquals("", replySignature(null, null))
+    }
+
+    @Test fun aPersonalAddressUsesItsOwnIdentitysSignatureInsteadOfTheTeams() {
+        val team = ApiJson.decodeFromString(de.swovo.opendesk.core.model.TicketVariables.serializer(), """{"signature_html":"<p>Acme support</p>"}""")
+        assertEquals("Ada\nSupport", replySignature(team, sender("Ada", "me@acme.com")))
+    }
+
+    @Test fun anIdentityWithoutASignatureFallsBackToTheAccountsAndChangingTheChoiceChangesTheText() {
+        val team = ApiJson.decodeFromString(de.swovo.opendesk.core.model.TicketVariables.serializer(), """{"signature_html":"<p>Acme support</p>"}""")
+        assertEquals("Account sig", replySignature(team, sender("Ada", "boss@acme.com")))
+        assertEquals("Acme support", replySignature(team, null))
+    }
+
+    @Test fun theSignatureTextNeverCarriesMarkup() {
+        val team = ApiJson.decodeFromString(de.swovo.opendesk.core.model.TicketVariables.serializer(), """{"signature_html":"<p>Hi <b>there</b></p><script>alert(1)</script>"}""")
+        assertFalse("<" in replySignature(team, null))
+    }
 }
 
 object FakeSealed {

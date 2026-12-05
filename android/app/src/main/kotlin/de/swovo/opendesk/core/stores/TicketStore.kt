@@ -63,6 +63,8 @@ data class OutgoingMessage(
     val fromAccount: de.swovo.opendesk.core.model.MessageFromAccount? = null,
     /** Answer from this alias of the reply address (`from_alias`); the reply address's own address resets it. */
     val fromAlias: String? = null,
+    /** Who an email reply goes to when the agent chose; empty leaves it to the server (the customer's reply address). */
+    val to: List<String> = emptyList(),
 ) {
     val attachmentIds: List<String> get() = attachments.map { it.id }
 }
@@ -95,7 +97,17 @@ data class TicketState(
 data class PersonalSender(val account: de.swovo.opendesk.core.model.MailAccount, val email: String, val name: String) {
     val id: String get() = account.id + "/" + email
     val label: String get() = if (name.isEmpty()) email else "$name <$email>"
+
+    /** The signature this address adds: its own identity's, else the account's. */
+    val signatureHtml: String get() = account.identities.firstOrNull { it.email.equals(email, ignoreCase = true) }?.signature?.ifEmpty { null } ?: account.signatureHtml
 }
+
+/**
+ * The signature a reply adds, as plain text for the bar: the chosen personal address's, else the one the server resolved for the chosen team
+ * address or alias ([TicketVariables.signatureHtml], `GET /v1/tickets/{id}/variables`). Only text is drawn, so no stored HTML is ever rendered here.
+ */
+fun replySignature(team: TicketVariables?, personal: PersonalSender?): String =
+    de.swovo.opendesk.core.support.HtmlText.toPlain(if (personal != null) personal.signatureHtml else team?.signatureHtml.orEmpty()).trim()
 
 /**
  * One open ticket: the conversation, what sits around it, and every change to it (iOS `TicketStore`).
@@ -116,6 +128,9 @@ class TicketStore(
     val state: StateFlow<TicketState> = mutable.asStateFlow()
     private val outgoing = java.util.concurrent.ConcurrentHashMap<String, OutgoingMessage>()
     private var messagesReload: Job? = null
+    private val variablesAsked = java.util.concurrent.atomic.AtomicInteger()
+    /** The address and alias the signature was last asked for: a reload of the ticket keeps asking for them. */
+    @Volatile private var variablesChoice: Pair<String?, String?> = null to null
 
     private fun markGone() {
         outgoing.clear()
@@ -229,7 +244,7 @@ class TicketStore(
             links.await()?.let { l -> mutable.update { it.copy(links = l) } }
         }
         loadContact(ticket.contact?.id)
-        loadVariables()
+        loadVariables(variablesChoice.first, variablesChoice.second)
         loadPanels()
     }
 
@@ -243,9 +258,16 @@ class TicketStore(
         }
     }
 
-    suspend fun loadVariables() {
-        val v = runCatching { api.get<TicketVariables>("v1/tickets/$ticketId/variables") }.getOrNull() ?: return
-        mutable.update { it.copy(variables = v) }
+    /**
+     * The ticket's template values and the signature a reply carries from [mailboxId] (null: the ticket's address) as [alias] (null: its own
+     * address). An answer for an earlier choice never replaces the one for the latest.
+     */
+    suspend fun loadVariables(mailboxId: String? = null, alias: String? = null) {
+        val mine = variablesAsked.incrementAndGet()
+        variablesChoice = mailboxId to alias
+        val query = buildMap { mailboxId?.let { put("mailbox_id", it) }; alias?.let { put("alias", it) } }
+        val v = runCatching { api.get<TicketVariables>("v1/tickets/$ticketId/variables", query) }.getOrNull() ?: return
+        if (mine == variablesAsked.get()) mutable.update { it.copy(variables = v) }
     }
 
     suspend fun loadPanels() {
@@ -407,10 +429,14 @@ class TicketStore(
     /** Puts the message in the thread as pending and returns its local id; [deliver] sends it. */
     fun enqueue(message: OutgoingMessage, author: UserRef): String {
         val ticket = mutable.value.ticket
-        val to = if (message.kind == MessageKind.Reply && ticket?.channel == de.swovo.opendesk.core.model.Channel.Email) listOfNotNull(ticket.contact?.email) else emptyList()
+        val to = when {
+            message.kind != MessageKind.Reply || ticket?.channel != de.swovo.opendesk.core.model.Channel.Email -> emptyList()
+            message.to.isNotEmpty() -> message.to
+            else -> listOfNotNull(ticket.contact?.email)
+        }
         val local = Message(
             id = "tmp-" + UUID.randomUUID(), ticketId = ticketId, kind = message.kind, direction = "outbound",
-            author = MessageAuthor(type = "user", user = author), bodyHtml = message.html, bodyText = message.text, to = to, cc = message.cc,
+            author = MessageAuthor(type = "user", user = author), bodyHtml = message.html, bodyText = message.text, to = to, cc = message.cc, bcc = message.bcc,
             attachments = message.attachments, deliveryStatus = if (message.kind == MessageKind.Note) "none" else "pending", createdAt = Instant.now().toString(),
         )
         outgoing[local.id] = message
@@ -430,6 +456,7 @@ class TicketStore(
     private suspend fun deliverNow(message: OutgoingMessage, localId: String): Message? {
         val body = jsonBody(
             "kind" to (if (message.kind == MessageKind.Note) "note" else "reply"), "body_html" to message.html,
+            "to" to message.to.takeIf { it.isNotEmpty() }?.let { JsonArray(it.map(::JsonPrimitive)) },
             "cc" to message.cc.takeIf { it.isNotEmpty() }?.let { JsonArray(it.map(::JsonPrimitive)) },
             "bcc" to message.bcc.takeIf { it.isNotEmpty() }?.let { JsonArray(it.map(::JsonPrimitive)) },
             "attachment_ids" to message.attachmentIds.takeIf { it.isNotEmpty() }?.let { JsonArray(it.map(::JsonPrimitive)) },
@@ -477,7 +504,7 @@ class TicketStore(
             deliverNow(pending, message.id)
             return
         }
-        send(OutgoingMessage(message.kind, message.bodyHtml, message.bodyText, message.cc), author)
+        send(OutgoingMessage(message.kind, message.bodyHtml, message.bodyText, message.cc, message.bcc), author)
     }
 
     fun discardFailed(message: Message) {
@@ -582,8 +609,8 @@ class TicketStore(
     }
 
     /** The server's own filling of a reply (variables, signature): the preview a person reads. The client never fills `{{ }}`. */
-    suspend fun previewReply(html: String, mailboxId: String?): TemplatePreview =
-        guarded { api.post("v1/templates/preview", jsonBody("kind" to "reply", "body_html" to html, "ticket_id" to ticketId, "mailbox_id" to mailboxId)) }
+    suspend fun previewReply(html: String, mailboxId: String?, alias: String? = null): TemplatePreview =
+        guarded { api.post("v1/templates/preview", jsonBody("kind" to "reply", "body_html" to html, "ticket_id" to ticketId, "mailbox_id" to mailboxId, "alias" to alias.takeIf { mailboxId != null })) }
 
     suspend fun render(html: String): String = runCatching { api.post<HtmlResult>("v1/tickets/$ticketId/render", jsonBody("body_html" to html)).value }.getOrDefault(html)
 
