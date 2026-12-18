@@ -26,7 +26,7 @@ blocked-by: []
 related: []
 commits: []
 created-at: 2026-12-18T19:05:12Z
-updated-at: 2026-12-18T19:33:30Z
+updated-at: 2026-12-18T19:54:10Z
 updated-by: Kinan
 claimed-by: DZQ75T-44669
 claimed-at: 2026-12-18T19:05:38Z
@@ -44,7 +44,8 @@ claimed-at: 2026-12-18T19:05:38Z
   proof: Real Postgres 16 (docker): fresh DB and a DB built with v0.4.23-beta.3 migrations (version 787) both reach 813 via db.Migrate (re-run no-op); collab_follow_ups, collab_follow_up_prefs, tickets.reply_alias exist; sessions_client_check and push_devices_platform_check allow android
 - [x] gofmt clean; go build ./... && go vet ./... pass; go test passes for internal/... and migrations/...
   proof: gofmt -l empty; go build ./... and go vet ./... ok; go test -count=1 -p 1 ./... against Postgres: 81 packages ok, 0 failed (incl. internal/..., migrations)
-- [ ] web, admin typecheck and Android build/lint/unit tests pass after the merge
+- [x] web, admin typecheck and Android build/lint/unit tests pass after the merge
+  proof: web and admin: pnpm typecheck (tsc -b) clean, web eslint clean, web vitest 2615 passed; android: ./gradlew assembleDebug lint testDebugUnitTest BUILD SUCCESSFUL, 4202 unit tests 0 failures (reply_not_delivered handled in NotificationKind, icon, hue, tone, strings.xml)
 - [ ] pnpm qa in qa/ is green on the committed HEAD
 - [ ] Fork-only pieces still wired: Android clients (contracts/native.md), reply alias, release task in Taskfile.yml, store publishing workflows
 - [ ] Branch pushed to origin; PR body text prepared with 'Closes #23' for the person to open
