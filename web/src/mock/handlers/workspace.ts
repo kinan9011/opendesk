@@ -133,6 +133,20 @@ export function registerWorkspace() {
     audit(ctx.ws, "workspace.ownership_transferred", "workspace", ctx.ws.workspace.id, { to: uid });
     return respond(204);
   });
+  patch("/v1/workspace/security", (ctx) => {
+    if (myRole(ctx.ws) !== "owner") throw forbidden("Only the owner can change how members sign in");
+    if (db.stepUp === "mfa_required") throw new HttpError(403, "mfa_required", "this action requires two-factor authentication");
+    if (db.stepUp === "reauth_required") throw new HttpError(403, "reauth_required", "For your security, sign in again to do this. Your last sign-in is more than 12 hours old.");
+    const v = ctx.body.require_two_factor;
+    if (typeof v === "boolean" && v !== !!ctx.ws.workspace.require_two_factor) {
+      if (v && !db.users.find((u) => u.id === db.meId)?.totp_enabled)
+        throw new HttpError(422, "owner_two_factor_required", "Turn on two-factor authentication for your own account before requiring it for the workspace.");
+      ctx.ws.workspace.require_two_factor = v;
+      audit(ctx.ws, "workspace.security_updated", "workspace", ctx.ws.workspace.id, { require_two_factor: v });
+      publish(ctx.ws, "workspace.updated", { workspace: ctx.ws.workspace });
+    }
+    return ctx.ws.workspace;
+  });
   post("/v1/workspace/widget-secret/rotate", (ctx) => {
     requireAdmin(ctx.ws);
     audit(ctx.ws, "workspace.widget_secret_rotated", "workspace", ctx.ws.workspace.id);
@@ -140,7 +154,15 @@ export function registerWorkspace() {
   });
 
   // Members.
-  get("/v1/members", (ctx) => ({ data: ctx.ws.members.map((m) => memberOut(ctx.ws, m.user_id)), next_cursor: null }));
+  // Like the API: only an admin's or owner's list says who has two-factor sign-in.
+  get("/v1/members", (ctx) => {
+    const admin = myRole(ctx.ws) === "owner" || myRole(ctx.ws) === "admin";
+    const data = ctx.ws.members.map((m) => {
+      const out = memberOut(ctx.ws, m.user_id);
+      return admin ? { ...out, two_factor: !!db.users.find((u) => u.id === m.user_id)?.totp_enabled } : out;
+    });
+    return { data, next_cursor: null };
+  });
   patch("/v1/members/:user_id", (ctx) => {
     requireAdmin(ctx.ws);
     const m = ctx.ws.members.find((x) => x.user_id === ctx.params.user_id);
@@ -228,6 +250,14 @@ export function registerWorkspace() {
     return { workspace: ws.workspace, role };
   });
 
+  function keyMailAccounts(ctx: Ctx, key: ApiKey, scopes: string[]): string[] | undefined {
+    if (!scopes.includes("collab:organize")) return undefined;
+    const accounts = strArr(ctx.body.mail_account_ids) ?? key.mail_account_ids;
+    if (!accounts?.length) throw invalid("Choose at least one mail account to organize.");
+    if (key.created_by?.id !== db.meId && accounts.some((id) => !key.mail_account_ids?.includes(id))) throw forbidden();
+    return [...new Set(accounts)];
+  }
+
   // API keys: the secret is only returned on create.
   // Like the API: a recording key carries its failed requests of the last 24 hours (the mock's
   // made-up log below has one), null otherwise.
@@ -245,6 +275,7 @@ export function registerWorkspace() {
     const secret = `od_live_${randomToken(43)}`;
     const key: ApiKey = { id: uuid(), name, prefix: secret.slice(0, 16), scopes, last_used_at: null, expires_at: s(ctx, "expires_at") ?? null, created_at: nowIso(), created_by: userRef(db.meId) };
     key.bot_id = keyBot(ctx, scopes);
+    key.mail_account_ids = keyMailAccounts(ctx, key, scopes);
     setGrants(ctx.ws, key, privateTeams(ctx, []));
     ctx.ws.apiKeys.unshift(key);
     audit(ctx.ws, "api_key.created", "api_key", key.id, { name });
@@ -256,7 +287,8 @@ export function registerWorkspace() {
     // Like the API: adding a scope needs the same fresh sign-in as making a key.
     const scopes = strArr(ctx.body.scopes);
     const before = key.scopes;
-    if (scopes && scopes.some((sc) => !before.includes(sc))) {
+    const accounts = keyMailAccounts(ctx, key, scopes ?? before);
+    if (scopes?.some((sc) => !before.includes(sc)) || accounts?.some((id) => !key.mail_account_ids?.includes(id))) {
       if (db.stepUp === "mfa_required") throw new HttpError(403, "mfa_required", "this action requires two-factor authentication");
       if (db.stepUp === "reauth_required") throw new HttpError(403, "reauth_required", "For your security, sign in again to do this. Your last sign-in is more than 12 hours old.");
     }
@@ -275,6 +307,7 @@ export function registerWorkspace() {
       }
     }
     assign(key, ctx.body, ["name", "scopes"]);
+    key.mail_account_ids = accounts;
     if (scopes && (scopes.length !== before.length || scopes.some((sc) => !before.includes(sc))))
       audit(ctx.ws, "api_key.scopes_changed", "api_key", key.id, { from: before, to: key.scopes });
     if ("private_team_ids" in ctx.body) setGrants(ctx.ws, key, privateTeams(ctx, key.private_team_ids ?? []));

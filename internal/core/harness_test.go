@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -32,6 +31,7 @@ import (
 	"github.com/useopendesk/opendesk/internal/httpx"
 	"github.com/useopendesk/opendesk/internal/natsx"
 	"github.com/useopendesk/opendesk/internal/storage"
+	"github.com/useopendesk/opendesk/internal/testdb"
 )
 
 // testEnv is a core API backed by a real Postgres (OPENDESK_TEST_DATABASE_URL).
@@ -44,11 +44,12 @@ type testEnv struct {
 
 var migrateOnce sync.Once
 
-func newEnv(t *testing.T) *testEnv {
+// newEnv starts the API; opts adjust its configuration before the routes are built.
+func newEnv(t *testing.T, opts ...func(*config.Config)) *testEnv {
 	t.Helper()
-	url := os.Getenv("OPENDESK_TEST_DATABASE_URL")
+	url := testdb.URL()
 	if url == "" {
-		t.Skip("set OPENDESK_TEST_DATABASE_URL to run database tests")
+		t.Skip(testdb.SkipMessage)
 	}
 	ctx := context.Background()
 	var merr error
@@ -68,6 +69,9 @@ func newEnv(t *testing.T) *testEnv {
 	box, _ := crypto.NewBox([]byte("development-only-credentials-key"))
 	cfg := &config.Config{Env: "development", APIURL: "http://api.test", AppURL: "http://app.test", ServeWeb: true, GatewayURL: "ws://gw.test/socket",
 		AuthSecret: []byte("test-auth-secret-test-auth-secret-0000"), SignupEnabled: true}
+	for _, o := range opts {
+		o(cfg)
+	}
 	d := &deps.Deps{Cfg: cfg, Log: log, DB: database, NATS: nc, Mailer: nil, Analytics: analytics.New("", "", log), Box: box,
 		Tokens: auth.NewTokens(cfg.AuthSecret), Captcha: captcha.NewTurnstileFromConfig(captcha.TurnstileConfig{Disabled: true}),
 		Limiter: httpx.NewLimiter()}

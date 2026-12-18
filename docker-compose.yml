@@ -47,6 +47,9 @@ x-hardening: &hardening
 services:
   opendesk:
     <<: *hardening
+    # A stop lets running background jobs finish (20 s at most) before HTTP closes;
+    # the default 10 s would kill the process first.
+    stop_grace_period: 30s
     # OPENDESK_IMAGE_PIN is "@sha256:<digest>" from the release's images.json (the
     # installer writes it), so the tag can never point at other bytes.
     image: ${OPENDESK_IMAGE:-ghcr.io/kinan9011/opendesk}:${OPENDESK_VERSION:-latest}${OPENDESK_IMAGE_PIN:-}
@@ -166,6 +169,8 @@ services:
       MCP_BOX_CLIENT_SECRET: ${MCP_BOX_CLIENT_SECRET:-}
       MCP_GITHUB_CLIENT_ID: ${MCP_GITHUB_CLIENT_ID:-}
       MCP_GITHUB_CLIENT_SECRET: ${MCP_GITHUB_CLIENT_SECRET:-}
+      MCP_LINEAR_CLIENT_ID: ${MCP_LINEAR_CLIENT_ID:-}
+      MCP_LINEAR_CLIENT_SECRET: ${MCP_LINEAR_CLIENT_SECRET:-}
       POSTHOG_KEY: ${POSTHOG_KEY:-}
       POSTHOG_HOST: ${POSTHOG_HOST:-https://us.i.posthog.com}
       WEB_POSTHOG_KEY: ${WEB_POSTHOG_KEY:-}
@@ -183,7 +188,6 @@ services:
       APNS_TEAM_ID: ${APNS_TEAM_ID:-}
       APNS_TOPIC: ${APNS_TOPIC:-de.swovo.opendesk}
       APP_ATTEST_APP_IDS: ${APP_ATTEST_APP_IDS:-}
-      APPLE_SIGNIN_CLIENT_IDS: ${APPLE_SIGNIN_CLIENT_IDS:-}
     volumes:
       - ${OPENDESK_DATA:-opendesk-data}:/data
     read_only: true
@@ -278,7 +282,7 @@ services:
   s3:
     <<: *hardening
     profiles: [minio, s3]
-    image: ${S3_IMAGE:-rustfs/rustfs:1.0.6}
+    image: ${S3_IMAGE:-rustfs/rustfs:1.0.7}
     environment:
       RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:-opendesk}
       RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:-}
@@ -296,7 +300,7 @@ services:
   # no S3 client image is needed.
   s3-init:
     profiles: [minio, s3]
-    image: curlimages/curl:8.23.0
+    image: curlimages/curl:8.24.0
     restart: "no"
     logging: *logging
     environment:
@@ -324,7 +328,7 @@ services:
   smtp-inbound:
     <<: *hardening
     profiles: [smtp-inbound]
-    image: haproxy:3.4-alpine
+    image: haproxy:3.5-alpine
     ports:
       - "${INBOUND_SMTP_PORT:-25}:2525"
     configs:
@@ -346,7 +350,7 @@ services:
   ollama:
     <<: *hardening
     profiles: [ollama]
-    image: ${OLLAMA_IMAGE:-ollama/ollama:0.40.16}
+    image: ${OLLAMA_IMAGE:-ollama/ollama:0.40.21}
     environment:
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
     volumes:
@@ -355,7 +359,7 @@ services:
 
   ollama-init:
     profiles: [ollama]
-    image: ${OLLAMA_IMAGE:-ollama/ollama:0.40.16}
+    image: ${OLLAMA_IMAGE:-ollama/ollama:0.40.21}
     restart: "no"
     logging: *logging
     environment:

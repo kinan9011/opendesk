@@ -69,7 +69,7 @@ customer, team or brand, so it takes the `agent`, `mailbox`, `workspace` and `da
 | contact | `contact.name`, `contact.first_name`, `contact.last_name`, `contact.email`, `contact.phone`, `contact.labels` (list), `contact.fields.<key>` |
 | company | `company.name`, `company.domain`, `company.labels` (list), `company.fields.<key>` |
 | ticket | `ticket.number`, `ticket.subject`, `ticket.status`, `ticket.priority`, `ticket.channel`, `ticket.created_date`, `ticket.labels` (list), `ticket.fields.<key>` |
-| agent | `agent.name`, `agent.first_name`, `agent.last_name`, `agent.title`, `agent.phone`, `agent.pronouns`, `agent.avatar_url`, `agent.signature` (HTML) |
+| agent | `agent.name`, `agent.type`, `agent.first_name`, `agent.last_name`, `agent.title`, `agent.phone`, `agent.pronouns`, `agent.avatar_url`, `agent.signature` (HTML) |
 | team | `team.name`, `team.description` |
 | brand | `brand.name`, `brand.color`, `brand.logo_url`, `brand.help_center_url` |
 | mailbox | `mailbox.name`, `mailbox.email` |
@@ -78,6 +78,8 @@ customer, team or brand, so it takes the `agent`, `mailbox`, `workspace` and `da
 
 - `agent.*` is the reply's author: the person sending it, the AI agent's bot name for Ollie's
   replies (no title or phone), and empty for automations, auto-replies and CSAT emails.
+- `agent.type` is `human` for a person and `ai` for Ollie or a workspace bot. Emails without
+  an author leave it empty.
 - `team.name` reads the brand when the ticket has no team (as before). `mailbox.email` is the
   alias when replies go out as one; `mailbox.name` is the alias's `display_name` for mail as an
   alias that has one (contracts/teams.md "Aliases"), else the address's `display_name`, else `name`.
@@ -156,7 +158,8 @@ Signatures, auto-replies, layouts and CSAT templates are sanitized with the desi
 
 ## Email design (per brand)
 
-Every email to a customer (replies, chat follow-ups, auto-replies, CSAT) is rendered in its
+Every email to a customer (replies, chat follow-ups, auto-replies, CSAT, the chat verification
+email and the customer portal's emails, contracts/customer-portal.md "Emails") is rendered in its
 brand's layout. A brand without one uses the default (plain, no logo, the previous message quoted).
 
 ```ts
@@ -175,6 +178,7 @@ type EmailTemplate = {
   subject: string;                  // csat only; "" = the default
   body_html: string;                // layout: the custom layout (mode custom); csat: the email body
   options: EmailLayoutOptions | {}; // layout only
+  rating: "numbers" | "emoji" | "emoji_3"; // csat only ("numbers" on a layout): the score buttons, below
   is_default: boolean;              // true when the brand has not changed it (the fields carry the default)
   updated_at: string | null;
 };
@@ -182,8 +186,14 @@ type EmailTemplate = {
 
 - Custom layouts are a whole email body with the slots `{{ content }}` (required), `{{ signature }}`
   and `{{ history }}`, plus any variable. opendesk adds the document around it.
-- The CSAT body must contain `{{ survey }}`, the five score buttons in the accent colour.
-  The default reads "How did {{ team.name }} do?" with the request's number and subject.
+- The CSAT body must contain `{{ survey }}`, the score buttons in the accent colour. `rating` sets
+  how they look: `numbers` (the default) is five buttons 1 to 5; `emoji` is five faces
+  (😞 🙁 😐 🙂 😍 for 1 to 5); `emoji_3` is three faces for the scores 1, 3 and 5. Faces are plain
+  text in a table cell, so they show without images, each with the score's words under it (the
+  survey page's `csat.scores`, in the brand's language, else the workspace's). Every button is a link
+  that records its score with one click, through the same survey link as before, so scores stay 1 to 5
+  in tickets, reports and the API. The plain-text part lists each score with its words and link
+  ("1 (Very poor): …"). The default reads "How did {{ team.name }} do?" with the request's number and subject.
 - Quoted history holds earlier public replies of the ticket (never notes), newest first, without
   their images. The quote line's `message.author` is who wrote one, `message.email` the address it
   was sent from (the customer's From, or the address a reply went out from; for a customer's message
@@ -194,17 +204,20 @@ type EmailTemplate = {
 Endpoints (backend-email):
 
 - `GET /v1/email-templates/{brand_id}` (viewer+) returns `{ layout: EmailTemplate, csat: EmailTemplate }`.
-- `PUT /v1/email-templates/{brand_id}/{kind}` (admin) saves `{ subject?, body_html?, options? }`;
+- `PUT /v1/email-templates/{brand_id}/{kind}` (admin) saves `{ subject?, body_html?, options?, rating? }` (`rating`: csat only);
   problems are `422`. Publishes `email_template.updated` `{ brand_id, kind }`.
 - `DELETE /v1/email-templates/{brand_id}/{kind}` (admin) goes back to the default; publishes the same event.
 - `POST /v1/templates/preview` (agent+) renders without saving:
-  `{ kind, body_html?, subject?, options?, brand_id?, team_id?, mailbox_id?, ticket_id? }` →
+  `{ kind, body_html?, subject?, options?, rating?, locale?, brand_id?, team_id?, mailbox_id?, ticket_id? }` →
   `{ subject, html, text, problems: { message: string; token: string }[] }`. `html` is the whole email
   as the customer would see it: a signature or auto-reply inside its brand's layout, a layout or
   CSAT email around sample content. Values come from `ticket_id` (a ticket the caller can see),
   else sample data, with the caller as the agent. Referenced ids must be the workspace's.
   `kind: "notice"` previews a message to many customers (contracts/api.md "Messages to many customers"): `body_html` is
   filled like a reply, `subject` is the email's subject as written (default "Your update"), and there is no history.
+  `rating` previews the CSAT score buttons in a style not saved yet. `kind: "portal_invite" | "portal_reset" |
+  "portal_password_changed"` previews a customer portal email in the brand's layout, in `locale` (else the brand's
+  language, else the workspace's), with a sample link (contracts/customer-portal.md "Emails").
 - `POST /v1/templates/test` (agent+) takes the same body and sends the rendered email to the caller's
   own login address through the platform mailer, subject prefixed `[Test]`. Limited to 10 an hour
   per user (`429`).
@@ -214,6 +227,10 @@ Ticket endpoints (backend-helpdesk; the ticket must be visible, `404` otherwise)
 - `GET /v1/tickets/{id}/variables?mailbox_id=&alias=` (agent+) → `{ values: Record<string, string>, signature_html: string }`:
   every variable's value for this ticket with the caller as the agent, and the signature their
   reply from `mailbox_id` (else the ticket's address) would carry.
+- `GET /v1/tickets/variables?mailbox_id=&team_id=` (agent+) → the same shape for a ticket not yet
+  written, which the new ticket form shows under the editor: the signature an email from `mailbox_id`
+  for `team_id` (else the address's team, as creating the ticket picks it) would carry. There is no ticket or customer yet, so `contact.*`, `company.*` and
+  `ticket.*` are empty. A private team's address, and a private team the caller is not in, are `404`.
 - `POST /v1/tickets/{id}/render` (agent+) `{ body_html, thread?: boolean }` → `{ body_html }`: filled
   and sanitized with the rich-text allowlist, for inserting saved replies. `thread` fills for a
   third-party thread: the ticket's brand, team and address and the caller, never the customer's or

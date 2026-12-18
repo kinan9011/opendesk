@@ -67,9 +67,16 @@ func ticketTools() []*tool {
 			Name: "get_ticket", Title: "Get a ticket", Scopes: []string{auth.ScopeTicketsRead}, ReadOnly: true, Idempotent: true,
 			Description: "Read one ticket: its fields, team, brand, the address the customer wrote to (received_at) and the one replies go out from " +
 				"(reply_from), SLA, labels and its thread as plain text, customer messages, team replies and internal notes " +
-				"(kind note) in order. Long threads keep the latest 50 messages.",
+				"(kind note) in order, each message with its attachments (id, filename, content_type, size_bytes; read one with get_attachment). " +
+				"Long threads keep the latest 50 messages.",
 			Schema: obj(map[string]any{"ticket": str(ticketArg)}, "ticket"),
 			Run:    getTicket,
+		},
+		{
+			Name: "get_attachment", Title: "Read a ticket attachment", Scopes: []string{auth.ScopeTicketsRead}, ReadOnly: true, Idempotent: true,
+			Description: getAttachmentDescription,
+			Schema:      obj(map[string]any{"attachment": str("The attachment's id, from the attachments of a message in get_ticket.")}, "attachment"),
+			Run:         getAttachment,
 		},
 		{
 			Name: "list_custom_fields", Title: "List custom fields", Scopes: []string{auth.ScopeTicketsRead}, ReadOnly: true, Idempotent: true,
@@ -102,10 +109,11 @@ func ticketTools() []*tool {
 			Name: "draft_reply", Title: "Draft a reply for the team", Scopes: []string{auth.ScopeTicketsWrite}, Idempotent: true,
 			Description: "Stage a reply on a ticket without sending it. Nothing reaches the customer: the draft appears in the composer of every " +
 				"teammate who opens the ticket, for one of them to review, edit and send as their own reply. Staging again replaces the draft; " +
-				"a reply going out clears it. Write the body in markdown, without a signature. Prefer this over reply_to_ticket when a person should check the answer first.",
+				"a reply going out clears it, and sends the files staged with it. Write the body in markdown, without a signature. Prefer this over reply_to_ticket when a person should check the answer first.",
 			Schema: obj(map[string]any{
-				"ticket": str(ticketArg),
-				"body":   strN("The draft reply, in markdown.", 1, maxBodyChars),
+				"ticket":         str(ticketArg),
+				"body":           strN("The draft reply, in markdown.", 1, maxBodyChars),
+				"attachment_ids": attachmentsArg,
 			}, "ticket", "body"),
 			Run: draftReply,
 		},
@@ -118,6 +126,20 @@ func ticketTools() []*tool {
 				"attachment_ids": attachmentsArg,
 			}, "ticket", "body"),
 			Run: addNote,
+		},
+		{
+			Name: "link_ticket", Title: "Link a ticket to something else", Scopes: []string{auth.ScopeTicketsWrite}, Idempotent: true,
+			Description: "Add a link on a ticket, so the team finds it from the ticket: to an issue, task or page in another tool (url), or to another ticket " +
+				"that belongs with it (to_ticket), for example an email and the call about it. Pass one of the two. Both tickets keep their own status, assignee " +
+				"and team and show each other. Linking the same URL or the same pair again returns the link that is there. Nothing in the other tool changes. " +
+				"get_ticket lists a ticket's links and linked tickets.",
+			Schema: obj(map[string]any{
+				"ticket":    str(ticketArg),
+				"url":       strN("The full https:// URL of an item in another tool.", 1, 2000),
+				"title":     strN("A short title for a URL link; the host is shown when left out.", 0, 300),
+				"to_ticket": str("Another ticket to link this one to instead of a URL: its number like #123, or its id."),
+			}, "ticket"),
+			Run: linkTicket,
 		},
 		{
 			Name: "update_ticket", Title: "Update a ticket", Scopes: []string{auth.ScopeTicketsWrite}, Destructive: true, Idempotent: true,
@@ -342,19 +364,15 @@ type apiMessage struct {
 			Name string `json:"name"`
 		} `json:"bot"`
 	} `json:"author"`
-	BodyText    string   `json:"body_text"`
-	FromEmail   string   `json:"from_email"`
-	FromName    string   `json:"from_name"`
-	To          []string `json:"to"`
-	Cc          []string `json:"cc"`
-	Attachments []struct {
-		Filename    string `json:"filename"`
-		ContentType string `json:"content_type"`
-		SizeBytes   int64  `json:"size_bytes"`
-	} `json:"attachments"`
-	DeliveryStatus string    `json:"delivery_status"`
-	AI             bool      `json:"ai"`
-	CreatedAt      time.Time `json:"created_at"`
+	BodyText       string          `json:"body_text"`
+	FromEmail      string          `json:"from_email"`
+	FromName       string          `json:"from_name"`
+	To             []string        `json:"to"`
+	Cc             []string        `json:"cc"`
+	Attachments    []apiAttachment `json:"attachments"`
+	DeliveryStatus string          `json:"delivery_status"`
+	AI             bool            `json:"ai"`
+	CreatedAt      time.Time       `json:"created_at"`
 	// A deleted message, or a note sent as a reply: a marker the model never reads.
 	DeletedAt     *time.Time `json:"deleted_at"`
 	SentAsReplyID *string    `json:"sent_as_reply_id"`
@@ -369,7 +387,7 @@ type outMessage struct {
 	Text        string    `json:"text"`
 	To          []string  `json:"to,omitempty"`
 	Cc          []string  `json:"cc,omitempty"`
-	Attachments []string  `json:"attachments,omitempty"`
+	Attachments []outFile `json:"attachments,omitempty"`
 	Delivery    string    `json:"delivery_status,omitempty"`
 	Truncated   bool      `json:"truncated,omitempty"`
 }
@@ -381,8 +399,68 @@ type outAuthor struct {
 	AI    bool   `json:"ai,omitempty"`
 }
 
+type apiLink struct {
+	ID                string  `json:"id"`
+	URL               string  `json:"url"`
+	Title             string  `json:"title"`
+	Provider          string  `json:"provider"`
+	ExternalState     *string `json:"external_state"`
+	ExternalStateName *string `json:"external_state_name"`
+}
+
+type outLink struct {
+	ID       string `json:"id"`
+	URL      string `json:"url"`
+	Title    string `json:"title"`
+	Provider string `json:"provider"`
+	State    string `json:"state,omitempty"`
+}
+
+func linkOut(l apiLink) outLink {
+	o := outLink{ID: l.ID, URL: l.URL, Title: l.Title, Provider: l.Provider}
+	switch {
+	case l.ExternalStateName != nil:
+		o.State = *l.ExternalStateName
+	case l.ExternalState != nil:
+		o.State = *l.ExternalState
+	}
+	return o
+}
+
+type apiRelation struct {
+	ID      string `json:"id"`
+	Related *struct {
+		ID      string `json:"id"`
+		Number  int64  `json:"number"`
+		Subject string `json:"subject"`
+		Status  string `json:"status"`
+	} `json:"related"`
+}
+
+type outRelated struct {
+	ID      string `json:"id"`
+	Number  int64  `json:"number"`
+	Subject string `json:"subject"`
+	Status  string `json:"status"`
+}
+
+type outRelation struct {
+	ID      string      `json:"id"`
+	Related *outRelated `json:"related"`
+}
+
+func relationOut(r apiRelation) outRelation {
+	o := outRelation{ID: r.ID}
+	if r.Related != nil {
+		o.Related = &outRelated{ID: r.Related.ID, Number: r.Related.Number, Subject: r.Related.Subject, Status: r.Related.Status}
+	}
+	return o
+}
+
 type threadOut struct {
 	Ticket          outTicket    `json:"ticket"`
+	Links           []outLink    `json:"links,omitempty"`
+	RelatedTickets  []outRelated `json:"related_tickets,omitempty"`
 	Messages        []outMessage `json:"messages"`
 	EarlierOmitted  int          `json:"earlier_messages_omitted,omitempty"`
 	TextBudgetSpent bool         `json:"text_truncated,omitempty"`
@@ -409,7 +487,27 @@ func getTicket(ctx context.Context, c *caller, raw json.RawMessage) (any, error)
 	if err := c.get(ctx, "/v1/tickets/"+t.ID+"/messages", nil, &msgs); err != nil {
 		return nil, err
 	}
+	var links struct {
+		Data []apiLink `json:"data"`
+	}
+	if err := c.get(ctx, "/v1/tickets/"+t.ID+"/links", nil, &links); err != nil {
+		return nil, err
+	}
+	var related struct {
+		Data []apiRelation `json:"data"`
+	}
+	if err := c.get(ctx, "/v1/tickets/"+t.ID+"/related", nil, &related); err != nil {
+		return nil, err
+	}
 	out := threadOut{Ticket: compactTicket(t, true), Messages: []outMessage{}}
+	for _, l := range links.Data {
+		out.Links = append(out.Links, linkOut(l))
+	}
+	for _, r := range related.Data {
+		if r.Related != nil {
+			out.RelatedTickets = append(out.RelatedTickets, *relationOut(r).Related)
+		}
+	}
 	c.name(ctx, &out.Ticket)
 	c.replyAddress(ctx, &out.Ticket)
 	// Deleted messages and notes sent as replies stay out, whoever asks (admins read
@@ -432,7 +530,7 @@ func getTicket(ctx context.Context, c *caller, raw json.RawMessage) (any, error)
 			}
 		}
 		for _, at := range m.Attachments {
-			om.Attachments = append(om.Attachments, at.Filename)
+			om.Attachments = append(om.Attachments, fileOut(at))
 		}
 		n := min(messageChars, budget)
 		text := strings.TrimSpace(m.BodyText)
@@ -617,8 +715,9 @@ type draftResult struct {
 
 func draftReply(ctx context.Context, c *caller, raw json.RawMessage) (any, error) {
 	a, err := decode[struct {
-		Ticket string `json:"ticket"`
-		Body   string `json:"body"`
+		Ticket        string   `json:"ticket"`
+		Body          string   `json:"body"`
+		AttachmentIDs []string `json:"attachment_ids"`
 	}](raw)
 	if err != nil {
 		return nil, err
@@ -631,13 +730,17 @@ func draftReply(ctx context.Context, c *caller, raw json.RawMessage) (any, error
 	if err != nil {
 		return nil, err
 	}
+	req := map[string]any{"body_html": html}
+	if err := setAttachments(req, a.AttachmentIDs); err != nil {
+		return nil, err
+	}
 	var d struct {
 		TicketID string `json:"ticket_id"`
 		By       struct {
 			Name string `json:"name"`
 		} `json:"by"`
 	}
-	if err := c.do(ctx, http.MethodPut, "/v1/tickets/"+ref+"/draft", nil, map[string]any{"body_html": html}, &d); err != nil {
+	if err := c.do(ctx, http.MethodPut, "/v1/tickets/"+ref+"/draft", nil, req, &d); err != nil {
 		return nil, err
 	}
 	out := draftResult{TicketID: d.TicketID, By: d.By.Name, Note: "staged, not sent; a teammate reviews and sends it from the ticket"}
@@ -657,6 +760,49 @@ func addNote(ctx context.Context, c *caller, raw json.RawMessage) (any, error) {
 		return nil, err
 	}
 	return postMessage(ctx, c, "note", newMessage{Ticket: a.Ticket, Body: a.Body, AttachmentIDs: a.AttachmentIDs})
+}
+
+func linkTicket(ctx context.Context, c *caller, raw json.RawMessage) (any, error) {
+	a, err := decode[struct {
+		Ticket   string `json:"ticket"`
+		URL      string `json:"url"`
+		Title    string `json:"title"`
+		ToTicket string `json:"to_ticket"`
+	}](raw)
+	if err != nil {
+		return nil, err
+	}
+	ref, err := ticketRef(a.Ticket)
+	if err != nil {
+		return nil, err
+	}
+	if (a.URL == "") == (a.ToTicket == "") {
+		return nil, invalid("pass either url or to_ticket")
+	}
+	if a.ToTicket != "" {
+		to, err := ticketRef(a.ToTicket)
+		if err != nil {
+			return nil, err
+		}
+		other, err := url.PathUnescape(to)
+		if err != nil {
+			return nil, invalid("to_ticket must be a ticket number like #123 or a ticket id")
+		}
+		var r apiRelation
+		if err := c.do(ctx, http.MethodPost, "/v1/tickets/"+ref+"/related", nil, map[string]any{"ticket_id": other}, &r); err != nil {
+			return nil, err
+		}
+		return relationOut(r), nil
+	}
+	req := map[string]any{"url": a.URL}
+	if a.Title != "" {
+		req["title"] = a.Title
+	}
+	var l apiLink
+	if err := c.do(ctx, http.MethodPost, "/v1/tickets/"+ref+"/links", nil, req, &l); err != nil {
+		return nil, err
+	}
+	return linkOut(l), nil
 }
 
 func cleanLabels(in []string) ([]string, error) {

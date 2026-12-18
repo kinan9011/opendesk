@@ -55,7 +55,7 @@ data class NotificationTicket(val id: String, val number: Int = 0, val subject: 
 /** The kinds of in-app notification (contracts/api.md `Notification.type`). */
 enum class NotificationKind(val raw: String) {
     Assigned("assigned"), NewTicket("new_ticket"), Mentioned("mentioned"), CustomerReplied("customer_replied"), SlaBreached("sla_breached"),
-    ScheduledReplyFailed("scheduled_reply_failed"), AiHandoff("ai_handoff"), AiCapReached("ai_cap_reached"), AiKeyFailed("ai_key_failed"),
+    ScheduledReplyFailed("scheduled_reply_failed"), ReplyNotDelivered("reply_not_delivered"), AiHandoff("ai_handoff"), AiCapReached("ai_cap_reached"), AiKeyFailed("ai_key_failed"),
     AiBalanceLow("ai_balance_low"), AiBalanceOut("ai_balance_out"), AutoRechargeFailed("auto_recharge_failed"), TeamJoined("team_joined"),
     ImportFinished("import_finished"), SupportChannelUnhealthy("support_channel_unhealthy"), ThreadReplied("thread_replied"),
     CollabAssigned("collab_assigned"), CollabMention("collab_mention"), WikiMention("wiki_mention"), WikiComment("wiki_comment"), WikiReminder("wiki_reminder");

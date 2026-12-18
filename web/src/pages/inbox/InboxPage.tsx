@@ -2,10 +2,11 @@ import { AddToSidebarButton } from "@/components/collab/AddToSidebar";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams, useRouter, useSearch, type NavigateOptions } from "@tanstack/react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { CircleCheck, CircleDashed, Clock, Inbox, Layers, ShieldAlert, User, Users } from "lucide-react";
+import { AlarmClock, CircleCheck, CircleDashed, Clock, Inbox, Layers, ShieldAlert, User, Users } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Team, Ticket, TicketStatus } from "@/lib/api/types";
+import { useInboxLayout } from "@/lib/inboxLayout";
 import { folderById, listQuery, teamQuery, type FolderId, type InboxSearch } from "@/lib/folders";
 import { q, qk } from "@/lib/queries";
 import { leavesList, nextInList, useNextTicketAfterSend } from "@/lib/nextTicket";
@@ -24,14 +25,14 @@ import { ResizeHandle } from "@/components/ui/resize-handle";
 import { toast } from "@/components/ui/toast";
 import { TicketRow, type QuickAction } from "@/components/tickets/TicketRow";
 import { BulkBar } from "@/components/tickets/BulkBar";
-import { ListToolbar, type InboxLayout } from "@/components/tickets/ListToolbar";
+import { ListToolbar } from "@/components/tickets/ListToolbar";
 import { TicketPreview } from "@/components/tickets/TicketPreview";
 import { SummaryStrip, loadedCounts, stripCounts } from "@/components/tickets/SummaryStrip";
-import { WaitingBanner, chatWait, useAgentOn } from "@/components/tickets/waiting";
+import { WaitingBanner, chatWait, useChatWaiting } from "@/components/tickets/waiting";
 import { useUpdateTicket } from "@/components/tickets/useTicketActions";
 import { intent } from "@/components/tickets/motion";
 import { focusField, missingForSolve, useDisplay, useTicketFields } from "@/components/tickets/fields";
-import { atLeast, useRole, useSession } from "@/lib/session";
+import { atLeast, useRole, useSession, useWorkspace } from "@/lib/session";
 import { paneCss, setLiveWidth, usePaneWidth } from "@/lib/panes";
 import { rememberSort } from "@/lib/listSort";
 import { useDocumentTitle } from "@/app/RootLayout";
@@ -51,13 +52,13 @@ const folderIcon: Record<FolderId, ReactNode> = {
   pending: <Clock />,
   solved: <CircleCheck />,
   spam: <ShieldAlert />,
+  snoozed: <AlarmClock />,
   all: <Layers />,
 };
 
 
-// Wide screens show the list beside a preview of the focused ticket.
-// Phones always get the stacked rows.
-const LAYOUT_KEY = "od-inbox-layout";
+// Wide screens show the list beside a preview of the focused ticket, unless the
+// person chose the list alone. Phones always get the stacked rows.
 function useMedia(query: string) {
   return useSyncExternalStore(
     (cb) => {
@@ -69,14 +70,6 @@ function useMedia(query: string) {
     () => false,
   );
 }
-function readLayout(): InboxLayout {
-  try {
-    return localStorage.getItem(LAYOUT_KEY) === "list" ? "list" : "split";
-  } catch {
-    return "split";
-  }
-}
-
 /** One soft highlight that glides between rows as the focus moves (j/k). */
 function FocusGlide({ listRef, id, active, rows }: { listRef: React.RefObject<HTMLDivElement | null>; id: string | undefined; active: boolean; rows: unknown }) {
   const reduce = useReducedMotion();
@@ -148,6 +141,7 @@ export default function InboxPage() {
   const { data: views } = useQuery(q.views());
   const { data: counts } = useQuery(q.counts());
   const me = useSession((s) => s.user);
+  const snoozeHides = useWorkspace()?.settings?.snooze_hides ?? false;
 
   const teamsCtx = useTeamsCtx();
   const folder = params.folder ? folderById(params.folder) : undefined;
@@ -161,8 +155,8 @@ export default function InboxPage() {
   const listKey = JSON.stringify(query);
   const teamCounts = teamId ? (teamId === "mine" ? counts?.my_teams : counts?.teams?.[teamId]) : undefined;
   const title = (folder ? tNav(folder.labelKey) : undefined) ?? (view && viewName(view)) ?? (teamId ? (teamId === "mine" ? tr("teams.myTeams") : (team?.name ?? tr("teams.team"))) : tr("list.view"));
-  // One ticket inbox (?mailbox=) counts its own folder; Solved, Spam and All are not counted per inbox.
-  const inboxCount = folder && search.mailbox && counts?.mailboxes && folder.id !== "solved" && folder.id !== "spam" && folder.id !== "all" ? (counts.mailboxes[search.mailbox]?.[folder.id] ?? 0) : undefined;
+  // One ticket inbox (?mailbox=) counts its own folder; Solved, Spam, Snoozed and All are not counted per inbox.
+  const inboxCount = folder && search.mailbox && counts?.mailboxes && folder.id !== "solved" && folder.id !== "spam" && folder.id !== "all" && folder.id !== "snoozed" ? (counts.mailboxes[search.mailbox]?.[folder.id] ?? 0) : undefined;
   const count = folder
     ? search.mailbox
       ? (inboxCount ?? null)
@@ -177,33 +171,24 @@ export default function InboxPage() {
   useDocumentTitle(params.ticketId ? null : title);
 
   const list = useInfiniteQuery(q.tickets(query));
-  const agentOn = useAgentOn();
-  // Unassigned in its default order puts visitors waiting in live chat first, longest
-  // wait first: they are on the page now, and email can wait a minute.
-  const pinChats = params.folder === "unassigned" && !search.sort;
+  const chat = useChatWaiting();
+  // Only chats with waiting alerts rise to the top of Unassigned, longest wait first.
+  const pinChats = chat.enabled && params.folder === "unassigned" && !search.sort;
   const tickets = useMemo(() => {
     const all = list.data?.pages.flatMap((p) => p.data) ?? [];
     if (!pinChats) return all;
     const now = Date.now();
-    const waits = new Map(all.map((t) => [t.id, chatWait(t, agentOn, now)]));
+    const waits = new Map(all.filter(chat.includes).map((t) => [t.id, chatWait(t, chat.agentOn, now)]));
     const waiting = all.filter((t) => waits.get(t.id)).sort((a, b) => waits.get(a.id)!.since - waits.get(b.id)!.since);
     return waiting.length ? [...waiting, ...all.filter((t) => !waits.get(t.id))] : all;
-  }, [list.data, pinChats, agentOn]);
+  }, [list.data, pinChats, chat]);
   const openId = params.ticketId;
   // Rows newer than this arrived live; they get a short tint.
   const shownAt = useMemo(() => Date.now(), [listKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const wide = useMedia("(min-width: 1280px)");
   const phone = useMedia("(max-width: 767px)");
-  const [layout, setLayoutState] = useState<InboxLayout>(readLayout);
-  const setLayout = (l: InboxLayout) => {
-    setLayoutState(l);
-    try {
-      localStorage.setItem(LAYOUT_KEY, l);
-    } catch {
-      /* storage unavailable */
-    }
-  };
+  const [layout, setLayout] = useInboxLayout();
   const previewing = !openId && wide && layout === "split" && tickets.length > 0;
   const split = !!openId || previewing;
   const compact = split || phone;
@@ -303,7 +288,7 @@ export default function InboxPage() {
   const onSent = (t: Ticket, status: TicketStatus, heldMs: number): boolean => {
     if (!nextAfterSend || !me || !tickets.some((x) => x.id === t.id)) return false;
     const teams = qc.getQueryData<Team[]>(qk.teams);
-    if (!leavesList(query, t, status, me.id, views, teams ? teamsOf(teams, me.id) : null)) return false;
+    if (!leavesList(query, t, status, me.id, views, teams ? teamsOf(teams, me.id) : null, snoozeHides)) return false;
     if (heldMs > 0) {
       leftHeld.current.add(t.id);
       setTimeout(() => leftHeld.current.delete(t.id), heldMs + 1000);
@@ -391,10 +376,11 @@ export default function InboxPage() {
       setTimeout(() => focusField(missing[0].key), 400);
       return;
     }
-    update.mutate({ id: t.id, patch: { status: done ? "open" : display.finish } });
-    toast.success(
-      done ? tr("toast.reopened", { number: t.number }) : display.finishWords.toast(t.number),
-      done ? undefined : { action: { label: tr("toast.undo"), onClick: () => update.mutate({ id: t.id, patch: { status: t.status } }) } },
+    update.mutateThen({ id: t.id, patch: { status: done ? "open" : display.finish } }, () =>
+      toast.success(
+        done ? tr("toast.reopened", { number: t.number }) : display.finishWords.toast(t.number),
+        done ? undefined : { action: { label: tr("toast.undo"), onClick: () => update.mutate({ id: t.id, patch: { status: t.status } }) } },
+      ),
     );
   }
   const quick = useCallback(
@@ -411,10 +397,11 @@ export default function InboxPage() {
         });
       } else if (a === "snooze") {
         const at = snoozeAt(SNOOZE_TOMORROW);
-        update.mutate({ id: t.id, patch: { snoozed_until: at.toISOString() } });
-        toast.success(tr("quick.snoozed", { number: t.number }), {
-          action: { label: tr("toast.undo"), onClick: () => update.mutate({ id: t.id, patch: { snoozed_until: t.snoozed_until } }) },
-        });
+        update.mutateThen({ id: t.id, patch: { snoozed_until: at.toISOString() } }, () =>
+          toast.success(tr("quick.snoozed", { number: t.number }), {
+            action: { label: tr("toast.undo"), onClick: () => update.mutate({ id: t.id, patch: { snoozed_until: t.snoozed_until } }) },
+          }),
+        );
       }
     },
     [canEdit, me, tickets, update, tr], // eslint-disable-line react-hooks/exhaustive-deps

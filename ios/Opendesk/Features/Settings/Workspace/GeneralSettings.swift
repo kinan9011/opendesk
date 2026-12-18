@@ -252,6 +252,21 @@ struct GeneralSettings: View {
                 AccountSegmented(options: undo, selection: $store.draft.undoSendChatSeconds) { $0 == 0 ? "Off" : "\($0)s" }
             }
             AccountDivider(tiles: false)
+            WSMenuRow(
+                title: "Waiting in chat",
+                subtitle: "Choose which chats show wait timers and trigger live alerts for the team. Assignment and regular ticket notifications stay the same.",
+                options: ChatWaitingAlerts.allCases,
+                selection: $store.draft.chatWaitingAlerts,
+                label: {
+                    switch $0 {
+                    case .all: "All chats"
+                    case .exceptHandoffs: "Except AI handoffs"
+                    case .off: "Off"
+                    }
+                },
+                disabled: !admin
+            )
+            AccountDivider(tiles: false)
             Button { editingSnooze = true } label: {
                 AccountRow(title: "Snooze options", subtitle: store.draft.snoozePresets.map(\.label).joined(separator: ", ")) {
                     AccountDisclosure(value: "\(store.draft.snoozePresets.count)")
@@ -563,6 +578,7 @@ final class GeneralSettingsStore {
         put("csat_enabled", d.csatEnabled, base.csatEnabled)
         put("undo_send_seconds", d.undoSendSeconds, base.undoSendSeconds)
         put("undo_send_chat_seconds", d.undoSendChatSeconds, base.undoSendChatSeconds)
+        put("chat_waiting_alerts", d.chatWaitingAlerts, base.chatWaitingAlerts)
         if !WSSnoozePreset.same(d.snoozePresets, base.snoozePresets) {
             // The defaults are stored as an empty list, so the workspace follows them if they change.
             let list = WSSnoozePreset.same(d.snoozePresets, WSSnoozePreset.defaults) ? [] : d.snoozePresets.map(\.cleaned)
@@ -670,7 +686,7 @@ extension Color {
     }
 }
 
-/// The times a ticket's snooze menu offers, in order (web `SnoozePresetsEditor`).
+/// The times the snooze menu offers on tickets and in Mail, in order (web `SnoozePresetsEditor`).
 struct WSSnoozeEditor: View {
     @Binding var presets: [WSSnoozePreset]
     var disabled = false
@@ -688,7 +704,7 @@ struct WSSnoozeEditor: View {
                     .onDelete(perform: disabled ? nil : { presets.remove(atOffsets: $0) })
                     .onMove(perform: disabled ? nil : { presets.move(fromOffsets: $0, toOffset: $1) })
                 } footer: {
-                    Text("The times a ticket\u{2019}s snooze menu offers, in this order, on each agent\u{2019}s own clock. Agents can still pick any other day and time.")
+                    Text("The times the snooze menu offers on tickets and in Mail, in this order, on each agent\u{2019}s own clock. Agents can still pick any other day and time.")
                 }
                 if !disabled {
                     Section {

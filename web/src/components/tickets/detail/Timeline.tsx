@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { AlarmClock, Hand, MousePointerClick, ShieldAlert, Sparkles, ArrowRightLeft, CircleDot, GitMerge, Link2, MailX, MessagesSquare, PencilLine, Star, Tag as TagIcon, TimerOff, Trash2, Undo2, Users, UserRound, Reply } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -19,6 +20,7 @@ import { isSeverity, pct } from "@/lib/decisions";
 import { MessageItem, type ThreadActions } from "./MessageItem";
 import { LiveAgentReply } from "./AgentReply";
 import { WhyPopover } from "./WhyPopover";
+import { ProcedureLog } from "./ProcedureLog";
 import { CallEntry } from "./CallEntry";
 import { latestMessageFloor, stickToBottom, type Stick } from "./stickToBottom";
 import { BotFace } from "@/components/bots/BotFace";
@@ -132,6 +134,10 @@ function describe(a: Activity, t: TFunction<"inbox">, { teams, members, tags, fi
       if (d.reason === "thread_replied") {
         // An answer in a third-party thread brought a waiting ticket back.
         return { icon: <MessagesSquare />, text: line("activity.statusThread") };
+      }
+      if (d.reason === "reply_not_delivered") {
+        // A reply that did not reach the customer brought the ticket back.
+        return { icon: <MailX />, hue: "red", text: line("activity.statusNotDelivered") };
       }
       if (d.reason === "sender_unverified") {
         // A reply that failed sender checks did not reopen the ticket.
@@ -280,6 +286,27 @@ function describe(a: Activity, t: TFunction<"inbox">, { teams, members, tags, fi
         ),
       };
     }
+    case "linked_ticket":
+    case "unlinked_ticket": {
+      const linked = a.type === "linked_ticket";
+      const number = typeof d.number === "number" ? d.number : null;
+      const id = typeof d.ticket_id === "string" ? d.ticket_id : null;
+      // The other ticket is in a private team the viewer may not see: it is not named.
+      if (number === null || !id) return { icon: <Link2 />, text: line(linked ? "activity.linkedTicketHidden" : "activity.unlinkedTicketHidden") };
+      const subject = typeof d.subject === "string" ? d.subject : "";
+      return {
+        icon: <Link2 />,
+        text: (
+          <span className="inline-flex min-w-0 items-center gap-1.5">
+            <span className="shrink-0">{line(linked ? "activity.linkedTicket" : "activity.unlinkedTicket")}</span>
+            <Link to="/inbox/$folder/{-$ticketId}" params={{ folder: "open", ticketId: id }} className="min-w-0 truncate font-medium text-fg-2 underline decoration-line-strong underline-offset-2 hover:text-fg">
+              #{number}
+              {subject && ` ${subject}`}
+            </Link>
+          </span>
+        ),
+      };
+    }
     case "csat_received":
       return {
         icon: <Star className={tone.amber.text} />,
@@ -366,6 +393,10 @@ function ActivityLine({ a }: { a: Activity }) {
       {a.type === "ai_skipped" && <SkippedWhy data={a.data} ollie={ollie} />}
       {ai && <DecisionMeta a={a} ollie={ollie} />}
       {a.type === "ai_handoff" && <HandoffWhy data={a.data} ollie={ollie} />}
+      {a.type === "ai_procedure_ran" && <ProcedureLog data={a.data} />}
+      {a.type !== "ai_procedure_ran" && a.data.via === "procedure" && typeof a.data.procedure_name === "string" && (
+        <span className="min-w-0 shrink truncate text-[11px] text-fg-4">{t("activity.viaProcedure", { name: a.data.procedure_name })}</span>
+      )}
       <span className="flex-1" />
       <Tooltip content={fullDate(a.created_at)}>
         <time dateTime={a.created_at} className="mono shrink-0 text-[10.5px] text-fg-4">

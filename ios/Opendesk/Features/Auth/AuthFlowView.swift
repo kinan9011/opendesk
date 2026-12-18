@@ -8,8 +8,8 @@ enum AuthRoute: Hashable {
     case link(token: String, email: String)
 }
 
-/// Sign-in: the server, then every way the server offers (OAuth providers,
-/// passkeys on Cloud, email and password), then 2FA or account linking. The
+/// Sign-in: the server, then every way the server offers (Sign in with Apple,
+/// OAuth providers, passkeys on Cloud, email and password), then 2FA or account linking. The
 /// signed-out screen runs the session's own flow; "Add another account" runs
 /// one of its own in a sheet (`flow.adding`), beside the accounts already in.
 struct AuthFlowView: View {
@@ -56,7 +56,6 @@ struct AuthFlowView: View {
 struct SignInView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(SignInFlow.self) private var flow
-    @Environment(\.colorScheme) private var colorScheme
     @Binding var path: [AuthRoute]
     @Binding var showServer: Bool
     var onClose: (() -> Void)?
@@ -67,16 +66,14 @@ struct SignInView: View {
     @State private var error: String?
     @State private var oauth = OAuthSignIn()
     @State private var passkey = PasskeySignIn()
-    /// The nonce of the Sign in with Apple sheet that is open.
-    @State private var appleNonce = ""
 
     private var config: AuthConfig? { flow.authConfig }
 
     @State private var emailOpen = false
 
-    /// Ways in besides email: Sign in with Apple, the server's providers, and passkeys on Cloud.
+    /// Ways in besides email: Apple, the server's providers, and passkeys on Cloud.
     private func hasChoices(_ config: AuthConfig) -> Bool {
-        config.native.appleSignIn || !config.providers.isEmpty || (config.passkeys && flow.instance.passkeysSupported)
+        config.appleSignInAvailable || !config.providers.isEmpty || (config.passkeys && flow.instance.passkeysSupported)
     }
 
     var body: some View {
@@ -149,7 +146,7 @@ struct SignInView: View {
 
             if !config.emailSignInAvailable, config.passwordLogin {
                 Notice(
-                    text: config.providers.isEmpty
+                    text: config.providers.isEmpty && !config.appleSignInAvailable
                         ? "This server checks sign-ins with a captcha the app can't show. Sign in on the web, or ask your admin to turn on App Attest."
                         : "Email sign-in needs the web on this server. Use one of the options above.",
                     tone: .amber,
@@ -183,20 +180,13 @@ struct SignInView: View {
 
     private func choices(_ config: AuthConfig) -> some View {
         VStack(spacing: 10) {
-            // Apple's own button, first and as large as the others (App Store guideline 4.8).
-            if config.native.appleSignIn {
-                SignInWithAppleButton(.continue) { request in
-                    appleNonce = AppleSignIn.makeNonce()
-                    AppleSignIn.prepare(request, nonce: appleNonce)
-                } onCompletion: { result in
-                    // Apple's own types stay here; only the token and the nonce go on.
-                    let credential = Result { try AppleSignIn.credential(from: result, nonce: appleNonce) }
-                    Task { await appleSignIn(credential) }
-                }
-                .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-                .frame(height: 50)
-                .disabled(busy != nil)
-                .opacity(busy == "apple" ? 0.5 : 1)
+            if config.appleSignInAvailable {
+                AppleSignInButton(
+                    disabled: busy != nil && busy != "apple",
+                    onBusy: { busy = $0 ? "apple" : nil },
+                    onOutcome: route,
+                    onError: { error = $0 }
+                )
             }
             ForEach(config.providers) { provider in
                 Button {
@@ -353,23 +343,6 @@ struct SignInView: View {
         }
     }
 
-    private func appleSignIn(_ result: Result<AppleSignIn.Credential, Error>) async {
-        guard busy == nil else { return }
-        busy = "apple"
-        error = nil
-        defer { busy = nil }
-        do {
-            let credential = try result.get()
-            let outcome = try await flow.appleSignIn(idToken: credential.idToken, nonce: credential.nonce, name: credential.name)
-            route(outcome)
-        } catch AppleSignIn.Failure.cancelled {
-            return
-        } catch {
-            Haptics.error()
-            self.error = error.userMessage
-        }
-    }
-
     private func passkeySignIn() async {
         guard busy == nil else { return }
         busy = "passkey"
@@ -419,6 +392,8 @@ struct ProviderGlyph: View {
             Image(systemName: "chevron.left.forwardslash.chevron.right").font(.system(size: 13, weight: .semibold))
         case "oidc":
             Image(systemName: "building.2").font(.system(size: 14))
+        case "apple":
+            Image(systemName: "apple.logo").font(.system(size: 15, weight: .medium))
         case "microsoft":
             Grid(horizontalSpacing: 1.5, verticalSpacing: 1.5) {
                 GridRow { Rectangle().fill(Color(hex: 0xF25022)); Rectangle().fill(Color(hex: 0x7FBA00)) }
@@ -545,6 +520,7 @@ struct RegisterView: View {
     @State private var email = ""
     @State private var password = ""
     @State private var busy = false
+    @State private var appleBusy = false
     @State private var error: String?
 
     private var passwordHint: String? {
@@ -556,6 +532,16 @@ struct RegisterView: View {
 
     var body: some View {
         AuthPage(title: "Create your account", subtitle: "Your team's inbox on \(flow.instance.displayHost).", painting: .meadow) {
+            if flow.authConfig?.appleSignInAvailable == true {
+                AppleSignInButton(
+                    label: .signUp,
+                    disabled: busy,
+                    onBusy: { appleBusy = $0 },
+                    onOutcome: route,
+                    onError: { error = $0 }
+                )
+                OrDivider()
+            }
             if flow.authConfig?.emailSignInAvailable == false {
                 Notice(text: "This server checks new accounts with a captcha the app can't show. Create your account on the web.", tone: .amber, symbol: "exclamationmark.triangle")
             }
@@ -578,7 +564,15 @@ struct RegisterView: View {
                 ButtonLabel(title: "Create account", busy: busy)
             }
             .buttonStyle(InkButtonStyle())
-            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || email.isEmpty || passwordHint != nil || busy)
+            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || email.isEmpty || passwordHint != nil || busy || appleBusy)
+        }
+    }
+
+    private func route(_ outcome: SignInOutcome) {
+        switch outcome {
+        case .signedIn: Haptics.success()
+        case let .mfa(token): path.append(.mfa(token: token))
+        case let .link(token, email): path.append(.link(token: token, email: email))
         }
     }
 

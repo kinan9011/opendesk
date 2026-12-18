@@ -2,7 +2,7 @@
 // tool lists, the service's sign-in (a redirect straight back to settings), and
 // ticket links. State lives in sessionStorage so the sign-in reload keeps it.
 
-import type { Integration, IntegrationProvider, IntegrationTool, Ticket, TicketLink } from "@/lib/api/types";
+import type { Integration, IntegrationActor, IntegrationProvider, IntegrationTool, Ticket, TicketLink, TicketRelation } from "@/lib/api/types";
 import { db, userRef, type WsData } from "../db";
 import { publish } from "../gateway";
 import { HttpError, del, forbidden, get, invalid, notFound, patch, post, respond, type Ctx } from "../router";
@@ -12,7 +12,7 @@ import { nowIso, uuid } from "../util";
 const linkBack = " Link it to this ticket when it is created.";
 
 const catalog: (IntegrationProvider & { hosts: string[] })[] = [
-  { key: "linear", name: "Linear", category: "issues", description: "Create and update issues, and look up projects and cycles.", url: "https://mcp.linear.app/mcp", auth: "oauth", hosts: ["linear.app"],
+  { key: "linear", name: "Linear", category: "issues", description: "Create and update issues, and look up projects and cycles.", url: "https://mcp.linear.app/mcp", auth: "oauth", hosts: ["linear.app"], app_actor: true,
     starters: [
       { label: "Create a Linear issue", prompt: "Create a Linear issue from this ticket: a short title, what the customer reported, steps to reproduce if known, and the impact." + linkBack },
       { label: "Find related Linear issues", prompt: "Search Linear for issues related to this ticket and tell me if one already covers it." },
@@ -95,7 +95,8 @@ const defaultTools = [tool("search", "Search", "Search the service.", true), too
 
 // ─── State ─────────────────────────────────────────────────────────────────
 
-type State = { integrations: Integration[]; links: TicketLink[] };
+type Pair = { id: string; a: string; b: string; created_by: string; created_at: string };
+type State = { integrations: Integration[]; links: TicketLink[]; pairs: Pair[] };
 const KEY = "od-mock-integrations";
 const state = new Map<string, State>();
 
@@ -116,8 +117,8 @@ function save() {
 
 function seedState(ws: WsData): State {
   const at = new Date(Date.now() - 6 * 86_400_000).toISOString();
-  const linear = connection("linear", "oauth", at);
-  const st: State = { integrations: [linear], links: [] };
+  const linear = connection("linear", "oauth", at, undefined, "app");
+  const st: State = { integrations: [linear], links: [], pairs: [] };
   const t = ws.tickets.find((x) => !ws.deletedTickets.has(x.id) && x.status === "open" && /bug|error|crash|broken|fail/i.test(x.subject));
   if (t) st.links.push({ id: uuid(), ticket_id: t.id, integration_id: linear.id, provider: "linear", url: `https://linear.app/margin/issue/FN-${t.number - 940}`, title: "Crash when opening shared notebooks on iOS", external_id: `FN-${t.number - 940}`, external_state: "in_progress", external_state_name: "In Progress", synced_at: at, actor_type: "ai", created_by: db.meId, created_at: at });
   return st;
@@ -128,12 +129,24 @@ export function stateOf(ws: WsData): State {
   let st = state.get(id);
   if (!st) {
     st = load()[id] ?? seedState(ws);
+    st.pairs ??= [];
     state.set(id, st);
   }
   return st;
 }
 
-function connection(key: string, auth: Integration["auth_type"], at = nowIso(), custom?: { url: string; name: string }): Integration {
+// A Linear connection acting as the app also has opendesk's own two (contracts/integrations.md "Acting as the app").
+const linearAppTools = [
+  tool("opendesk_create_issue", "Create issue as the AI agent", "Create a Linear issue shown as created by the workspace's AI agent, with its name and picture.", false),
+  tool("opendesk_comment_on_issue", "Comment on an issue as the AI agent", "Comment on a Linear issue, shown as written by the workspace's AI agent.", false),
+];
+
+function toolsOf(key: string, actor: IntegrationActor): IntegrationTool[] {
+  const own = key === "linear" && actor === "app" ? linearAppTools : [];
+  return [...(toolsFor[key] ?? defaultTools), ...own].map((x) => ({ ...x }));
+}
+
+function connection(key: string, auth: Integration["auth_type"], at = nowIso(), custom?: { url: string; name: string }, actor: IntegrationActor = "user"): Integration {
   const p = catalog.find((x) => x.key === key);
   const url = custom?.url ?? p?.url ?? "";
   return {
@@ -144,10 +157,11 @@ function connection(key: string, auth: Integration["auth_type"], at = nowIso(), 
     url: p ? url : undefined,
     icon_url: null,
     auth_type: auth,
+    actor,
     status: "connected",
     enabled: true,
     last_error: "",
-    tools: (toolsFor[key] ?? defaultTools).map((x) => ({ ...x })),
+    tools: toolsOf(key, actor),
     starters: p?.starters ?? [],
     synced_at: at,
     created_at: at,
@@ -190,6 +204,11 @@ export function linkTicket(ws: WsData, t: Ticket, x: Integration | null, url: st
   return l;
 }
 
+function relationOf(ws: WsData, pair: Pair, from: string): TicketRelation {
+  const other = findTicket(ws, pair.a === from ? pair.b : pair.a);
+  return { id: pair.id, ticket_id: from, related: other ? { id: other.id, number: other.number, subject: other.subject, status: other.status, channel: other.channel } : null, actor_type: "user", created_by: pair.created_by, created_at: pair.created_at };
+}
+
 export function registerIntegrations() {
   get("/v1/integrations/catalog", () => ({ data: catalog.map(({ hosts: _h, ...p }) => p) }));
   get("/v1/integrations", (ctx) => ({ data: stateOf(ctx.ws).integrations }));
@@ -204,7 +223,9 @@ export function registerIntegrations() {
     if (p) {
       if (p.auth === "token" && !String(ctx.body.token ?? "").trim()) throw invalid("Paste the access token.");
       if (p.auth === "token" && String(ctx.body.token).trim().length < 8) throw new HttpError(422, "integration_failed", "Couldn't connect: the server refused access (401). Check the token.");
-      x = connection(key, p.auth);
+      const actor = (ctx.body.actor as IntegrationActor | undefined) ?? (p.app_actor ? "app" : "user");
+      if (actor === "app" && !p.app_actor) throw new HttpError(422, "invalid_actor", "This integration can't act as the app on this instance.");
+      x = connection(key, p.auth, nowIso(), undefined, actor);
     } else if (key === "custom") {
       const raw = String(ctx.body.url ?? "").trim();
       let u: URL;
@@ -241,6 +262,9 @@ export function registerIntegrations() {
     admin(ctx.ws);
     const x = find(ctx);
     if (x.auth_type !== "oauth") throw invalid("This integration signs in with a token. Update the token instead.");
+    const actor = ctx.body?.actor as IntegrationActor | undefined;
+    if (actor === "app" && !catalog.find((p) => p.key === x.provider)?.app_actor) throw new HttpError(422, "invalid_actor", "This integration can't act as the app on this instance.");
+    if (actor) x.actor = actor;
     finishSignIn(ctx.ws, x);
     return { integration: x, authorize_url: `/settings/integrations?connected=${x.id}` };
   });
@@ -311,6 +335,41 @@ export function registerIntegrations() {
     const x = stateOf(ctx.ws).integrations.find((i) => i.id === ctx.body.integration_id) ?? null;
     return respond(201, linkTicket(ctx.ws, t, x, url, String(ctx.body.title ?? "").trim().slice(0, 300), "user"));
   });
+  get("/v1/tickets/:id/related", (ctx) => {
+    const t = findTicket(ctx.ws, ctx.params.id);
+    if (!t) throw notFound("Ticket");
+    return { data: stateOf(ctx.ws).pairs.filter((p) => p.a === t.id || p.b === t.id).map((p) => relationOf(ctx.ws, p, t.id)) };
+  });
+  post("/v1/tickets/:id/related", (ctx) => {
+    const t = findTicket(ctx.ws, ctx.params.id);
+    const other = findTicket(ctx.ws, String(ctx.body.ticket_id ?? ""));
+    if (!t || !other) throw notFound("Ticket");
+    if (t.id === other.id) throw invalid("a ticket cannot be linked to itself");
+    const st = stateOf(ctx.ws);
+    let pair = st.pairs.find((p) => (p.a === t.id && p.b === other.id) || (p.a === other.id && p.b === t.id));
+    if (!pair) {
+      pair = { id: uuid(), a: t.id, b: other.id, created_by: db.meId, created_at: nowIso() };
+      st.pairs.push(pair);
+      save();
+      for (const x of [t, other]) publish(ctx.ws, "ticket_relation.created", { ticket_id: x.id, relation_id: pair.id });
+      addActivity(ctx.ws, t, "linked_ticket", { relation_id: pair.id, ticket_id: other.id, number: other.number, subject: other.subject }, userRef(db.meId));
+      addActivity(ctx.ws, other, "linked_ticket", { relation_id: pair.id, ticket_id: t.id, number: t.number, subject: t.subject }, userRef(db.meId));
+    }
+    return respond(201, relationOf(ctx.ws, pair, t.id));
+  });
+  del("/v1/tickets/:id/related/:relationId", (ctx) => {
+    const st = stateOf(ctx.ws);
+    const t = findTicket(ctx.ws, ctx.params.id);
+    const pair = st.pairs.find((p) => p.id === ctx.params.relationId && (p.a === ctx.params.id || p.b === ctx.params.id));
+    if (!t || !pair) throw notFound("Link");
+    const other = findTicket(ctx.ws, pair.a === t.id ? pair.b : pair.a);
+    st.pairs = st.pairs.filter((p) => p !== pair);
+    save();
+    for (const x of [t, other]) if (x) publish(ctx.ws, "ticket_relation.deleted", { ticket_id: x.id, relation_id: pair.id });
+    addActivity(ctx.ws, t, "unlinked_ticket", { relation_id: pair.id, ticket_id: other?.id ?? null, number: other?.number ?? null, subject: other?.subject ?? null }, userRef(db.meId));
+    if (other) addActivity(ctx.ws, other, "unlinked_ticket", { relation_id: pair.id, ticket_id: t.id, number: t.number, subject: t.subject }, userRef(db.meId));
+    return respond(204);
+  });
   del("/v1/tickets/:id/links/:linkId", (ctx) => {
     const st = stateOf(ctx.ws);
     const l = st.links.find((x) => x.id === ctx.params.linkId && x.ticket_id === ctx.params.id);
@@ -327,7 +386,7 @@ export function registerIntegrations() {
 function finishSignIn(ws: WsData, x: Integration) {
   x.status = "connected";
   x.last_error = "";
-  x.tools = (toolsFor[x.provider] ?? defaultTools).map((t) => ({ ...t }));
+  x.tools = toolsOf(x.provider, x.actor ?? "user");
   x.synced_at = nowIso();
   save();
   publish(ws, "integration.updated", { integration: x });

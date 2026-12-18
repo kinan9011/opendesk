@@ -18,6 +18,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/useopendesk/opendesk/internal/crypto"
 )
 
 // MinAuthSecretLength is the hard floor for AUTH_SECRET; the realtime gateway enforces the same.
@@ -183,9 +185,6 @@ type Config struct {
 	// proofs on; AppAttestDevelopment also accepts development-environment keys.
 	AppAttestAppIDs      []string
 	AppAttestDevelopment bool
-	// AppleSignInClientIDs are the bundle ids (a token's `aud`) whose "Sign in with Apple"
-	// identity tokens are accepted from the iPhone app. Empty turns it off.
-	AppleSignInClientIDs []string
 	// APNs token auth. With a key this instance pushes to iPhones itself (push = direct).
 	APNsKey    string // the .p8 key, PEM or base64
 	APNsKeyID  string
@@ -194,6 +193,15 @@ type Config struct {
 	// FCMServiceAccount is a Firebase service account key (JSON, or base64 of it). With it
 	// this instance pushes to Android phones itself (Android push = direct).
 	FCMServiceAccount string
+	// Sign in with Apple (contracts/api.md "Sign in with Apple"). AppleBundleIDs are the app
+	// bundle ids whose identity tokens POST /v1/auth/apple/native accepts; AppleServicesID is
+	// the web flow's client id. The key (team id, key id, .p8) signs the client secret that
+	// redeems codes and revokes tokens.
+	AppleBundleIDs  []string
+	AppleServicesID string
+	AppleTeamID     string
+	AppleKeyID      string
+	AppleKey        string // the .p8 key, PEM or base64
 	// PushRelayURL is the relay origin used without an APNs key or FCM account (push = relay).
 	PushRelayURL string
 	// PushRelayServe serves /v1/push/relay/* for other instances (needs an APNs key or an
@@ -420,6 +428,10 @@ type NotifyEmail struct {
 	InstancePerMinute int
 	// ActiveWindow: emails wait while the person was active in the app this recently.
 	ActiveWindow time.Duration
+	// ThreadSubject gives every email about one ticket the subject "#<number>: <subject>",
+	// with what happened in the sender's display name, so clients that match subjects
+	// (Gmail) thread them per ticket.
+	ThreadSubject bool
 }
 
 // NotifyEmailDefaults are the pacing defaults: strict for opendesk Cloud, relaxed for
@@ -461,6 +473,7 @@ func loadNotifyEmail(billing bool) (NotifyEmail, error) {
 	n.PerDay = envInt("NOTIFY_EMAIL_PER_DAY", n.PerDay)
 	n.InstancePerMinute = envInt("NOTIFY_EMAIL_INSTANCE_PER_MINUTE", n.InstancePerMinute)
 	n.ActiveWindow = envDuration("NOTIFY_EMAIL_ACTIVE_WINDOW", n.ActiveWindow)
+	n.ThreadSubject = envBool("NOTIFY_EMAIL_THREAD_SUBJECT", false)
 	return n, n.Validate()
 }
 
@@ -553,12 +566,16 @@ func Load() (*Config, error) {
 
 		AppAttestAppIDs:      envList("APP_ATTEST_APP_IDS"),
 		AppAttestDevelopment: envBool("APP_ATTEST_DEVELOPMENT", false),
-		AppleSignInClientIDs: envList("APPLE_SIGNIN_CLIENT_IDS"),
 		APNsKey:              os.Getenv("APNS_KEY"),
 		APNsKeyID:            env("APNS_KEY_ID", ""),
 		APNsTeamID:           env("APNS_TEAM_ID", ""),
 		APNsTopic:            env("APNS_TOPIC", "de.swovo.opendesk"),
 		FCMServiceAccount:    strings.TrimSpace(os.Getenv("FCM_SERVICE_ACCOUNT")),
+		AppleBundleIDs:       envList("APPLE_BUNDLE_IDS"),
+		AppleServicesID:      env("APPLE_SERVICES_ID", ""),
+		AppleTeamID:          env("APPLE_TEAM_ID", ""),
+		AppleKeyID:           env("APPLE_KEY_ID", ""),
+		AppleKey:             os.Getenv("APPLE_KEY"),
 		PushRelayURL:         strings.TrimRight(env("PUSH_RELAY_URL", ""), "/"),
 		PushRelayServe:       envBool("PUSH_RELAY_SERVE", false),
 		PosthogKey:           env("POSTHOG_KEY", ""),
@@ -825,6 +842,17 @@ func Load() (*Config, error) {
 	}
 	if (c.APNsKey != "" || c.APNsKeyID != "" || c.APNsTeamID != "") && (strings.TrimSpace(c.APNsKey) == "" || c.APNsKeyID == "" || c.APNsTeamID == "") {
 		return nil, errors.New("APNS_KEY, APNS_KEY_ID and APNS_TEAM_ID are required together")
+	}
+	if c.AppleKey != "" || c.AppleKeyID != "" || c.AppleTeamID != "" {
+		if c.AppleKeyID == "" || c.AppleTeamID == "" {
+			return nil, errors.New("APPLE_KEY, APPLE_KEY_ID and APPLE_TEAM_ID are required together")
+		}
+		if _, err := crypto.ParseP8("APPLE_KEY", c.AppleKey); err != nil {
+			return nil, err
+		}
+	}
+	if c.AppleServicesID != "" && c.AppleKey == "" {
+		return nil, errors.New("APPLE_SERVICES_ID needs the Sign in with Apple key (APPLE_KEY, APPLE_KEY_ID, APPLE_TEAM_ID)")
 	}
 	if c.PushRelayServe && c.APNsKey == "" && c.FCMServiceAccount == "" {
 		return nil, errors.New("PUSH_RELAY_SERVE needs an APNs key (APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID) or an FCM account (FCM_SERVICE_ACCOUNT)")

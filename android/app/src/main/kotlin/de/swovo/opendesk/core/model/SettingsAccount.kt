@@ -64,7 +64,7 @@ fun NotificationTypePrefs.with(channel: NotifChannel, value: Boolean): Notificat
 object NotificationTypeNames {
     private val names = mapOf(
         "assigned" to "Assigned to you", "mentioned" to "Mentioned", "sla_breached" to "SLA breached", "new_ticket" to "New unassigned ticket",
-        "customer_replied" to "Customer replied", "thread_replied" to "Side conversation answered", "scheduled_reply_failed" to "Scheduled reply failed",
+        "customer_replied" to "Customer replied", "thread_replied" to "Side conversation answered", "scheduled_reply_failed" to "Scheduled reply failed", "reply_not_delivered" to "Replies not delivered",
         "ai_handoff" to "AI handed a ticket over", "team_joined" to "Joined a team", "ai_cap_reached" to "AI monthly cap reached", "ai_key_failed" to "AI key failed",
         "ai_balance_low" to "AI balance low", "ai_balance_out" to "AI balance used up", "auto_recharge_failed" to "Auto-recharge failed", "import_finished" to "Import finished",
         "support_channel_unhealthy" to "Support channel unhealthy", "collab_assigned" to "Mail conversation assigned", "collab_mention" to "Mentioned in mail",

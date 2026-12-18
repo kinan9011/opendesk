@@ -10,6 +10,8 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -40,6 +42,10 @@ type Tool struct {
 	ReadOnly, Destructive    bool
 	Policy                   string // "auto" | "confirm"
 	VerifiedOnly             bool
+	// MessagesCustomer marks a tool that can write to the instance's own customers: a tool
+	// of opendesk's MCP server on this instance that is not read-only (it replies to and
+	// creates tickets). The playground never runs it (contracts/agent.md "Playground").
+	MessagesCustomer bool
 }
 
 // Result is a tool's output: its text content, truncated to MaxOutput characters.
@@ -84,6 +90,8 @@ type Registry struct {
 	mu    sync.Mutex
 	conns map[uuid.UUID]*conn
 	dials map[uuid.UUID]*sync.Mutex
+	// outages are the servers' current outages, for the retries of a tool call.
+	outages *outages
 }
 
 var (
@@ -106,7 +114,8 @@ func For(d *deps.Deps) *Registry {
 }
 
 func newRegistry(d *deps.Deps, dev bool) *Registry {
-	r := &Registry{d: d, now: time.Now, conns: map[uuid.UUID]*conn{}, dials: map[uuid.UUID]*sync.Mutex{}}
+	r := &Registry{d: d, now: time.Now, conns: map[uuid.UUID]*conn{}, dials: map[uuid.UUID]*sync.Mutex{},
+		outages: newOutages()}
 	r.setDev(dev)
 	return r
 }
@@ -152,15 +161,31 @@ func (r *Registry) Tools(ctx context.Context, wid uuid.UUID, verified bool) ([]T
 			}
 			out = append(out, Tool{ServerID: s.ID, ServerSlug: s.Slug, ServerName: s.Name, Name: t.Name, Title: t.Title,
 				Description: t.Description, InputSchema: t.InputSchema, ReadOnly: t.ReadOnly, Destructive: t.Destructive,
-				Policy: st.Policy, VerifiedOnly: st.VerifiedOnly})
+				Policy: st.Policy, VerifiedOnly: st.VerifiedOnly, MessagesCustomer: !t.ReadOnly && r.ownInstance(s.URL)})
 		}
 	}
 	return out, nil
 }
 
+// ownInstance reports a server URL on this instance's own API or app host: opendesk's
+// MCP server, which reaches the workspace's tickets and customers.
+func (r *Registry) ownInstance(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || r.d.Cfg == nil {
+		return false
+	}
+	for _, base := range []string{r.d.Cfg.APIURL, r.d.Cfg.AppURL} {
+		if b, err := url.Parse(base); err == nil && b.Host != "" && strings.EqualFold(b.Host, u.Host) {
+			return true
+		}
+	}
+	return false
+}
+
 // Call runs one enabled tool with _meta {"opendesk/visitor": ..., "opendesk/workspace":
 // {id, name}}. Output text is truncated to MaxOutput characters. A tool that reports a
-// failure is a Result with IsError; err is for a server that cannot be used.
+// failure is a Result with IsError; err is for a server that cannot be used. A server that
+// is briefly unreachable is tried again after a short wait (callWithRetry).
 func (r *Registry) Call(ctx context.Context, wid, serverID uuid.UUID, tool string, args json.RawMessage, v Visitor) (Result, error) {
 	s, err := loadServer(ctx, r.d.DB.Pool, wid, serverID)
 	if err != nil {
@@ -180,7 +205,7 @@ func (r *Registry) Call(ctx context.Context, wid, serverID uuid.UUID, tool strin
 	if !st.Enabled || (st.VerifiedOnly && !v.Verified) {
 		return Result{}, ErrToolDenied
 	}
-	return r.call(ctx, s, tool, args, v)
+	return r.callWithRetry(ctx, s, tool, args, v)
 }
 
 // Register adds the MCP connection routes.

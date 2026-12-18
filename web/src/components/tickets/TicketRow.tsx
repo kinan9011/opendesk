@@ -8,7 +8,7 @@ import { relLong, relShort, fullDate } from "@/lib/format";
 import { ease } from "@/lib/motion";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tooltip } from "@/components/ui/tooltip";
-import { ChannelIcon, channelLabel, PriorityIcon, SeverityChip, severityLabel, SlaPill, slaState, StatusIcon } from "./bits";
+import { ChannelIcon, channelLabel, PriorityIcon, SeverityChip, severityLabel, SlaPill, slaAtRisk, slaState, StatusIcon } from "./bits";
 import { useDisplay } from "./fields";
 import { SetByOllie, useOllieNote } from "./ollie";
 import { aiDecisions } from "@/lib/decisions";
@@ -21,6 +21,7 @@ import { LiveChatBadge, NewCount, UrgentEdge, WaitPill, urgentWash, useChatWait,
 import { TicketTeamChips, useTeamsCtx } from "./teams";
 import { requesterLabel } from "./requester";
 import { browserClick } from "@/lib/links";
+import { AIWorkingMark } from "./AIWorking";
 
 export type QuickAction = "assign" | "snooze" | "solve";
 
@@ -55,8 +56,7 @@ export function awaitingReply(t: Ticket) {
 
 /** SLA only when it matters: due soon or breached. On track says nothing. */
 function SlaIfAtRisk({ ticket }: { ticket: Ticket }) {
-  const s = slaState(ticket);
-  if (!s || s.state === "on_track") return null;
+  if (!slaAtRisk(slaState(ticket))) return null;
   return <SlaPill ticket={ticket} />;
 }
 
@@ -141,9 +141,9 @@ const Row = forwardRef<HTMLAnchorElement, RowProps>(function TicketRow(
   const display = useDisplay();
   const note = useOllieNote();
   const teams = useTeamsCtx();
-  const wait = useChatWait(t);
+  const { wait, alert } = useChatWait(t);
   // A visitor waiting in live chat with nobody on it: the row washes red.
-  const urgent = wait?.state === "urgent" && !t.assignee;
+  const urgent = alert?.state === "urgent" && !t.assignee;
   const unread = awaitingReply(t) || !!wait;
   // A waiting visitor's row says what it is about and how much they wrote; other rows
   // show the count once it is more than one message.
@@ -165,7 +165,7 @@ const Row = forwardRef<HTMLAnchorElement, RowProps>(function TicketRow(
   const named = !hideAssignee && assigneeMode === "name";
   const assignee = !hideAssignee && assigneeMode !== "none" && t.assignee;
   // A handled chat's wait pill already says who is on it: the live mark keeps to its avatars.
-  const handledLive = wait?.handler?.how === "viewing" || wait?.handler?.how === "replying";
+  const handledLive = alert?.handler?.how === "viewing" || alert?.handler?.how === "replying";
   const motionProps = rowMotion(reduced);
   const initial = fresh && !reduced ? { ...motionProps.initial, backgroundColor: "var(--tone-blue-soft)" } : motionProps.initial;
   const animate = fresh && !reduced ? { ...motionProps.animate, backgroundColor: "rgba(0,0,0,0)" } : motionProps.animate;
@@ -330,6 +330,7 @@ const Row = forwardRef<HTMLAnchorElement, RowProps>(function TicketRow(
               {channel}
               <TicketTeamChips t={t} ctx={teams} plain className="ml-0.5 shrink" />
               <Viewers ticketId={t.id} bare />
+              <AIWorkingMark ticket={t} />
               <span className="flex-1" />
               {end}
             </div>
@@ -347,7 +348,7 @@ const Row = forwardRef<HTMLAnchorElement, RowProps>(function TicketRow(
               </span>
               {received}
               <NewCount count={newCount} urgent={urgent} />
-              {wait ? <WaitPill wait={wait} compact /> : <SlaIfAtRisk ticket={t} />}
+              {alert ? <WaitPill wait={alert} compact /> : <SlaIfAtRisk ticket={t} />}
             </div>
             {lastNote && <NoteLine note={lastNote} />}
           </div>
@@ -376,8 +377,9 @@ const Row = forwardRef<HTMLAnchorElement, RowProps>(function TicketRow(
             {wait && <Labels labels={t.tags} className="shrink-0" />}
             {chips}
             <Viewers ticketId={t.id} bare={handledLive} />
+            <AIWorkingMark ticket={t} />
             <NewCount count={newCount} urgent={urgent} />
-            {wait ? <WaitPill wait={wait} /> : <SlaIfAtRisk ticket={t} />}
+            {alert ? <WaitPill wait={alert} /> : <SlaIfAtRisk ticket={t} />}
             {lastNote && <NoteMark note={lastNote} />}
             <span className={cn("min-w-0 flex-1 truncate text-[12.5px]", urgent ? "text-fg-3" : "text-fg-4")} data-ph-mask>
               {botLast && <span className="font-medium text-tone-violet">{tr("waiting.botSaid", { name: bot })} </span>}

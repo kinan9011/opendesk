@@ -29,7 +29,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirm } from "@/components/ui/confirm";
 import { toast } from "@/components/ui/toast";
 import { copyText } from "@/components/ui/copy-button";
-import { ChannelIcon, channelLabel, PriorityPill, SeverityChip, severityLabel, severityOrder, SlaPill, slaState, StatusPill, TicketNumber } from "../bits";
+import { ChannelIcon, channelLabel, PriorityPill, SeverityChip, severityLabel, severityOrder, SlaPill, slaAtRisk, slaState, StatusPill, TicketNumber } from "../bits";
 import { useOllieNote } from "../ollie";
 import { aiDecisions } from "@/lib/decisions";
 import type { Message, Thread, Ticket, TicketStatus } from "@/lib/api/types";
@@ -54,6 +54,7 @@ import { SnoozeMenu } from "./SnoozeMenu";
 import { readPanel, savePanel } from "./panel";
 import { useVisitorPresence, VisitorPresenceBar } from "./VisitorPresence";
 import { useChatVerification } from "@/components/contacts/VerificationBadge";
+import { AIWorkingLine } from "../AIWorking";
 
 const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 
@@ -228,15 +229,16 @@ export default function TicketDetail({
       toast.error(tr("fields.fill", { name: missing.map((f) => f.name).join(", ") }));
       return;
     }
-    update.mutate({ id: t.id, patch: { status: solved ? "open" : display.finish } });
-    toast.success(
-      solved ? tr("toast.reopened", { number: t.number }) : finish.toast(t.number),
-      solved ? undefined : { action: { label: tr("toast.undo"), onClick: () => update.mutate({ id: t.id, patch: { status: t.status } }) } },
-    );
-    if (solved) return;
-    // A short check burst on the button, then on to the next ticket.
-    setBurst((n) => n + 1);
-    if (onNext) setTimeout(onNext, reduced ? 0 : 520);
+    update.mutateThen({ id: t.id, patch: { status: solved ? "open" : display.finish } }, () => {
+      toast.success(
+        solved ? tr("toast.reopened", { number: t.number }) : finish.toast(t.number),
+        solved ? undefined : { action: { label: tr("toast.undo"), onClick: () => update.mutate({ id: t.id, patch: { status: t.status } }) } },
+      );
+      if (solved) return;
+      // A short check burst on the button, then on to the next ticket.
+      setBurst((n) => n + 1);
+      if (onNext) setTimeout(onNext, reduced ? 0 : 520);
+    });
   };
   // A finish the server will refuse for an empty required field: the reply fails here, in view.
   const refused = (status: TicketStatus) => !!t && (status === "solved" || status === "closed") && missingForSolve(ticketFields, t).length > 0;
@@ -420,11 +422,12 @@ export default function TicketDetail({
             <SnoozeMenu
               open={snoozeOpen}
               onOpenChange={setSnoozeOpen}
-              onSnooze={(at) => {
-                update.mutate({ id: t.id, patch: { snoozed_until: at.toISOString(), status: "on_hold" } });
-                toast.success(tr("toast.snoozed"));
-                if (onNext) onNext();
-              }}
+              onSnooze={(at) =>
+                update.mutateThen({ id: t.id, patch: { snoozed_until: at.toISOString(), status: "on_hold" } }, () => {
+                  toast.success(tr("toast.snoozed"));
+                  if (onNext) onNext();
+                })
+              }
             />
               </>
             )}
@@ -512,6 +515,7 @@ export default function TicketDetail({
             threadActions={threadActions}
             visitorReadAt={t?.channel === "chat" ? (t.visitor_read_at ?? null) : undefined}
           />
+          {t && <AIWorkingLine ticket={t} className={canEdit ? undefined : "pb-3"} />}
           {t && canEdit && <Composer ref={composer} ticket={t} onSent={onSent && ((status, heldMs) => !refused(status) && onSent(t, status, heldMs))} />}
         </div>
         {panel && (
@@ -602,8 +606,7 @@ export function HeaderPills({ t, bar }: { t: Ticket; bar: boolean }) {
   const { t: tr } = useTranslation("inbox");
   const display = useDisplay();
   const teamsCtx = useTeamsCtx();
-  const sla = slaState(t);
-  const late = !!sla && sla.state !== "on_track";
+  const late = slaAtRisk(slaState(t));
   if (bar && !late && !t.spam) return null;
   return (
     <span className="hidden shrink-0 items-center gap-1.5 md:flex" data-header-pills>

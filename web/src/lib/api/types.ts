@@ -19,13 +19,18 @@ export type User = {
   totp_enabled: boolean;
   /** The clock for times in the app and notification emails; "auto" follows the browser's locale in the app and 24-hour in emails. */
   time_format: TimeFormat;
+  /** The inbox on a wide screen: the list beside a preview of the focused ticket, or the list alone. */
+  inbox_layout: InboxLayout;
   created_at: string;
 };
 export type TimeFormat = "auto" | "12h" | "24h";
+export type InboxLayout = "split" | "list";
 export type UserRef = { id: string; name: string; email: string; avatar_url: string | null };
 
 /** POST /v1/signature-images: a stored signature picture, a PNG of at most 600 px on its longer side. */
 export type SignatureImage = { url: string; width: number; height: number };
+
+export type ChatWaitingAlerts = "all" | "except_handoffs" | "off";
 
 export type WorkspaceSettings = {
   /** Whether ticketing is enabled for this workspace. Defaults to true. */
@@ -63,12 +68,16 @@ export type WorkspaceSettings = {
   undo_send_seconds?: number;
   /** The same for chat replies. Default 0: a chat reply goes at once. */
   undo_send_chat_seconds?: number;
+  /** Chats that show the team live waiting alerts and timers. Default "all". */
+  chat_waiting_alerts?: ChatWaitingAlerts;
   /** With Collab, members may answer email tickets from their own mail accounts. Default true. */
   collab_ticket_replies?: boolean;
   /** Where answers to such a reply go when it names no Reply-To: the address's own reply-to (else the address), or the ticket's reply address. Default "address". */
   collab_ticket_reply_to?: "address" | "mailbox";
   /** Which messages agents may delete: none, their own internal notes, or any agent's notes and replies. Admins may delete any. Default "own". */
   message_delete?: "off" | "own" | "all";
+  /** Statuses a person or an API key can set only with a note saying why: pending, on_hold, solved, closed. Default none; automations, merges and system jobs are not held to it. */
+  note_required_statuses?: ("pending" | "on_hold" | "solved" | "closed")[];
   /** The composer shows "Send and solve" (or close, when solved is labelled Closed) as a button next to Send, not only in its menu. Default false. */
   send_and_finish_button?: boolean;
   /** Heartbeats count toward each member's online time, shown in the agents report. Default true; false records and shows none. */
@@ -82,7 +91,9 @@ export type WorkspaceSettings = {
   /** Display-only names and colours for the fixed statuses and priorities. */
   status_labels?: Partial<Record<TicketStatus, DisplayOverride>>;
   priority_labels?: Partial<Record<Priority, DisplayOverride>>;
-  /** The times a ticket's snooze menu offers, in order (at most 8). Absent or empty: in 1 hour, in 4 hours, tomorrow and next week, at 09:00. */
+  /** A snoozed ticket leaves the ticket lists and counts until it wakes, waiting in a Snoozed folder (default false). */
+  snooze_hides?: boolean;
+  /** The times the snooze menu offers on tickets and in Mail, in order (at most 8). Absent or empty: in 1 hour, in 4 hours, tomorrow and next week, at 09:00. */
   snooze_presets?: SnoozePreset[];
 };
 /** `hidden` (statuses only): left out of the menus agents pick a status from. */
@@ -101,12 +112,21 @@ export type Workspace = {
   avatar_url: string | null;
   avatar_source: "upload" | null;
   images: WorkspaceImages;
+  /** Members reach the workspace only once their account has TOTP or a passkey. Older servers leave it out. */
+  require_two_factor?: boolean;
   created_at: string;
 };
 /** The AI agent's picture is its bot's (contracts/bots.md). */
 export type WorkspaceImageSlot = "help_center_logo" | "help_center_favicon" | "widget_avatar" | "widget_launcher";
 export type WorkspaceImages = Record<WorkspaceImageSlot, string | null>;
-export type Membership = { workspace: Workspace; role: Role; /** An instance admin suspended the workspace: its routes answer 403 workspace_suspended (contracts/admin.md). */ suspended?: boolean };
+export type Membership = {
+  workspace: Workspace;
+  role: Role;
+  /** An instance admin suspended the workspace: its routes answer 403 workspace_suspended (contracts/admin.md). */
+  suspended?: boolean;
+  /** The workspace requires two-factor authentication and this account has none yet: its routes answer 403 two_factor_required. */
+  two_factor_required?: boolean;
+};
 export type Availability = "online" | "away" | "offline";
 export type Member = {
   user: UserRef & { avatar_source: AvatarSource | null };
@@ -124,6 +144,8 @@ export type Member = {
   created_at: string;
   /** Feeds the agent template variables (contracts/templates.md). Older servers leave it out. */
   profile?: MemberProfile;
+  /** The member's account has TOTP or a passkey. Only an admin's or owner's member list carries it. */
+  two_factor?: boolean;
 };
 
 /** What customers can see of a member in signatures, per workspace. */
@@ -475,6 +497,10 @@ export type TicketSla = {
   first_response_due_at: string | null;
   resolution_due_at: string | null;
   breached: boolean;
+  /** Set while the clock is paused: the policy pauses while waiting and the ticket is pending or on hold. */
+  paused_at?: string | null;
+  /** Seconds the clock was paused before the current pause; the due dates already moved by them. */
+  paused_seconds?: number;
 };
 export type Ticket = {
   id: string;
@@ -522,8 +548,21 @@ export type Ticket = {
   spam: boolean;
   csat: { score: number; comment: string } | null;
   custom: Record<string, unknown>;
+  /** What a bot is doing on the ticket right now; null when nothing runs (lib/aiActivity). */
+  ai_activity?: AIActivity | null;
   created_at: string;
   updated_at: string;
+};
+
+/** A bot's run on a ticket while it lasts (contracts/agent.md "Working on a ticket"). */
+export type AIActivity = {
+  run_id: string;
+  kind: "triage" | "reply" | "action" | "procedure" | "summary";
+  /** The procedure's name or the action's title; "" otherwise. */
+  label: string;
+  /** The bot that runs; null for Ollie. */
+  bot: BotRef | null;
+  started_at: string;
 };
 
 export type TicketLastNote = {
@@ -766,6 +805,8 @@ export type SlaPolicy = {
   resolution_minutes: number;
   /** Count only the workspace's open business hours. */
   business_hours: boolean;
+  /** Stop the clock while a ticket is pending or on hold; the open due dates move later by the paused time. */
+  pause_while_waiting?: boolean;
   enabled: boolean;
   position: number;
   /** Only this team's tickets; null is any. */
@@ -858,14 +899,17 @@ export type AIClientConnection = {
   last_used_at: string | null;
 };
 
-/** call_ended: a phone call reached its final state (contracts/phone.md). */
-export type AutomationTrigger = "ticket_created" | "customer_replied" | "agent_replied" | "ticket_updated" | "call_ended";
+/** call_ended: a phone call reached its final state (contracts/phone.md). time: a scan every few minutes runs it on
+ *  tickets whose durations match, once per ticket until it changes (contracts/api.md "Time automations"). */
+export type AutomationTrigger = "ticket_created" | "customer_replied" | "agent_replied" | "ticket_updated" | "call_ended" | "time";
 export type ConditionField =
   | "subject" | "body" | "from_email" | "channel" | "mailbox_id" | "priority" | "severity" | "status" | "tag" | "sentiment" | "ai_decide"
   /** contracts/teams.md: equals/not_equals with an id (team and widget also "none"); received_at also contains. */
   | "assignee_id" | "team_id" | "brand_id" | "widget_id" | "received_at"
   /** The call of a call_ended automation (contracts/phone.md "Automations"). */
   | "call_outcome" | "call_direction" | "call_missed_reason" | "call_time" | "call_line" | "call_tag"
+  /** A time automation's durations: gt or lt a whole number of hours, 1..8760 (contracts/api.md "Time automations"). */
+  | "hours_since_update" | "hours_since_status" | "hours_since_customer_reply" | "hours_since_agent_reply"
   /** A support channel destination's: business_hours or outside_business_hours when the event happens. */
   | "time"
   /** A ticket custom field, or the ticket contact's. */
@@ -901,22 +945,31 @@ export type ActionType =
   | "set_reply_address"
   | "set_field"
   /** value: a procedure id; Ollie runs it on the ticket (contracts/ai.md "Automations"). Not on ticket_updated. */
-  | "run_procedure";
+  | "run_procedure"
+  /** value: a webhook id; one automation.webhook delivery to that webhook alone (contracts/events.md "Automation webhooks"). */
+  | "send_webhook"
+  /** to: 1..20 addresses, none the workspace's own; value: an optional note above the email; include_attachments (default true). */
+  | "forward_email";
 /**
+ * forward_email: `to` is who the customer's email goes to in a side conversation, `include_attachments` whether its files go along.
  * set_field: `field` is the ticket field key, `value` its string form ("12.5", "true", "2026-10-11", "a,b"; "" clears).
  * merge_into_open_ticket: `same_subject` merges only into a ticket with the same subject (contracts/api.md).
  */
-export type Action = { type: ActionType; value: string; field?: string; same_subject?: boolean };
+export type Action = { type: ActionType; value: string; field?: string; same_subject?: boolean; to?: string[]; include_attachments?: boolean };
 export type Automation = {
   id: string;
   name: string;
   trigger: AutomationTrigger;
+  /** all: every condition must hold; any: one is enough. */
+  match: AutomationMatch;
   conditions: Condition[];
   actions: Action[];
   enabled: boolean;
   position: number;
   run_count: number;
 };
+
+export type AutomationMatch = "all" | "any";
 
 export type TlsMode = "tls" | "starttls" | "none";
 export type MailboxConfig = {
@@ -1081,6 +1134,8 @@ export type Mailbox = {
   trusted_form_senders?: string[];
   /** Mail marked automatic (Auto-Submitted, Precedence: bulk) is taken in instead of dropped; nothing automatic answers it. */
   keep_automatic_mail?: boolean;
+  /** A new reply on its tickets starts as Reply all: the Cc holds the other recipients of the customer's latest email. */
+  reply_all?: boolean;
   /** The IMAP folders a mailbox that reads over IMAP takes mail from; empty reads INBOX alone (admins only). */
   imap_folders?: string[];
   /** The IMAP folder a copy of each email the mailbox sends over SMTP or through opendesk is kept in; "" keeps none (admins only). */
@@ -1164,6 +1219,7 @@ export type ApiKey = {
   name: string;
   prefix: string;
   scopes: string[];
+  mail_account_ids?: string[];
   last_used_at: string | null;
   expires_at: string | null;
   created_at: string;
@@ -1240,8 +1296,11 @@ export type IntegrationProvider = {
   auth: "oauth" | "token";
   token_help?: string;
   token_url?: string;
+  /** The product can act as the app, not the person who signs in (an app the operator registered). */
+  app_actor?: boolean;
   starters: IntegrationStarter[];
 };
+export type IntegrationActor = "user" | "app";
 export type IntegrationTool = {
   name: string;
   title: string;
@@ -1266,6 +1325,8 @@ export type Integration = {
   /** A custom server's own icon (its advertised icon, else its site's), or null. */
   icon_url: string | null;
   auth_type: "oauth" | "token" | "none";
+  /** Who it acts as in the product: whoever signed in, or the app. */
+  actor: IntegrationActor;
   status: "pending" | "connected" | "error";
   enabled: boolean;
   last_error: string;
@@ -1296,6 +1357,8 @@ export type PhoneProvider = {
   insight_cards: boolean;
 };
 export type PhoneHealthCode = "" | "receiving" | "webhook_missing" | "credentials_refused" | "provider_unreachable";
+// What an outbound call does (contracts/phone.md "Placement").
+export type PhoneOutboundTickets = "new" | "existing" | "never";
 export type PhoneConnection = {
   id: string;
   provider: string;
@@ -1309,6 +1372,7 @@ export type PhoneConnection = {
   health_checked_at: string | null;
   /** A call goes on the caller's latest ticket solved within this many days; 0 opens a new one. */
   reuse_days: number;
+  outbound_tickets: PhoneOutboundTickets;
   assign_answered: boolean;
   insight_cards: boolean;
   last_event_at: string | null;
@@ -1613,6 +1677,15 @@ export type TicketLink = {
   created_by: string | null;
   created_at: string;
 };
+/** A link between two tickets, read from the ticket `ticket_id`; `related` is null for a ticket in a private team the viewer cannot see. */
+export type TicketRelation = {
+  id: string;
+  ticket_id: string;
+  related: { id: string; number: number; subject: string; status: Ticket["status"]; channel: Channel } | null;
+  actor_type: "user" | "ai" | "api";
+  created_by: string | null;
+  created_at: string;
+};
 export type WebhookDelivery = {
   id: string;
   event_id: string;
@@ -1662,7 +1735,7 @@ export type AuditLog = {
   ip: string;
   created_at: string;
 };
-export type NotificationType = "assigned" | "new_ticket" | "mentioned" | "customer_replied" | "thread_replied" | "sla_breached" | "scheduled_reply_failed" | "ai_handoff" | "ai_cap_reached" | "ai_balance_low" | "ai_balance_out" | "auto_recharge_failed" | "ai_key_failed" | "team_joined" | "import_finished" | "support_channel_unhealthy" | "collab_assigned" | "collab_mention" | "wiki_mention" | "wiki_comment" | "wiki_reminder";
+export type NotificationType = "assigned" | "new_ticket" | "mentioned" | "customer_replied" | "thread_replied" | "sla_breached" | "scheduled_reply_failed" | "reply_not_delivered" | "ai_handoff" | "ai_cap_reached" | "ai_balance_low" | "ai_balance_out" | "auto_recharge_failed" | "ai_key_failed" | "team_joined" | "import_finished" | "support_channel_unhealthy" | "collab_assigned" | "collab_mention" | "wiki_mention" | "wiki_comment" | "wiki_reminder";
 /** `ai_cap_reached`: data `{cap_usd}`, ticket null; the widget agent reached `widget_monthly_cap_usd` (once a month, owners and admins).
  * `ai_balance_low` / `ai_balance_out`: data `{remaining_usd}` (US dollars); `auto_recharge_failed`: data `{reason: AutoRechargeFailure}` (billing, owners and admins, ticket null).
  * `ai_key_failed`: data `{provider: AIKeyKind, reason: "rejected" | "no_funds"}`; the workspace's own AI key failed (at most hourly, owners and admins, ticket null).
@@ -1760,7 +1833,9 @@ export type Envelope<D = Record<string, unknown>> = {
 export type EventsPage = { data: Envelope[]; latest_seq: number; resync: boolean };
 
 // Auth.
-export type AuthProvider = { id: "google" | "microsoft" | "github" | "oidc"; name: string };
+export type AuthProvider = { id: "google" | "microsoft" | "github" | "oidc" | "apple"; name: string };
+/** A provider sign-in linked to the account (GET /v1/me/identities). */
+export type Identity = { id: string; provider: AuthProvider["id"]; email: string; created_at: string };
 export type AuthConfig = {
   providers: AuthProvider[];
   password_login: boolean;
@@ -1805,6 +1880,8 @@ export type TicketCounts = {
   on_hold: number;
   solved: number;
   spam: number;
+  /** Snoozed tickets (spam excluded): the Snoozed folder. */
+  snoozed?: number;
   views: Record<string, number>;
   /** Every team the caller can see. */
   teams?: Record<string, { open: number; unassigned: number }>;
@@ -2300,6 +2377,21 @@ export type WidgetSettings = {
   voice_messages: boolean;
   /** The longest voice message, 5 to 300 seconds. */
   voice_max_seconds: number;
+  /** The texts in other languages, by locale; a field left out shows the default text. Older servers omit it. */
+  texts?: Record<string, WidgetTexts>;
+};
+/** A widget's own texts in one language (WidgetSettings.texts), with the default texts' limits. */
+export type WidgetTexts = {
+  greeting?: string;
+  intro?: string;
+  title?: string;
+  subtitle?: string;
+  launcher_label?: string;
+  offline_message?: string;
+  /** Replaces the default suggestions in this language. */
+  suggestions?: string[];
+  /** Topic labels by topic id. */
+  topics?: Record<string, string>;
 };
 /** GET /v1/widget/config: what the widget renders. */
 export type WidgetConfig = {
@@ -2345,6 +2437,8 @@ export type WidgetConfig = {
   /** The widget's fixed language; "" or missing: the visitor's browser. */
   language?: string;
   brand?: { name: string; color: string | null };
+  /** The texts in other languages, by locale; the widget shows the visitor's, else the defaults. */
+  texts?: Record<string, WidgetTexts>;
 };
 
 /** POST /v1/public/csat/survey {token}. `locale` is the workspace default ("" when not set). */
@@ -2375,6 +2469,8 @@ export type TicketPatch = {
   mailbox_id?: string;
   brand_id?: string;
   snoozed_until?: string | null;
+  /** Plain text: why the status changes, added as an internal note when it does. Needed for the statuses in settings.note_required_statuses (422 note_required). */
+  note?: string;
   spam?: boolean;
   /** Replaces the tags, by name. */
   tags?: string[];
@@ -2785,9 +2881,13 @@ export type TicketDraft = {
   ticket_id: string;
   body_html: string;
   body_text: string;
-  /** Who staged it: a teammate, or an API client (an AI agent over MCP) by its key's name. */
+  /** The files staged with it, still unsent; any teammate on the ticket may send them. */
+  attachments: Attachment[];
+  /** Who saved it last: a teammate, or an API client (an AI agent over MCP) by its key's name. */
   by: { type: "user" | "api"; name: string; user?: UserRef };
   updated_at: string;
+  /** Moves on with every save; a save names the version it started from. */
+  version: number;
 };
 
 /** The signed-in member's own unsent reply on a ticket (contracts/api.md "Reply drafts"): private, kept on the server. */
@@ -2837,16 +2937,53 @@ export type PlaygroundSettings = Partial<Pick<AISettings, "widget_model" | "widg
   /** Unsaved edits of that bot. */
   bot?: BotDraft;
 };
-export type PlaygroundBody = { messages: PlaygroundMessage[]; settings?: PlaygroundSettings; visitor?: PlaygroundVisitor };
+export type PlaygroundBody = {
+  messages: PlaygroundMessage[];
+  settings?: PlaygroundSettings;
+  visitor?: PlaygroundVisitor;
+  /** Run the tools the agent calls for real (admins signed in as a person). */
+  run_actions?: boolean;
+  /** The tester's answer to the action a previous reply stopped at; needs run_actions. */
+  confirm?: { tool: string; args: Record<string, unknown>; decision: "confirm" | "decline" };
+};
+export type PlaygroundAction = {
+  tool: string;
+  title: string;
+  summary: string;
+  /** With run_actions: the tool to name in confirm, and its arguments. */
+  key?: string;
+  args?: Record<string, unknown>;
+  /** The tool can write to customers, so it stays a preview even with run_actions. */
+  customer: boolean;
+};
 export type PlaygroundToolEvent = { name: string; status: "running" | "done" | "error"; summary: string };
 export type PlaygroundDone = {
   text_html: string;
   sources: AgentSource[];
   handoff: boolean;
-  action: { tool: string; title: string; summary: string } | null;
+  action: PlaygroundAction | null;
   /** The procedures the agent read for this reply. */
   procedures: ProcedureRef[];
   /** US dollars. */
+  usd: number;
+  /** Tools that ran for real and could change something (run_actions). */
+  ran_for_real?: string[];
+};
+/** POST /v1/ai/agent/playground/email (contracts/agent.md "Playground"). */
+export type PlaygroundEmailBody = { mailbox_id: string; from_name?: string; from_email: string; subject: string; body: string; settings?: PlaygroundSettings };
+export type PlaygroundEmailSilence = "ai_off" | "mailbox_disabled" | "automatic" | "own_address" | "business_hours" | "contact_limit" | "monthly_cap" | "no_balance" | "no_answer";
+export type PlaygroundEmailResult = {
+  outcome: "send" | "draft" | "handoff" | "silent";
+  /** silent: why; handoff: the rule. */
+  reason: PlaygroundEmailSilence | "agent" | "needs_human" | "";
+  handoff_reason: string;
+  mode: "draft" | "send";
+  mailbox_on: boolean;
+  bot: { id: string | null; name: string };
+  email: { from_name: string; from_email: string; to: string; subject: string; html: string; text: string } | null;
+  sources: AgentSource[];
+  tools: string[];
+  procedures: ProcedureRef[];
   usd: number;
 };
 export type PlaygroundEvent =
@@ -2869,11 +3006,39 @@ export type Procedure = {
   channels: ProcedureChannel[];
   /** [] = every bot. */
   bot_ids: string[];
+  /** What a run (an automation's run_procedure) may do besides notes, raising priority and connected tools. */
+  actions: ProcedureActions;
   created_at: string;
   updated_at: string;
   updated_by: UserRef | null;
 };
-export type ProcedureBody = { name: string; when: string; instructions: string; enabled?: boolean; channels?: ProcedureChannel[]; bot_ids?: string[] };
+/** Each off by default. */
+export type ProcedureActions = {
+  /** Reply to the customer as the mailbox's or widget's bot; a suggested reply where Ollie only drafts. */
+  reply: boolean;
+  /** Teams and members a run may assign to. */
+  assign_team_ids: string[];
+  assign_user_ids: string[];
+  /** Take the assignee off. */
+  unassign: boolean;
+  /** Statuses a run may set. */
+  statuses: TicketStatus[];
+  /** Set the priority, up or down. */
+  priority: boolean;
+  /** Propose connected tools set to ask first: the call waits in a note for a teammate. */
+  ask_tools: boolean;
+};
+/** One change a run made or tried, in ai_procedure_ran's steps. */
+export type ProcedureStep = { tool: string; outcome: "done" | "drafted" | "asked" | "refused"; detail?: string };
+export type ProcedureBody = {
+  name: string;
+  when: string;
+  instructions: string;
+  enabled?: boolean;
+  channels?: ProcedureChannel[];
+  bot_ids?: string[];
+  actions?: Partial<ProcedureActions>;
+};
 export type ProcedureRef = { id: string; name: string };
 
 /** contracts/agent.md "Tests". */
@@ -2890,7 +3055,7 @@ export type AgentTestResult = {
   tools: string[];
   sources: AgentSource[];
   procedures: ProcedureRef[];
-  action: PlaygroundDone["action"];
+  action: Pick<PlaygroundAction, "tool" | "title" | "summary"> | null;
   checks: AgentTestCheck[];
   error: string | null;
   /** US dollars. */
@@ -3206,14 +3371,19 @@ export type EmailTemplate = {
   subject: string;
   body_html: string;
   options: EmailLayoutOptions;
+  /** csat only: the score buttons as the numbers 1 to 5, five faces, or three faces (scores 1, 3 and 5). */
+  rating: CsatRating;
   /** The brand has not changed it; the fields carry the default. */
   is_default: boolean;
   updated_at: string | null;
 };
+export type CsatRating = "numbers" | "emoji" | "emoji_3";
 export type EmailTemplates = { layout: EmailTemplate; csat: EmailTemplate };
 
+/** The customer portal's emails (contracts/customer-portal.md "Emails"): fixed words in the brand's language and layout. */
+export type PortalEmailKind = "portal_invite" | "portal_reset" | "portal_password_changed";
 /** notice: a message to many customers (contracts/api.md "Messages to many customers"): its own subject, no history. */
-export type PreviewKind = "reply" | "notice" | "signature" | "personal_signature" | "auto_reply" | "layout" | "csat";
+export type PreviewKind = "reply" | "notice" | "signature" | "personal_signature" | "auto_reply" | "layout" | "csat" | PortalEmailKind;
 /** A message sent to many customers, and how far it got (contracts/api.md "Messages to many customers"). */
 export type ContactMessage = {
   id: string;
@@ -3250,6 +3420,10 @@ export type TemplatePreviewBody = {
   /** One of mailbox_id's aliases: preview mail written to it. */
   alias?: string;
   ticket_id?: string;
+  /** csat: the score buttons to preview; empty = the brand's. */
+  rating?: CsatRating;
+  /** A portal email's language (BCP 47); empty = the brand's, else the workspace's. */
+  locale?: string;
 };
 export type TemplatePreview = { subject: string; html: string; text: string; problems: TemplateProblem[] };
 export type TicketVariables = { values: Record<string, string>; signature_html: string };
@@ -3285,6 +3459,8 @@ export type MailAccount = {
   id: string;
   provider: MailProvider;
   email: string;
+  /** Connected through a Microsoft 365 user's delegated access. */
+  microsoft_shared_mailbox?: boolean;
   /** How the sidebar names it; the address by default. */
   name: string;
   /** The From name of its mail. */
@@ -3312,6 +3488,8 @@ export type MailAccount = {
   handling_enabled: boolean;
   /** Reply answers everyone on the message by default, for everyone answering from this account. */
   reply_all: boolean;
+  /** The folder the message an answer replies to moves to from the inbox once the answer is sent; null when off. Older servers omit it. */
+  file_answered_folder_id?: string | null;
   /** IMAP accounts, can_manage only. */
   imap?: MailImapSettings;
   created_at: string;
@@ -3694,6 +3872,50 @@ export type MailThreadDetail = {
   unused_ai_drafts?: (AIDraftRef & { outcome_at: string })[];
   /** You follow it: it is in your Mentions box (contracts/collab.md "Mentions"). */
   following?: boolean;
+  /** Its next follow-up, whoever scheduled it (contracts/collab.md "Follow-ups"). */
+  follow_up?: MailThreadFollowUp | null;
+};
+
+export type MailThreadFollowUp = {
+  id: string;
+  /** 1 or 2: the second goes after the first when there is still no reply. */
+  step: number;
+  due_at: string;
+  by: UserRef | null;
+  mine: boolean;
+  /** The text it sends. */
+  body_html: string;
+};
+
+/** Your follow-up texts (contracts/collab.md "Follow-ups"). */
+export type MailFollowUpSettings = {
+  /** The first follow-up has text, so a send can ask for follow-ups. */
+  configured: boolean;
+  first_html: string;
+  /** "" no second follow-up. */
+  second_html: string;
+  second_after_hours: number;
+  skip_weekends: boolean;
+};
+
+export type MailFollowUpSettingsBody = Omit<MailFollowUpSettings, "configured">;
+
+export type MailFollowUpStatus = "scheduled" | "sending" | "sent" | "replied" | "stopped" | "cancelled" | "failed";
+
+/** One of your follow-ups. */
+export type MailFollowUp = {
+  id: string;
+  account_id: string;
+  thread_id: string;
+  subject: string;
+  /** Who the email it follows went to. */
+  to: MailAddress[];
+  step: number;
+  due_at: string;
+  status: MailFollowUpStatus;
+  /** Why it failed. */
+  reason: string;
+  ended_at: string | null;
 };
 
 /** One address across the conversations you see (contracts/collab.md "People"). */
@@ -3764,7 +3986,16 @@ export type SidebarPrefs = {
   icons: Record<string, string>;
   /** The red row on top of the ticket inbox while visitors wait in live chat with nobody on it. Default false. */
   show_waiting_chats: boolean;
+  /** The details column of an open ticket, the member's on every device; null until first saved (contracts/collab.md "Ticket details"). */
+  ticket_details: TicketDetailsPrefs | null;
+  /** Mail's list while a conversation is open on a wide screen: beside it, or hidden so the conversation takes the full width. Default "beside". */
+  mail_list: MailListPlace;
 };
+
+/** Folded sections of a ticket's details column: "properties", "fields", "ollie", "links", "wiki", "side_conversations", "sla", "satisfaction", "customer", "details", "panel:<id>". */
+export type TicketDetailsPrefs = { folded: string[] };
+
+export type MailListPlace = "beside" | "hidden";
 
 /** A row of a member's own section: a Space row of this workspace. */
 export type SidebarItem = Omit<SpaceItem, "workspace_id" | "kind" | "rows" | "hidden"> & { kind: Exclude<SpaceItemKind, "section" | "everywhere"> };
@@ -3776,7 +4007,7 @@ export type SidebarSection = { id: string; title: string; collapsed: boolean; ic
 export type SidebarBadge = "unread" | "total" | "count" | "awaiting" | "urgent" | "overdue" | "open" | "none";
 
 /**
- * ai_review: Ready for review, conversations in an inbox with an AI draft waiting for a person.
+ * ai_review: Ready for review, conversations in an inbox or Sent (as for needs_action) with an AI draft waiting for a person.
  * mentions: the conversations you follow, mentioned in a comment or answered (contracts/collab.md "Mentions").
  */
 export type MailBox = "inbox" | "unread" | "starred" | "sent" | "drafts" | "archive" | "trash" | "spam" | "all" | "shared" | "assigned" | "mentions" | "needs_action" | "snoozed" | "ai_review";
@@ -3837,8 +4068,10 @@ export type WorkspaceOverview = {
   avatar_url: string | null;
   role: Role;
   suspended: boolean;
+  /** Membership.two_factor_required. */
+  two_factor_required?: boolean;
   unread_notifications: number;
-  /** GET /v1/tickets/counts there; null while suspended. */
+  /** GET /v1/tickets/counts there; null while suspended or two_factor_required. */
   ticket_counts: TicketCounts | null;
   /** GET /v1/collab/counts there; null without Collab. */
   mail_counts: MailCounts | null;

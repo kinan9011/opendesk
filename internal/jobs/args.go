@@ -122,6 +122,9 @@ const (
 	TriggerTicketUpdated = "ticket_updated"
 	// TriggerCallEnded: a phone call reached its final state (contracts/phone.md).
 	TriggerCallEnded = "call_ended"
+	// TriggerTime: a scan every few minutes runs these automations on tickets whose
+	// durations match, once per ticket until it changes (contracts/api.md "Time automations").
+	TriggerTime = "time"
 )
 
 // TicketTriggerArgs runs SLA assignment, automations, auto-assignment and notifications
@@ -153,6 +156,23 @@ type WebhookDeliverArgs struct {
 }
 
 func (WebhookDeliverArgs) Kind() string { return "webhooks.deliver" }
+
+// AutomationWebhookArgs sends one automation.webhook delivery to one webhook for an
+// automation's send_webhook action (contracts/api.md "Automations", contracts/events.md).
+// Queued in the trigger's transaction; RunKey names the trigger run, so a retried trigger,
+// a retried job or a replay never sends twice. Owner: core.
+type AutomationWebhookArgs struct {
+	WorkspaceID    uuid.UUID  `json:"workspace_id"`
+	TicketID       uuid.UUID  `json:"ticket_id"`
+	WebhookID      uuid.UUID  `json:"webhook_id"`
+	AutomationID   uuid.UUID  `json:"automation_id"`
+	AutomationName string     `json:"automation_name"`
+	Trigger        string     `json:"trigger"`
+	MessageID      *uuid.UUID `json:"message_id,omitempty"`
+	RunKey         string     `json:"run_key"`
+}
+
+func (AutomationWebhookArgs) Kind() string { return "webhooks.automation" }
 
 // SupportChannelDispatchArgs mirrors one committed ticket event to configured
 // agent-facing channels. Owner: supportchannels.
@@ -226,6 +246,8 @@ type SystemEmailArgs struct {
 	Text    string `json:"text"`
 	// Headers are extra headers (List-Unsubscribe, References); see mailer.Mail.
 	Headers map[string]string `json:"headers,omitempty"`
+	// FromName replaces the sender's display name; see mailer.Mail.
+	FromName string `json:"from_name,omitempty"`
 }
 
 func (SystemEmailArgs) Kind() string { return "mail.system" }
@@ -404,6 +426,16 @@ type PushBadgeArgs struct {
 
 func (PushBadgeArgs) Kind() string { return "push.badge" }
 
+// AppleRevokeArgs revokes a Sign in with Apple grant after its identity was unlinked or
+// its account deleted (contracts/api.md "Sign in with Apple"). Token is the refresh token
+// sealed with d.Box; ClientID is the client it was issued to. Owner: core.
+type AppleRevokeArgs struct {
+	ClientID string `json:"client_id"`
+	Token    []byte `json:"token"`
+}
+
+func (AppleRevokeArgs) Kind() string { return "auth.apple_revoke" }
+
 // HelpDomainCheckArgs checks a help center custom domain: its DNS records, then its
 // certificate (contracts/teams.md "Help center addresses"). Owner: helpdesk.
 type HelpDomainCheckArgs struct {
@@ -466,9 +498,11 @@ func (CollabSyncArgs) Kind() string { return "collab.sync_account" }
 // CollabApplyArgs makes an action already applied in opendesk at the provider
 // (contracts/collab.md "Actions"). Owner: collab.
 type CollabApplyArgs struct {
-	WorkspaceID      uuid.UUID   `json:"workspace_id"`
-	AccountID        uuid.UUID   `json:"account_id"`
-	ThreadIDs        []uuid.UUID `json:"thread_ids"`
+	WorkspaceID uuid.UUID   `json:"workspace_id"`
+	AccountID   uuid.UUID   `json:"account_id"`
+	ThreadIDs   []uuid.UUID `json:"thread_ids"`
+	// MessageIDs narrows the action to these messages of the conversations (filing answered mail).
+	MessageIDs       []uuid.UUID `json:"message_ids,omitempty"`
 	Action           string      `json:"action"`
 	FolderID         *uuid.UUID  `json:"folder_id,omitempty"`
 	CategoryIntentID *uuid.UUID  `json:"category_intent_id,omitempty"`
@@ -536,6 +570,7 @@ type CustomerPortalForgotArgs struct {
 	WorkspaceID uuid.UUID `json:"workspace_id"`
 	Slug        string    `json:"slug"`
 	Email       string    `json:"email"`
+	Locale      string    `json:"locale,omitempty"` // the page's language, for the email
 }
 
 func (CustomerPortalForgotArgs) Kind() string { return "helpdesk.customer_portal_forgot" }

@@ -20,6 +20,7 @@ import (
 	"github.com/useopendesk/opendesk/internal/displayname"
 	"github.com/useopendesk/opendesk/internal/domain"
 	"github.com/useopendesk/opendesk/internal/events"
+	"github.com/useopendesk/opendesk/internal/helpdesk/helpsite"
 	"github.com/useopendesk/opendesk/internal/ids"
 	"github.com/useopendesk/opendesk/internal/jobs"
 	"github.com/useopendesk/opendesk/internal/mailer"
@@ -304,20 +305,32 @@ func (s *service) subjectTagNeeded(m *mailboxRow, inReplyTo string, stored bool)
 }
 
 // recordsMessageID reports a mailbox whose email reaches the customer with a Message-ID
-// we record: SMTP sends ours as written (the mailbox's own server, or the platform's unless
-// that is Amazon SES, which replaces it), and Gmail, for a stored message, when the grant
-// reads the sent message back for the id Gmail gave it. Microsoft Graph stamps an id of its
-// own and does not return it.
+// we record: SMTP sends ours as written (the mailbox's own server, unless its relay replaces
+// it, or the platform's unless that is Amazon SES, which replaces it), and Gmail, for a stored
+// message, when the grant reads the sent message back for the id Gmail gave it. Microsoft
+// Graph stamps an id of its own and does not return it.
 func (s *service) recordsMessageID(m *mailboxRow, stored bool) bool {
 	switch m.OutboundKind {
 	case OutboundSMTP:
-		return true
+		return !replacesMessageID(m.Config.SMTPHost)
 	case OutboundSystem:
 		return s.d.Cfg.MailDriver != "ses"
 	case KindGoogle:
 		return stored && !m.sendOnly()
 	}
 	return false
+}
+
+// sesSMTPHost matches Amazon SES's SMTP endpoints, standard and FIPS, in every region.
+var sesSMTPHost = regexp.MustCompile(`^email-smtp(-fips)?\.[a-z0-9-]+\.(amazonaws\.com|api\.aws)$`)
+
+// replacesMessageID reports an SMTP host whose relay assigns its own Message-ID, so the id
+// we wrote never reaches the customer and a stored one cannot match their answer: Mailkube,
+// and Amazon SES ("If you provide a Message-ID header, Amazon SES overrides the header with
+// its own value", SES developer guide, "Email format, headers and attachments").
+func replacesMessageID(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	return h == "smtp.mailkube.com" || sesSMTPHost.MatchString(h)
 }
 
 // deliver encodes and sends out through the mailbox's outbound kind. It returns the
@@ -410,6 +423,20 @@ func dedupe(list []string) []string {
 	return out
 }
 
+// providerWaitMax bounds one wait for the provider's time to try again, and
+// providerWaitWindow how long after a reply was written its send still waits for one; after
+// that a refusal uses an attempt like any other.
+const (
+	providerWaitMax    = 6 * time.Hour
+	providerWaitWindow = 24 * time.Hour
+)
+
+// providerWait is how long a send waits for the time the provider gave: until one minute past
+// it, at least one minute and at most providerWaitMax.
+func providerWait(retryAt, now time.Time) time.Duration {
+	return min(max(retryAt.Sub(now)+time.Minute, time.Minute), providerWaitMax)
+}
+
 // sendMessage delivers one outbound reply and records the result on the message.
 func (s *service) sendMessage(ctx context.Context, wid, mid uuid.UUID, lastAttempt bool) error {
 	var ticketID uuid.UUID
@@ -418,9 +445,11 @@ func (s *service) sendMessage(ctx context.Context, wid, mid uuid.UUID, lastAttem
 	var authorID, mailboxID, threadID *uuid.UUID
 	var bot ollieSender
 	var deleted bool
+	var createdAt time.Time
 	err := s.d.DB.Pool.QueryRow(ctx, `SELECT ticket_id, kind, direction, body_html, body_text, subject, to_emails, cc_emails, bcc_emails,
-		delivery_status, author_user_id, ai OR bot_id IS NOT NULL, from_name, mailbox_id, author_type, thread_id, deleted_at IS NOT NULL FROM messages WHERE workspace_id = $1 AND id = $2`, wid, mid).
-		Scan(&ticketID, &kind, &direction, &bodyHTML, &bodyText, &subject, &to, &cc, &bcc, &status, &authorID, &bot.ai, &bot.name, &mailboxID, &authorType, &threadID, &deleted)
+		delivery_status, author_user_id, ai OR bot_id IS NOT NULL, from_name, mailbox_id, author_type, thread_id, deleted_at IS NOT NULL, created_at
+		FROM messages WHERE workspace_id = $1 AND id = $2`, wid, mid).
+		Scan(&ticketID, &kind, &direction, &bodyHTML, &bodyText, &subject, &to, &cc, &bcc, &status, &authorID, &bot.ai, &bot.name, &mailboxID, &authorType, &threadID, &deleted, &createdAt)
 	if db.IsNotFound(err) {
 		return nil
 	}
@@ -440,7 +469,7 @@ func (s *service) sendMessage(ctx context.Context, wid, mid uuid.UUID, lastAttem
 	var stamped string
 	var sent *sentAs
 	if thread {
-		stamped, sent, err = s.composeAndSendThread(ctx, wid, mid, ticketID, *threadID, bodyHTML, bodyText, to, cc, authorID)
+		stamped, sent, err = s.composeAndSendThread(ctx, wid, mid, ticketID, *threadID, bodyHTML, bodyText, to, cc, authorID, bot.system)
 	} else {
 		stamped, sent, err = s.composeAndSend(ctx, wid, mid, ticketID, bodyHTML, bodyText, subject, to, cc, bcc, authorID, bot, mailboxID)
 	}
@@ -452,6 +481,13 @@ func (s *service) sendMessage(ctx context.Context, wid, mid uuid.UUID, lastAttem
 	}
 	var se *sendError
 	isSend := errors.As(err, &se)
+	// A provider that says when to try again (Gmail's rate limit) is waited for instead of
+	// using up the attempts: a snoozed job keeps its attempt.
+	if isSend && !se.permanent && !se.retryAt.IsZero() && time.Since(createdAt) < providerWaitWindow {
+		wait := providerWait(se.retryAt, time.Now())
+		s.log.Info("outbound message waits for the provider", "workspace_id", wid, "message_id", mid, "wait", wait.Round(time.Second).String())
+		return river.JobSnooze(wait)
+	}
 	if isSend && se.permanent || lastAttempt {
 		msg := "Sending failed."
 		if isSend {
@@ -538,7 +574,7 @@ func (s *service) composeAndSend(ctx context.Context, wid, mid, ticketID uuid.UU
 	}
 	ref := templates.Ref{WorkspaceID: wid, TicketID: &ticketID, AuthorUserID: authorID, MailboxID: &m.ID, MailboxEmail: firstNonEmpty(alias, m.Email)}
 	if authorID == nil && bot.ai {
-		ref.BotName = bot.name
+		ref.BotName = &bot.name
 	}
 	mail, err := s.renderEmail(ctx, ref, templates.Parts{Content: html, ContentText: bodyText}, &mid)
 	if err != nil {
@@ -572,8 +608,9 @@ func (s *service) composeAndSend(ctx context.Context, wid, mid, ticketID uuid.UU
 // "Threads") to the thread's recipients, from the thread's address. It threads with the
 // thread's own messages only. Only a first message started with include_history quotes the
 // conversation with the customer, and only one started with forward_message_id forwards that email.
+// An automation's message (system) is automatic mail: autoresponders must not answer it (RFC 3834).
 func (s *service) composeAndSendThread(ctx context.Context, wid, mid, ticketID, threadID uuid.UUID, bodyHTML, bodyText string,
-	to, cc []string, authorID *uuid.UUID) (string, *sentAs, error) {
+	to, cc []string, authorID *uuid.UUID, system bool) (string, *sentAs, error) {
 	t, err := loadTicketInfo(ctx, s.d.DB.Pool, wid, ticketID)
 	if db.IsNotFound(err) {
 		return "", nil, permanent("The ticket no longer exists.")
@@ -667,7 +704,8 @@ func (s *service) composeAndSendThread(ctx context.Context, wid, mid, ticketID, 
 	}
 	mail := tc.RenderEmail(design, parts)
 	out := &outMessage{From: from, ReplyTo: replyTo, To: to, Cc: cc, Subject: subject, MessageID: msgID,
-		InReplyTo: inReplyTo, References: refs, HTML: mail.HTML, Text: mail.Text, Attachments: atts, Loop: s.loopToken(m.ID)}
+		InReplyTo: inReplyTo, References: refs, HTML: mail.HTML, Text: mail.Text, Attachments: atts, Loop: s.loopToken(m.ID),
+		AutoGenerated: authorID == nil && system}
 	stamped, err := s.deliver(ctx, m, out, envFrom)
 	if err != nil {
 		return stamped, nil, err
@@ -847,6 +885,11 @@ func (s *service) recordDelivery(ctx context.Context, wid, mid, ticketID uuid.UU
 		if tag.RowsAffected() == 0 {
 			return nil
 		}
+		if status == "failed" && detail != domain.DeletedBeforeSent {
+			if err := replyNotDelivered(ctx, tx, wid, mid); err != nil {
+				return err
+			}
+		}
 		if sent != nil {
 			// The message records the address and name it actually went out as (a reply from a
 			// member's own address has no mailbox).
@@ -948,7 +991,7 @@ func (s *service) sendTicketEmail(ctx context.Context, a jobs.SendTicketEmailArg
 			if accent == "" {
 				accent = tc.BrandColor
 			}
-			buttons, links := templates.SurveyButtons(a.SurveyURL, accent)
+			buttons, links := templates.SurveyButtons(a.SurveyURL, accent, templates.Survey{Rating: design.CSATRating, Labels: helpsite.ScoreLabels(tc.Locale)})
 			tc.Values.HTML["survey"] = "<p>" + strings.ReplaceAll(html.EscapeString(strings.TrimSpace(links)), "\n", "<br>") + "</p>"
 			text = templates.TextOf(tc.Fill(body))
 			tc.Values.HTML["survey"] = buttons

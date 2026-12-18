@@ -218,6 +218,10 @@
       "title": "Nichts wartend",
       "description": "Wartend heißt: Du hast geantwortet und wartest auf den Kunden. Seine nächste Nachricht setzt das Ticket wieder auf offen."
     },
+    "snoozed": {
+      "title": "Nichts zurückgestellt",
+      "description": "Ein zurückgestelltes Ticket wartet hier bis zu seiner Zeit und kehrt dann als offen in seine Listen zurück."
+    },
     "solved": {
       "title": "Noch keine gelösten Tickets",
       "description": "Gelöste Unterhaltungen bleiben hier zum Nachschlagen. Eine Antwort des Kunden öffnet sie wieder.",
@@ -405,6 +409,7 @@
   },
   "props": {
     "bar": "Ticket-Eigenschaften",
+    "properties": "Eigenschaften",
     "contact": "Kontakt",
     "changeContact": "Kontakt ändern",
     "searchContacts": "Kontakte suchen",
@@ -464,7 +469,9 @@
     "met": "Eingehalten",
     "missed": "Verfehlt",
     "over": "{{time}} drüber",
-    "left": "Noch {{time}}"
+    "left": "Noch {{time}}",
+    "paused": "Pausiert",
+    "pausedHint": "Pausiert, solange das Ticket auf den Kunden wartet. Die Uhr läuft wieder, sobald das Ticket nicht mehr wartend oder angehalten ist."
   },
   "snooze": {
     "title": "Zurückstellen",
@@ -491,6 +498,7 @@
     "status": "<b>{{who}}</b> hat dies als <b>{{status}}</b> markiert",
     "statusKept": "Status bleibt <b>{{status}}</b>: die Antwort hat die Absenderprüfung nicht bestanden",
     "statusThread": "Eine Antwort in einer Nebenunterhaltung hat dieses Ticket wieder geöffnet",
+    "statusNotDelivered": "Eine Antwort, die den Kunden nicht erreicht hat, hat dieses Ticket wieder geöffnet",
     "threadStarted": "<b>{{who}}</b> hat die Nebenunterhaltung <b>{{subject}}</b> mit <m>{{to}}</m> gestartet",
     "threadClosed": "<b>{{who}}</b> hat die Nebenunterhaltung <b>{{subject}}</b> geschlossen",
     "threadReopened": "<b>{{who}}</b> hat die Nebenunterhaltung <b>{{subject}}</b> wieder geöffnet",
@@ -531,6 +539,10 @@
     "csat": "Der Kunde hat dies mit <m>{{score}}/5</m> bewertet",
     "linked": "<b>{{who}}</b> verknüpfte",
     "unlinked": "<b>{{who}}</b> entfernte die Verknüpfung mit",
+    "linkedTicket": "<b>{{who}}</b> verknüpfte das Ticket",
+    "unlinkedTicket": "<b>{{who}}</b> entfernte die Verknüpfung mit dem Ticket",
+    "linkedTicketHidden": "<b>{{who}}</b> verknüpfte ein privates Ticket",
+    "unlinkedTicketHidden": "<b>{{who}}</b> entfernte die Verknüpfung mit einem privaten Ticket",
     "triaged": "<b>{{who}}</b> hat dies eingeordnet",
     "triagedAs": "<b>{{who}}</b> hat dies als <b>{{category}}</b> eingeordnet",
     "aiAnswered": "<b>{{who}}</b> hat aus der Wissensdatenbank geantwortet",
@@ -544,6 +556,7 @@
     "procedureRan": "<b>{{who}}</b> hat <b>{{name}}</b> ausgeführt",
     "procedureNothing": "<b>{{who}}</b> hat <b>{{name}}</b> ausgeführt: nichts zu tun",
     "procedureFailed": "<b>{{who}}</b> konnte <b>{{name}}</b> nicht abschließen",
+    "viaProcedure": "über {{name}}",
     "aiSuggested": "<b>{{who}}</b> hat eine Antwort vorgeschlagen",
     "aiSuggestedSent": "<b>{{who}}</b> hat die von {{ollie}} vorgeschlagene Antwort gesendet",
     "handoffCustomer": "Der Kunde wollte mit einer Person sprechen",
@@ -668,6 +681,7 @@
     "chatReplyHere": "Im Chat",
     "chatReplyAway": "Im Chat · per E-Mail, falls er sie nicht liest",
     "sendLater": "Später senden",
+    "saveShared": "Als geteilten Entwurf speichern",
     "scheduleHint": "Wähle einen Zeitpunkt zwischen einer Minute und einem Jahr ab jetzt ({{zone}}).",
     "scheduleReply": "Antwort planen",
     "sendDate": "Sendedatum",
@@ -694,15 +708,26 @@
   },
   "sharedDraft": {
     "label": "Geteilter Entwurf",
-    "inComposer": "Entwurf von {{name}}, {{when}}",
-    "inComposerHint": "Bearbeite ihn und sende ihn in deinem Namen",
+    "inComposer": "Gespeichert von {{name}}, {{when}}",
+    "inComposerHint": "Bearbeite ihn, speichere ihn erneut oder sende ihn in deinem Namen",
     "waiting": "{{name}} hat eine Antwort entworfen, {{when}}",
+    "newer": "{{name}} hat eine neuere Version gespeichert, {{when}}",
+    "files_one": "{{count}} Datei",
+    "files_other": "{{count}} Dateien",
     "use": "Übernehmen",
+    "load": "Laden",
     "discard": "Verwerfen",
     "discardFailed": "Der Entwurf konnte nicht verworfen werden",
     "replaceTitle": "Deinen Text ersetzen?",
     "replaceBody": "Der Entwurf von {{name}} ersetzt, was du geschrieben hast.",
-    "replaceConfirm": "Ersetzen"
+    "replaceConfirm": "Ersetzen",
+    "saved": "Als geteilter Entwurf gespeichert",
+    "saveFailed": "Der geteilte Entwurf konnte nicht gespeichert werden",
+    "replaceSharedTitle": "Geteilten Entwurf ersetzen?",
+    "replaceSharedBody": "{{name}} hat einen geteilten Entwurf für dieses Ticket gespeichert. Deiner ersetzt ihn.",
+    "changedTitle": "Jemand anderes hat diesen Entwurf gespeichert",
+    "changedBody": "{{name}} hat den geteilten Entwurf gespeichert, nachdem du ihn geöffnet hast. Speichere deinen darüber oder behalte ihren und lade ihn über die Leiste über dem Antwortfeld.",
+    "saveMine": "Meinen speichern"
   },
   "whatsappTemplate": {
     "title": "Vorlage senden",
@@ -922,7 +947,9 @@
     "me": "Ich",
     "showEmpty_one": "{{count}} leeres Feld anzeigen",
     "showEmpty_other": "{{count}} leere Felder anzeigen",
-    "hideEmpty": "Leere Felder ausblenden"
+    "hideEmpty": "Leere Felder ausblenden",
+    "edit": "Bearbeiten",
+    "editName": "{{name}} bearbeiten"
   },
   "labels": {
     "pickOne": "{{name}}, wähle eins",
@@ -945,6 +972,13 @@
     "sure": "{{pct}} % sicher",
     "threshold": "Schwelle {{pct}} %",
     "setThis": "{{name}} hat das gesetzt"
+  },
+  "aiWorking": {
+    "triage": "{{name}} sortiert dieses Ticket ein",
+    "reply": "{{name}} schreibt eine Antwort",
+    "running": "{{name}} führt {{label}} aus",
+    "busy": "{{name}} arbeitet an diesem Ticket",
+    "summary": "{{name}} fasst dieses Ticket zusammen"
   },
   "suggest": {
     "title": "{{name}} schlägt vor",
@@ -1041,7 +1075,18 @@
     "removed": "Verknüpfung entfernt",
     "remove": "Verknüpfung entfernen",
     "removeNamed": "Verknüpfung mit {{title}} entfernen",
-    "byOllie": "Erstellt von {{name}}"
+    "byOllie": "Erstellt von {{name}}",
+    "kindLabel": "Was verknüpft werden soll",
+    "kind": {
+      "link": "Link",
+      "ticket": "Ticket"
+    },
+    "addTicketDescription": "Verknüpfe ein Ticket, das zu diesem gehört.",
+    "searchTickets": "Nach Betreff, Kunde oder #Nummer suchen",
+    "noTickets": "Keine Tickets gefunden",
+    "noTicketsHint": "Suche nach Betreff, Nummer oder Kunde.",
+    "ticketAdded": "Ticket verknüpft",
+    "privateTicket": "Privates Ticket"
   },
   "teams": {
     "team": "Team",
@@ -1264,5 +1309,23 @@
     "loadError": "Die Originalnachricht konnte nicht geladen werden. Versuche es erneut.",
     "downloadError": "Die Nachricht konnte nicht heruntergeladen werden.",
     "truncated": "Es wird nur der erste Teil angezeigt. Der Download enthält die ganze Nachricht ({{size}} KB)."
+  },
+  "procedureLog": {
+    "open_one": "{{count}} Änderung",
+    "open_other": "{{count}} Änderungen",
+    "title": "Was {{name}} getan hat",
+    "reply_to_customer": "Hat dem Kunden geantwortet",
+    "replyDrafted": "Hat eine vorgeschlagene Antwort geschrieben",
+    "assign_ticket": "Zugewiesen: {{detail}}",
+    "set_status": "Status auf {{detail}} gesetzt",
+    "set_priority": "Priorität auf {{detail}} gesetzt",
+    "add_note": "Hat eine interne Notiz hinterlassen",
+    "update_ticket": "Hat {{detail}} aktualisiert",
+    "tool": "Hat {{detail}} verwendet",
+    "outcome": {
+      "drafted": "wartet auf ein Teammitglied",
+      "asked": "fragt zuerst, einem Teammitglied überlassen",
+      "refused": "nicht ausgeführt"
+    }
   }
 }

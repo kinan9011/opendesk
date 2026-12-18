@@ -2,7 +2,7 @@
 
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Building2, ChevronDown, Inbox, Lock, MessageSquareReply, PencilLine, PhoneCall, Reply, SquarePlus, UserRound } from "lucide-react";
+import { Building2, ChevronDown, Hourglass, Inbox, Lock, MessageSquareReply, PencilLine, PhoneCall, Reply, SquarePlus, UserRound } from "lucide-react";
 import { forwardRef, useState, type ReactNode } from "react";
 import { CompanyGlyph } from "@/components/contacts/bits";
 import { useDebounced } from "@/components/contacts/hooks";
@@ -73,6 +73,7 @@ const triggerGlyph: Record<AutomationTrigger, ReactNode> = {
   agent_replied: <Reply />,
   ticket_updated: <PencilLine />,
   call_ended: <PhoneCall />,
+  time: <Hourglass />,
 };
 
 /** The trigger's glyph in its hue. */
@@ -241,6 +242,7 @@ export function MultiPick({
   disabled,
   className,
   size,
+  valueIcons = true,
 }: {
   items: PickerItem[];
   values: string[];
@@ -252,6 +254,8 @@ export function MultiPick({
   disabled?: boolean;
   className?: string;
   size?: PickSize;
+  /** Draw the chosen rows' icons in the trigger; off keeps them to the list. */
+  valueIcons?: boolean;
 }) {
   useTranslation("settingsInbox");
   const chosen = items.filter((i) => values.includes(i.value));
@@ -274,7 +278,7 @@ export function MultiPick({
     </span>
   );
   const trigger = (
-    <ValueButton placeholder={placeholder} icon={chosen.length ? icons : undefined} disabled={disabled} className={className} size={size}>
+    <ValueButton placeholder={placeholder} icon={chosen.length && valueIcons ? icons : undefined} disabled={disabled} className={className} size={size}>
       {summary}
     </ValueButton>
   );

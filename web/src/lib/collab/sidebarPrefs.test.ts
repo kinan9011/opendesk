@@ -71,7 +71,7 @@ describe("sidebar prefs", () => {
   it("hides sections", () => {
     const p = setHidden(defaultSidebarPrefs(), hid.section("teams"), true);
     expect(visibleSections(p)).toEqual(["favorites", "inbox", "mail", "views", "pages", "workspace"]);
-    expect(setHidden(p, hid.section("teams"), false).hidden).toEqual([]);
+    expect(setHidden(p, hid.section("teams"), false).hidden).toEqual([hid.page("wiki")]);
   });
 
   it("shows the waiting chats row only once the member turns it on, through the hide and show controls", () => {
@@ -80,11 +80,19 @@ describe("sidebar prefs", () => {
     expect(isHidden(normalizePrefs({ ...defaultSidebarPrefs(), hidden: [] } as never), hid.waitingChats)).toBe(true);
     const on = setHidden(defaultSidebarPrefs(), hid.waitingChats, false);
     expect(on.show_waiting_chats).toBe(true);
-    expect(on.hidden).toEqual([]);
+    expect(on.hidden).toEqual(defaultSidebarPrefs().hidden);
     // Saved and read back, it stays on; the sections are untouched.
     expect(isHidden(normalizePrefs(JSON.parse(JSON.stringify(on))), hid.waitingChats)).toBe(false);
     expect(visibleSections(on)).toEqual(visibleSections(defaultSidebarPrefs()));
     expect(setHidden(on, hid.waitingChats, true).show_waiting_chats).toBe(false);
+  });
+
+  it("keeps Mail's list beside an open conversation until the member hides it", () => {
+    expect(defaultSidebarPrefs().mail_list).toBe("beside");
+    // Saved before the setting existed, or with a place this app does not know: beside.
+    expect(normalizePrefs({ order: ["inbox"] }).mail_list).toBe("beside");
+    expect(normalizePrefs({ mail_list: "below" as never }).mail_list).toBe("beside");
+    expect(normalizePrefs(JSON.parse(JSON.stringify({ ...defaultSidebarPrefs(), mail_list: "hidden" }))).mail_list).toBe("hidden");
   });
 
   it("moves sections and keeps unknown ids", () => {

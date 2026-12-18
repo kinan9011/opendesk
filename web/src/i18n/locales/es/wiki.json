@@ -405,6 +405,18 @@
     "print": {
       "menu": "Imprimir o guardar como PDF",
       "shortcut": "Mod+P"
+    },
+    "table": {
+      "rowAbove": "Añadir una fila encima",
+      "rowBelow": "Añadir una fila debajo",
+      "columnLeft": "Añadir una columna a la izquierda",
+      "columnRight": "Añadir una columna a la derecha",
+      "headerRow": "Fila de encabezado",
+      "mergeOrSplit": "Combinar o dividir celdas",
+      "delete": "Eliminar",
+      "deleteRow": "Eliminar fila",
+      "deleteColumn": "Eliminar columna",
+      "deleteTable": "Eliminar tabla"
     }
   },
   "cover": {
@@ -554,7 +566,7 @@
     "empty": "Marca una página con una estrella para tenerla aquí."
   },
   "sidebar": {
-    "workspace": "Espacio de trabajo",
+    "workspace": "Todos",
     "private": "Privado",
     "teamspace": "Espacio de equipo",
     "recent": "Reciente",

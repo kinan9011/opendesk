@@ -81,7 +81,7 @@ view to its owner.
 | `activity.updated`       | agents     | —                                     | `{ "ticket_id": "...", "activity": Activity }`: a call entry followed its call (contracts/phone.md "Timeline"); the only activity that changes |
 | `thread.created` / `thread.updated` | agents | — | `{ "ticket_id": "...", "thread": Thread }` (contracts/api.md "Threads"): started; a message written or answered, closed or reopened |
 | `reply_draft.updated` | agents | `user:<uid>` alone (`Users`) | `{ "ticket_id": "...", "draft": ReplyDraft \| null }` (contracts/api.md "Reply drafts"): the member's own reply draft changed because a scheduled reply was scheduled, moved, cancelled, sent (`null`) or kept with its `send_error` |
-| `ticket_draft.updated` | agents | — | `{ "ticket_id": "...", "draft": Draft \| null }` (contracts/api.md "Drafts"): the ticket's shared draft was staged or replaced; `null` once it was sent, discarded or replaced by a reply going out |
+| `ticket_draft.updated` | agents | — | `{ "ticket_id": "...", "draft": Draft \| null }` (contracts/api.md "Drafts"): the ticket's shared draft was staged, saved again from the composer or replaced (with its files and `version`); `null` once it was sent, discarded or replaced by a reply going out |
 | `contact.created` / `contact.updated` / `contact.deleted` | agents | — | `{ "contact": Contact }` / `{ "contact_id" }`. `contact.updated` also when a picture is uploaded, removed or found automatically, and when the contact's `verification` changes (contracts/api.md "Contact verification") |
 | `contact.verified`       | public     | `contact:<wid>:<cid>:<brand_id>` for each brand where the contact had a widget session | `{ "contact_id": "...", "verification": ContactVerification, "merged": boolean }`: the visitor confirmed their address with the emailed link; their widgets show it. `merged`: the address was another contact's, the visitor's contact merged into it and their session ended (contracts/api.md "Merging on verification"); the widget starts over. Agents take the contact from the `contact.updated` that goes with it. Not sent when no widget session of theirs is left |
 | `company.created` / `company.updated` / `company.deleted` | agents | — | `{ "company": Company }` / `{ "company_id" }` |
@@ -97,6 +97,7 @@ view to its owner.
 | `notification.read`      | agents     | `private`, `user:<uid>` (the reader alone) | `{ "ids": string[], "read_at": string }`, or `{ "all": true, "read_at": string }` when more than 200 were read at once (every notification created up to `read_at`): `POST /v1/notifications/read` from any window or device, so the bell and the desktop badge everywhere else follow |
 | `notification.deleted`   | agents     | `private`, `user:<uid>` (the recipient alone) | `{ "ids": string[] }`: notifications removed with what they were about (a deleted message's mention); a phone whose unread count fell gets a badge update |
 | `ai_suggested_reply.created` / `ai_suggested_reply.updated` | agents | — | `{ "ticket_id": "...", "suggested_reply": SuggestedReply }` (`contracts/agent.md` "Email"). `created` when the agent suggests a reply on an email ticket (it supersedes the pending one); `updated` when a teammate sends or discards it |
+| `ai_activity.started` / `ai_activity.finished` | agents | — | `{ "ticket_id", "ai_activity": AIActivity }` / `{ "ticket_id", "run_id", "kind", "outcome": "done" \| "failed" }` (`contracts/agent.md` "Working on a ticket"): a bot's run on a ticket began, and ended. One pair per run, never per model turn; a client drops `ticket.ai_activity` on `finished` only when its `run_id` matches |
 | `ai_mcp_server.created` / `ai_mcp_server.updated` / `ai_mcp_server.deleted` | agents | admins (`private`, `user:<uid>`) | `{ "mcp_server": McpServer }` / `{ "mcp_server_id" }` (`contracts/agent.md`). `updated` also when a sync changes the tools or the status |
 | `ai_knowledge.created` / `ai_knowledge.updated` / `ai_knowledge.deleted` | agents | — | `{ "source": KnowledgeSource }` / `{ "source_id" }` (`contracts/agent.md`). `updated` on every status change of a sync |
 | `ai_procedure.created` / `ai_procedure.updated` / `ai_procedure.deleted` | agents | admins (`private`, `user:<uid>`) | `{ "procedure": Procedure }` / `{ "procedure_id" }` (`contracts/agent.md` "Procedures") |
@@ -122,6 +123,7 @@ view to its owner.
 | `support_channel_ollie.updated` | agents | — | `{ "support_channel_ollie": { "actions": string[] } }`: what Ollie may change in support channel threads (`contracts/support-channels.md` "Ollie") |
 | `phone_connection.created` / `phone_connection.updated` / `phone_connection.deleted` | agents | admins (`private`, `user:<uid>`) | `{ "phone_connection": PhoneConnection }` / `{ "phone_connection_id" }` (`contracts/phone.md`; never credentials). Updated on settings, rotated credentials and every new health state |
 | `whatsapp_connection.created` / `whatsapp_connection.updated` / `whatsapp_connection.deleted` | agents | admins (`private`, `user:<uid>`) | `{ "whatsapp_connection": WhatsAppConnection }` / `{ "whatsapp_connection": WhatsAppConnection }` / `{ "whatsapp_connection_id" }` (`contracts/whatsapp.md`; never credentials). Updated on settings, replaced credentials and every test or subscription outcome |
+| `ticket_relation.created` / `ticket_relation.updated` / `ticket_relation.deleted` | agents | — | `{ "ticket_id", "relation_id" }`, once per ticket of the pair (ids only: each viewer reads `GET /v1/tickets/{id}/related` with their own visibility); `updated` is `{ "ticket_id" }` after a merge moved links |
 | `ticket_link.created` / `ticket_link.updated` / `ticket_link.deleted` | agents | — | `{ "ticket_id", "link": Link }` / `{ "ticket_id", "link": Link }` / `{ "ticket_id", "link_id" }` |
 | `ticket_panel.created` / `ticket_panel.updated` / `ticket_panel.deleted` | agents | — | `{ "panel": TicketPanel }` / `{ "panel_id" }` (`contracts/integrations.md` "Ticket panels"; never a token, a secret or a URL's path). Updated too when a lookup finds the credentials refused, or working again |
 | `import.created` / `import.updated` | agents | — | `{ "import": Import }` (`contracts/imports.md`; never credentials). `updated` on every state change and as it writes, at most once a second and after every page. Imported tickets, messages, contacts and articles publish no events of their own: refetch lists |
@@ -132,6 +134,30 @@ view to its owner.
 Webhooks receive the envelope unchanged (minus `topics`); an event of a private team's ticket (`events.team_id`)
 only when the webhook's `private_team_ids` include that team, and no stand-in otherwise. Signed:
 `OD-Signature: t=<unix>,v1=<hex hmac_sha256(secret, "<t>.<body>")>`, `OD-Event-Id`, `OD-Event-Type`.
+
+### Automation webhooks
+
+An automation's `send_webhook` action (contracts/api.md `Action`, value a webhook id of the workspace) sends
+one signed delivery of type `automation.webhook` to that webhook alone, whatever its `events`. It is not an
+outbox event: no `events` row, no realtime, no `GET /v1/events` replay, no fan-out to other webhooks, so a
+`"*"` webhook gets it only from automations that name it. A webhook subscribed to `automation.webhook` alone
+receives nothing else (no stored event has that type). The envelope is the usual one with `seq: 0`,
+`visibility: "agents"` and `data: { automation: { id, name }, trigger, ticket: Ticket /* as in ticket.updated */,
+message_id: string | null /* the run's message */ }`.
+
+- The action queues job `webhooks.automation` in the trigger's transaction, unique by the trigger run (the
+  trigger job, kept across its retries), the automation and the webhook. It changes nothing on the ticket, so
+  it is allowed on every trigger.
+- The job runs once the run has committed and reads the ticket then: `ticket` carries the run's own changes,
+  and any change made since. It holds the ticket row while it reads it and stores the delivery, so the
+  payload and its private team scope come from one state of the ticket.
+- The delivery's event id is derived from the same key, and the job stores it only once: a retried trigger,
+  a retried job or a replay queues one delivery (checked against the delivery log, kept 30 days, longer than
+  any retry). Sending it is at least once like every webhook delivery: a retry after a lost answer can POST
+  it again with the same `OD-Event-Id`, which receivers deduplicate on.
+- Skipped (logged; the rest of the automation runs): a webhook removed, disabled or not verified, a ticket
+  removed, a ticket of a private team not in the webhook's `private_team_ids`, a suspended workspace.
+- Deliveries, retries and the delivery log are those of any other event; `POST /v1/webhooks/{id}/test` is unchanged.
 
 Reorders (`/v1/tags/reorder`, `/v1/tag-groups/reorder`, `/v1/custom-fields/reorder`) publish one `*.updated` per moved row.
 Deleting a label or field, merging labels and removing select options change records in bulk without a `ticket.updated` per record.

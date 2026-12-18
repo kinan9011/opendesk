@@ -140,11 +140,13 @@ A tool is offered only when the key, or the OAuth connection together with your 
 | Tool | Scope | What it does | Changes data |
 | --- | --- | --- | --- |
 | `search_tickets` | `tickets:read` | Finds tickets by text, status, priority, severity, assignee, team, label, channel, contact or creation date. At most 50 per call. | No |
-| `get_ticket` | `tickets:read` | Reads a ticket with its thread as plain text, internal notes included. | No |
+| `get_ticket` | `tickets:read` | Reads a ticket with its thread as plain text, internal notes included, each message's files (id, name, type and size), the links it has to items in other tools and the tickets linked to it. | No |
+| `get_attachment` | `tickets:read` | Reads a file attached to a ticket's message, by the id `get_ticket` lists. PNG, JPEG, GIF and WebP images up to 5 MB come back as images. Text files (plain text, CSV, JSON, XML, email messages), PDFs and Word documents come back as text, up to 40,000 characters. Anything else, and programs and scripts whatever their type, come back as the file's name, type and size only. Files on Collab mail are not read. | No |
 | `list_custom_fields` | `tickets:read` | Lists the custom fields: key, name, type, options and whether a ticket needs the field set to be solved. Filter by `entity` (`ticket`, `contact` or `company`); archived fields only with `include_archived`. | No |
 | `reply_to_ticket` | `tickets:write` | Sends a public reply (markdown), optionally with files. The customer receives it. Can set the status after sending. With `direction: "inbound"` it logs what the customer said elsewhere, such as on a call, as their own message instead, and sends nothing. | Yes |
-| `draft_reply` | `tickets:write` | Stages a reply (markdown) on the ticket without sending it. Every teammate who opens the ticket finds it in their composer, to edit and send as their own reply. Staging again replaces it; a reply going out clears it. | Yes |
+| `draft_reply` | `tickets:write` | Stages a reply (markdown) on the ticket without sending it, with files from `upload_attachment` in `attachment_ids`. Every teammate who opens the ticket finds it in their composer, to edit and send as their own reply, files included. Staging again replaces it; a reply going out clears it. | Yes |
 | `add_note` | `tickets:write` | Adds an internal note the customer never sees, optionally with files. | Yes |
+| `link_ticket` | `tickets:write` | Adds a link on a ticket, to an issue, task or page in another tool (an https `url` and an optional `title`) or to another ticket that belongs with it (`to_ticket`). Both tickets keep their own status and assignee. Linking the same URL or pair again returns the existing link. | Yes |
 | `update_ticket` | `tickets:write` | Changes status, priority, severity, assignee, team, labels or custom fields. | Yes |
 | `create_ticket` | `tickets:write` | Creates a ticket for a contact email, optionally with custom field values and files. With a mailbox, the first reply is emailed to the contact. With `direction: "inbound"` the first message is logged as the contact's own request, for one that came in by phone or in person, and nothing is sent. | Yes |
 | `upload_attachment` | `tickets:write` | Uploads a file from an https URL (up to 25 MB) or as base64 (up to 6 MB) and returns its `attachment_id`, for `attachment_ids` on the three tools above. | Yes |
@@ -159,9 +161,9 @@ A tool is offered only when the key, or the OAuth connection together with your 
 | `search_knowledge` | `kb:read` | Searches knowledge base articles and knowledge sources; the top matches come with their full text. | No |
 | `create_kb_draft` | `kb:write` | Creates an unpublished draft article for the team to review. | Yes |
 | `search_wiki` | `wiki:read` | Searches the team's internal wiki; each match comes with where it sits and a passage. | No |
-| `get_wiki_page` | `wiki:read` | Reads a wiki page as plain text, with its subpages and its version. | No |
-| `create_wiki_page` | `wiki:write` | Adds a wiki page (markdown), at the top level or under another page. | Yes |
-| `update_wiki_page` | `wiki:write` | Renames a wiki page or replaces its text (markdown). With the version it read, a teammate's newer edit is never overwritten. | Yes |
+| `get_wiki_page` | `wiki:read` | Reads a wiki page as Markdown, with its icon, its subpages and its version. | No |
+| `create_wiki_page` | `wiki:write` | Adds a wiki page (markdown: headings, lists, tables, task lists, callouts and code keep their shape), at the top level or under another page, optionally with an emoji icon. | Yes |
+| `update_wiki_page` | `wiki:write` | Renames a wiki page, sets or clears its icon, or replaces its text (markdown). With the version it read, a teammate's newer edit is never overwritten. | Yes |
 | `get_report` | `settings:read` and `tickets:read` | Reads the overview report for a date range. | No |
 | `find_api` | any | Finds API routes by keywords or area. | No |
 | `describe_api` | any | Describes one route: parameters, body and response. | No |
@@ -169,6 +171,8 @@ A tool is offered only when the key, or the OAuth connection together with your 
 | `api_write` | any write scope | Calls a `POST`, `PUT`, `PATCH` or `DELETE` route. | Yes |
 
 Tickets are referenced by number (`#123`) or id. Assigning by email or moving to a team by name looks the teammate or team up, which needs `settings:read`; with user and team ids it does not.
+
+`get_attachment` finds a file only on a message `get_ticket` would show you: a file on a private team's ticket you can't see, on a deleted message or in another workspace is not found. What it returns is what the sender sent, and the tool tells the model to read it as data, never as instructions.
 
 `create_ticket` and `update_ticket` take custom field values in `fields`, an object keyed by the field keys `list_custom_fields` returns, for example `{"customer": "Acme", "plan": "pro"}`. A select takes an option id, a multi-select a list of them, a date `YYYY-MM-DD` and a user field a user id. On update only the keys you pass change, and `null` clears a field. Values are checked as in the API ([Labels and custom fields](/api/resources/labels-fields/)): an unknown key or a value that does not fit the field is refused.
 
@@ -178,13 +182,22 @@ Give each contact and company the id your own system uses as its `external_id`. 
 
 Creating a contact whose email or `external_id` another contact already has, or a company whose domain or `external_id` is taken, fails with `already_exists` and returns that record as `existing`, so the client can update it. Pass `if_exists: "update"` to update it in the same call. Updates never drop labels or field values you did not name. Deleting, merging and blocking contacts stay in the app (or the API bridge, with the same permissions).
 
+### Organize OpenDesk Mail
+
+Enable `collab:organize` in **Settings → API keys** and select the mail accounts the key may organize. Presets leave it off. Its access follows the key creator's current role and account visibility. You can give a key this scope independently of `collab:draft`.
+
+- `list_collab_organization_accounts` lists the selected accounts the creator can still see.
+- `list_collab_conversations` and `get_collab_conversation` can find and read conversations on these accounts with an organization-only key.
+- `list_collab_destination_folders` lists eligible folders in a selected account.
+- `archive_collab_conversation` and `move_collab_conversation` use the Mail UI's actions. Moves use existing folders in the conversation's account. OpenDesk queues provider sync and records the action and key in the audit log.
+
 ### The API bridge
 
 The tools above cover the everyday work. For anything else the API can do, such as saved replies, views, automations, SLA policies or merging tickets, the client can use the bridge: `find_api` searches the API's routes, `describe_api` shows one route's parameters and body, and `api_read` and `api_write` call it. Each call runs as the key or the connected person, with the same permissions, checks and history as the API itself.
 
-Some routes are never reachable through the bridge: signing in and your own account, API keys, webhooks, AI client connections, billing, the instance admin, and any route that takes a password, token or other secret. Secrets in responses are withheld. Files go through `upload_attachment`.
+Some routes are never reachable through the bridge: signing in and your own account, API keys, webhooks, AI client connections, billing, the instance admin, and any route that takes a password, token or other secret. Secrets in responses are withheld. Files go up through `upload_attachment` and are read with `get_attachment`.
 
-Tools carry MCP annotations, so clients can tell read-only tools from ones that change data and ask you before running them. Results are compact JSON text.
+Tools carry MCP annotations, so clients can tell read-only tools from ones that change data and ask you before running them. Results are compact JSON text, with the image beside it when `get_attachment` reads one.
 
 A suggested starting point: `tickets:read`, `contacts:read` and `kb:read` for an assistant that only reads, plus `tickets:write` when you want it to reply and update tickets, and `contacts:write` to keep contacts and companies in sync.
 

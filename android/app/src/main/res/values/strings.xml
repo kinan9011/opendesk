@@ -154,6 +154,8 @@
     <string name="push_mentioned_title">You were mentioned</string>
     <string name="push_new_ticket_body">Ticket #%1$s came in and nobody is assigned</string>
     <string name="push_new_ticket_title">New ticket</string>
+    <string name="push_reply_not_delivered_body">Ticket #%1$s: check the address or reach the customer another way</string>
+    <string name="push_reply_not_delivered_title">Reply not delivered</string>
     <string name="push_scheduled_reply_failed_body">It is back in your reply box as a draft</string>
     <string name="push_scheduled_reply_failed_title">Scheduled reply not sent</string>
     <string name="push_sla_breached_body">Ticket #%1$s missed its target</string>

@@ -46,7 +46,7 @@ import { dayLabel } from "@/lib/format";
 import { compose } from "@/lib/collab/compose";
 import { addressNumbers } from "@/lib/collab/badges";
 import { accountCategories, categoryTabs, movableToCategory, PRIMARY, ruleSender } from "@/lib/collab/categories";
-import { assignChanges, useAllFolders, useAssignThreads, useCanAct, useMailAccounts, useSelectEvery, useSidebarPrefs, useThreadAction } from "@/lib/collab/hooks";
+import { assignChanges, useAllFolders, useAssignThreads, useCanAct, useMailAccounts, useSaveSidebarPrefs, useSelectEvery, useSidebarPrefs, useThreadAction } from "@/lib/collab/hooks";
 import { type ComposeMode } from "@/lib/collab/recipients";
 import { identitiesOf, ownEmails as ownEmailsOf } from "@/lib/collab/identities";
 import { useSyncNow } from "@/lib/collab/syncNow";
@@ -68,13 +68,14 @@ import { toast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
 import { AIDraftFeedbackDialog } from "@/components/collab/AIDraftFeedback";
 import { AccountDot } from "@/components/collab/bits";
+import { discardOwnDrafts } from "@/components/collab/discardDrafts";
 import { canOfferCategories, CategoryOffer, CategoryTabs, useCategoryReorder, useCategorySettingsTarget } from "@/components/collab/CategoryTabs";
 import { FolderBar } from "@/components/collab/FolderBar";
 import { holdSend, undoSendSeconds, useUndoneSends } from "@/components/collab/outbox";
 import { SearchCoverage, SpamBesideWork, StorageFullBanner } from "@/components/collab/MailNotices";
 import { AssignPicker, LabelsPicker, MovePicker, type MoveTarget } from "@/components/collab/pickers";
 import { ListShareDialog, SnoozeItems } from "@/components/collab/ThreadMenu";
-import { SelectAllBar } from "@/components/collab/SelectAllBar";
+import { SelectAllBar, SelectAllCheckbox } from "@/components/collab/SelectAllBar";
 import { SnoozeUnavailable } from "@/components/collab/SnoozeUnavailable";
 import { ThreadRow, type AIDraftAction } from "@/components/collab/ThreadRow";
 import { SnoozeMenu } from "@/components/tickets/detail/SnoozeMenu";
@@ -84,7 +85,8 @@ import { ThreadView, type ThreadViewHandle } from "@/components/collab/ThreadVie
 
 const NO_LABELS: MailFolder[] = [];
 
-type ActOpts = { folderId?: string; category?: string; label?: string; silent?: boolean; until?: string };
+/** `keepSelection`: the action is on the open conversation, not on the list's selection, which it leaves alone. */
+type ActOpts = { folderId?: string; category?: string; label?: string; silent?: boolean; until?: string; keepSelection?: boolean };
 
 const toastKey: Partial<Record<MailThreadAction, "archived" | "trashed" | "spammed" | "moved" | "inboxed" | "notSpam" | "snoozed" | "done" | "needsAction" | "labeled" | "starred">> = {
   snooze: "snoozed",
@@ -141,6 +143,7 @@ export default function MailPage() {
   const { data: counts } = useQuery(q.mailCounts());
   const { data: workspace } = useQuery(q.workspace());
   const prefs = useSidebarPrefs();
+  const savePrefs = useSaveSidebarPrefs();
   const folderMap = useAllFolders(accounts);
   const action = useThreadAction();
   const confirm = useConfirm();
@@ -173,6 +176,15 @@ export default function MailPage() {
 
   const boxLabel = isMailBox(box) ? (box === "inbox" && !account ? t("nav.allInboxes") : t(`box.${box}`)) : t("box.folder");
   const title = folder ? folder.name : account ? `${boxLabel} · ${accountName(account)}` : boxLabel;
+  // The search field names what a search here covers (mailListQuery), unless that is all mail:
+  // the command menu searches everything else (GH#735).
+  const searchBox = mailListQuery(box, { ...search, q: "*" }).box;
+  const searchPlace = folder
+    ? folder.name
+    : searchBox === "all" || !searchBox
+      ? account && accountName(account)
+      : `${searchBox === "inbox" && !account ? t("nav.allInboxes") : t(`box.${searchBox}`)}${account ? ` · ${accountName(account)}` : ""}`;
+  const searchLabel = searchPlace ? t("list.searchIn", { place: searchPlace }) : t("list.search");
   useDocumentTitle(openId ? null : title);
   usePageCrumb(openId ? null : title);
   const count = folder
@@ -181,9 +193,11 @@ export default function MailPage() {
       ? addressNumbers(account.id, search.to, counts).unread
       : account && box === "inbox"
         ? (counts?.accounts[account.id] ?? account.unread)
-        : !account && isMailBox(box) && box in (counts?.boxes ?? {})
-          ? counts?.boxes[box as "inbox"]
-          : undefined;
+        : account && box === "spam"
+          ? counts && (counts.spam?.[account.id] ?? 0)
+          : !account && isMailBox(box) && box in (counts?.boxes ?? {})
+            ? counts?.boxes[box as "inbox"]
+            : undefined;
 
   // ── Selection and keyboard focus ────────────────────────────────────────
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -232,6 +246,10 @@ export default function MailPage() {
   );
   const open = useCallback((x: MailThread | undefined) => x && go(x.id), [go]);
   const close = useCallback(() => go(undefined), [go]);
+  // Hiding the list gives an open conversation the full width; it comes back when the conversation closes.
+  // The member's choice (SidebarPrefs.mail_list, also in Settings → Profile), so it follows them to every browser.
+  const listOpen = prefs.mail_list !== "hidden";
+  const toggleList = () => savePrefs.mutate({ ...prefs, mail_list: listOpen ? "hidden" : "beside" });
 
   const setQuery = (v: string) => {
     const next: MailSearch = { ...search, q: v.trim() || undefined };
@@ -348,7 +366,16 @@ export default function MailPage() {
         if (next) go(next.id, true, true);
         else close();
       }
-      setSelected((s) => (s.size ? new Set() : s));
+      // What it acted on leaves the selection (all of it, for the selection's own actions); the rest
+      // stays selected, so a row's hover button or the open conversation does not undo a selection (GH#692).
+      if (!opts.keepSelection) {
+        const acted = new Set(all.map((x) => x.id));
+        setSelected((s) => {
+          if (!s.size) return s;
+          const next = new Set([...s].filter((id) => !acted.has(id)));
+          return next.size === s.size ? s : next;
+        });
+      }
       action.mutate(
         { ids, action: a, folderId: opts.folderId, category: opts.category, until: opts.until },
         {
@@ -375,12 +402,51 @@ export default function MailPage() {
     [canAct, query, qc, openId, threads, go, close, action, t, categorized],
   );
 
+  // ── Trash in Drafts discards the drafts ───────────────────────────────────
+  // Trashing keeps a conversation's drafts (Gmail's threads.trash leaves them, Microsoft and IMAP
+  // keep the Drafts copy), so a trashed conversation stays in Drafts. There the list's Trash
+  // discards the caller's own drafts at the provider, as Gmail's Discard drafts and the composer's
+  // Discard do, and the rest of the conversation stays where it is (components/collab/discardDrafts.ts).
+  // A drop on Trash and the open conversation's own Trash button still trash the conversation.
+  const discardDrafts = useCallback(
+    (items: MailThread[]) => {
+      if (!canAct || !items.length) return;
+      const ids = items.map((x) => x.id);
+      const run = async () => {
+        const me = useSession.getState().user?.id;
+        if (!me) return;
+        setSelected((s) => (s.size ? new Set([...s].filter((id) => !ids.includes(id))) : s));
+        const r = await discardOwnDrafts(ids, me, accountsById, () => {
+          if (openId && ids.includes(openId)) close();
+        });
+        for (const id of ids) void qc.invalidateQueries({ queryKey: qk.mailThread(id) });
+        void qc.invalidateQueries({ queryKey: qk.mailThreadLists });
+        void qc.invalidateQueries({ queryKey: qk.mailCounts });
+        if (r.failed) toast.error(r.failed, t("composer.discardFailed"));
+        else if (r.discarded) toast.success(t("toast.draftsDiscarded", { count: r.discarded }));
+        else toast.info(t("toast.noOwnDrafts"));
+      };
+      confirm.show(t("list.discardDraftsConfirm", { count: ids.length }), () => void run(), {
+        title: t("action.discardDrafts"),
+        confirmLabel: t("composer.discard"),
+        danger: true,
+      });
+    },
+    [canAct, openId, close, qc, confirm, t, accountsById],
+  );
+  /** The list's Trash (its button, a row's, the row menu's and #): in Drafts it discards the drafts. */
+  const trash = useCallback((items: MailThread[]) => (box === "drafts" ? discardDrafts(items) : act(items, "trash")), [box, discardDrafts, act]);
+  const inDrafts = box === "drafts";
+
   // The rows' callbacks read the latest act through a ref: act changes on every render, and
   // a new callback would redraw every memoized row as the focus moves.
   const actRef = useRef(act);
   actRef.current = act;
+  const trashRef = useRef(trash);
+  trashRef.current = trash;
   const onRowAction = useCallback(
-    (x: MailThread, a: MailThreadAction) => actRef.current([x], a, { silent: a !== "archive" && a !== "trash" && a !== "done" && a !== "needs_action" }),
+    (x: MailThread, a: MailThreadAction) =>
+      a === "trash" ? trashRef.current([x]) : actRef.current([x], a, { silent: a !== "archive" && a !== "done" && a !== "needs_action" }),
     [],
   );
   const onRowSnooze = useCallback((x: MailThread, at: Date) => actRef.current([x], "snooze", { until: at.toISOString() }), []);
@@ -457,7 +523,8 @@ export default function MailPage() {
     (a: MailThreadAction, opts?: ActOpts) => {
       if (!openId) return;
       const x = threads.find((y) => y.id === openId) ?? qc.getQueryData<{ thread: MailThread }>(qk.mailThread(openId))?.thread;
-      if (x) act([x], a, opts);
+      // Opening reads it (useReadOnOpen) and its header acts on it alone: the list's selection stays.
+      if (x) act([x], a, { ...opts, keepSelection: true });
     },
     [openId, threads, qc, act],
   );
@@ -604,8 +671,8 @@ export default function MailPage() {
                 {t("action.inbox")}
               </ContextMenuItem>
             )}
-            <ContextMenuItem icon={<Trash2 />} onSelect={item("trash")}>
-              {t("action.trash")}
+            <ContextMenuItem icon={<Trash2 />} onSelect={() => trash(ts)}>
+              {inDrafts ? t("action.discardDrafts") : t("action.trash")}
             </ContextMenuItem>
             {allSpam ? (
               <ContextMenuItem icon={<ShieldCheck />} onSelect={item("not_spam")}>
@@ -810,7 +877,7 @@ export default function MailPage() {
     "mail.open": () => open(threads[focusIdx]),
     "mail.select": () => threads[focusIdx] && toggle(threads[focusIdx], false),
     "mail.archive": () => act(targets(), "archive"),
-    "mail.trash": () => act(targets(), "trash"),
+    "mail.trash": () => trash(targets()),
     "mail.spam": () => act(targets(), "spam"),
     "mail.star": () => star(),
     "mail.unread": () => act(targets(), "unread", { silent: true }),
@@ -823,6 +890,7 @@ export default function MailPage() {
     "global.new": () => compose.open({ accountId: account?.id ?? folderAccount?.id }),
     "mail.comment": () => openId && threadRef.current?.comment(),
     "mail.people": () => openId && threadRef.current?.people(),
+    "mail.list": () => openId && toggleList(),
     "mail.search": () => {
       setSearchOpen(true);
       requestAnimationFrame(() => searchRef.current?.focus());
@@ -910,11 +978,16 @@ export default function MailPage() {
   /** The list's one centred column: the page's name, its tabs and the rows share its edges. */
   const column = "mx-auto w-full max-w-[1080px]";
   const heading = folder ? folder.name : boxLabel;
-  // A folder's and the inbox's number is its unread mail; the other boxes count something else (drafts, open work).
-  const unread = folder || box === "inbox" ? count : undefined;
+  // A folder's, the inbox's and Spam's number is its unread mail; the other boxes count something else (drafts, open work).
+  const unread = folder || box === "inbox" || box === "spam" ? count : undefined;
+  // Spam is cleared all at once: its select-all checkbox is in view before anything is selected,
+  // at the left of the line under its name, and stays there to clear the selection (GH#720).
+  const spamView = !search.q && (folder ? folder.role === "spam" : box === "spam");
+  const earlySelectAll = spamView && threads.length > 0;
   // Under the page's name: whose mail it is, and what is waiting in it.
   const summary = !noAccounts && (
     <>
+      {earlySelectAll && <SelectAllCheckbox loaded={threads.length} selected={selected.size} loading={every.running} onToggle={toggleAll} className="mr-1" />}
       {account && <AccountDot color={account.color} className="size-2" />}
       {account && <span className="truncate">{accountName(account)}</span>}
       {account && unread !== undefined && <span aria-hidden>·</span>}
@@ -938,7 +1011,7 @@ export default function MailPage() {
           opts.onEscape?.();
         }
       }}
-      placeholder={t("list.search")}
+      placeholder={searchLabel}
       className={opts.className}
     />
   );
@@ -985,7 +1058,10 @@ export default function MailPage() {
     <div className="relative flex h-full min-h-0">
       <section
         aria-label={title}
-        className={cn("relative flex min-h-0 flex-col", split ? "hidden w-[360px] shrink-0 border-r border-line lg:flex xl:w-[380px]" : "min-w-0 flex-1")}
+        className={cn(
+          "relative flex min-h-0 flex-col",
+          !split ? "min-w-0 flex-1" : listOpen ? "hidden w-[360px] shrink-0 border-r border-line lg:flex xl:w-[380px]" : "hidden",
+        )}
       >
         {compact ? (
           // Beside an open conversation, and on a phone: the page's name, what is waiting, and search when asked for.
@@ -997,8 +1073,8 @@ export default function MailPage() {
               </div>
               {syncButton}
               {!noAccounts && (
-                <Tooltip content={t("list.search")} shortcut="/">
-                  <Button size="sm" variant="ghost" square icon={<Search />} aria-label={t("list.search")} aria-expanded={searching} onClick={() => setSearchOpen(!searching)} />
+                <Tooltip content={searchLabel} shortcut="/">
+                  <Button size="sm" variant="ghost" square icon={<Search />} aria-label={searchLabel} aria-expanded={searching} onClick={() => setSearchOpen(!searching)} />
                 </Tooltip>
               )}
             </div>
@@ -1069,7 +1145,7 @@ export default function MailPage() {
             )}
             {targetAccount && targetLabels && (
               <LabelsPicker
-                accountId={targetAccount}
+                accountId={accountsById.get(targetAccount)?.microsoft_shared_mailbox ? undefined : targetAccount}
                 folders={targetFolders}
                 applied={appliedLabels}
                 open={pickLabels}
@@ -1106,13 +1182,14 @@ export default function MailPage() {
               onToggle={toggleAll}
               onSelectEvery={() => void every.start()}
               compact={compact}
+              checkbox={!earlySelectAll}
               actions={
                 selecting ? (
                   <>
                     <BulkButton label={t("action.archive")} shortcut="e" onClick={() => act(targets(), "archive")}>
                       <Archive />
                     </BulkButton>
-                    <BulkButton label={t("action.trash")} shortcut="#" onClick={() => act(targets(), "trash")}>
+                    <BulkButton label={inDrafts ? t("action.discardDrafts") : t("action.trash")} shortcut="#" onClick={() => trash(targets())}>
                       <Trash2 />
                     </BulkButton>
                     <BulkButton label={t("action.spam")} shortcut="!" onClick={() => act(targets(), "spam")}>
@@ -1234,6 +1311,7 @@ export default function MailPage() {
                       onToggle={toggle}
                       onHover={prefetch}
                       onAction={canAct ? onRowAction : undefined}
+                      discardsDrafts={inDrafts}
                       onSnooze={canAct ? onRowSnooze : undefined}
                       handling={handlingOn(x)}
                       onDragOut={canAct ? onDragOut : undefined}
@@ -1264,6 +1342,8 @@ export default function MailPage() {
             ref={threadRef}
             threadId={openId}
             onClose={close}
+            listOpen={listOpen}
+            onToggleList={toggleList}
             onPrev={idx > 0 ? () => open(threads[idx - 1]) : undefined}
             onNext={idx >= 0 && idx < threads.length - 1 ? () => open(threads[idx + 1]) : undefined}
             position={idx >= 0 ? { index: idx + 1, total: threads.length } : undefined}

@@ -171,7 +171,8 @@
       "admins": "管理员",
       "agents": "客服",
       "viewers": "查看者",
-      "invited": "已邀请"
+      "invited": "已邀请",
+      "noTwoFactor": "无 2FA"
     },
     "invites": {
       "title": "待处理的邀请",
@@ -213,7 +214,11 @@
       "off": "不能删除任何消息",
       "own": "只能删除自己的备注",
       "all": "可以删除任何客服的备注和回复"
-    }
+    },
+    "twoFactorOn": "2FA",
+    "twoFactorOff": "无 2FA",
+    "twoFactorOnHint": "使用身份验证器应用或通行密钥登录",
+    "twoFactorOffHint": "尚未设置身份验证器应用或通行密钥"
   },
   "teams": {
     "title": "团队",
@@ -270,11 +275,24 @@
       "label": "会话布局",
       "hint": "客户的消息在左侧，你们团队的回复和备注在右侧，像聊天一样。窄屏时占满整个宽度。"
     },
+    "textSize": {
+      "label": "文字大小",
+      "hint": "在此浏览器上放大 opendesk 中的所有内容，更易阅读。浏览器缩放同样可用。",
+      "default": "默认",
+      "large": "大",
+      "larger": "更大"
+    },
     "conversationWidth": {
       "label": "会话宽度",
       "hint": "限制宽度会让消息和回复框保持易于阅读的宽度，适合宽屏。占满宽度则让它们用满工单的整个宽度。",
       "limited": "限制宽度",
       "full": "占满宽度"
+    },
+    "mailList": {
+      "label": "邮件布局",
+      "hint": "在宽屏上打开邮件的方式。返回旁边的列表按钮可随时切换，你的选择会在每个浏览器中保留。",
+      "beside": "列表在邮件旁边",
+      "hidden": "邮件占满宽度"
     },
     "properties": {
       "label": "工单属性",
@@ -329,6 +347,15 @@
       "h12": "12 小时制（2:05 PM）",
       "h24": "24 小时制（14:05）",
       "saved": "时间格式已保存"
+    },
+    "inbox": {
+      "title": "收件箱",
+      "hint": "对你的账户生效，在所有浏览器中保持一致。",
+      "label": "收件箱布局",
+      "labelHint": "在宽屏上。分栏视图会在列表旁显示所选工单的预览。列表视图只显示列表，点击即可打开工单。",
+      "split": "分栏视图",
+      "list": "列表视图",
+      "saved": "收件箱布局已保存"
     }
   },
   "pages": {
@@ -434,7 +461,7 @@
     "domainLogosHint": "从各公司的网站获取其Logo。",
     "subjectNumber": "主题中的工单编号",
     "subjectNumberOn": "发给客户的邮件会在主题末尾带上工单编号，例如 [#1042]。回复会通过此标记以及邮件线程匹配到对应工单。",
-    "subjectNumberOff": "主题中不带工单编号发送，回复通过邮件线程匹配到对应工单。开启会话的那封邮件，例如客服创建工单后的第一封邮件，在邮箱以会改变邮件 ID 的方式发送时仍会保留编号（Microsoft、部分 Google 连接、Amazon SES），这样客户的回复总能找到对应的工单。",
+    "subjectNumberOff": "主题中不带工单编号发送，回复通过邮件线程匹配到对应工单。开启会话的那封邮件，例如客服创建工单后的第一封邮件，在邮箱以会改变邮件 ID 的方式发送时仍会保留编号（Microsoft、部分 Google 连接、Amazon SES、Mailkube），这样客户的回复总能找到对应的工单。",
     "reports": "报表",
     "onlineTime": "客服在线时长",
     "onlineTimeOn": "记录每位成员在状态为在线时打开 opendesk 的时长，用于报表 → 客服。如果记录该时长需要团队同意或劳资协议同意，请关闭此项。",
@@ -448,8 +475,16 @@
     "undoSendChatHint": "聊天回复会等待这段时间才对客户可见。默认关闭，以保持聊天实时。",
     "undoOff": "关闭",
     "undoSeconds": "{{n}} 秒",
+    "chatWaitingAlerts": "聊天等待提醒",
+    "chatWaitingAlertsHint": "选择哪些聊天会向团队显示等待计时并触发实时提醒。工单分配和常规通知不受影响。",
+    "chatWaitingAll": "所有聊天",
+    "chatWaitingExceptHandoffs": "AI 转人工的聊天除外",
+    "chatWaitingOff": "关闭",
     "snoozePresets": "稍后处理选项",
-    "snoozePresetsHint": "工单的稍后处理菜单按此顺序提供的选项，使用每位客服自己的时间。客服仍可选择其他日期和时间。",
+    "snoozePresetsHint": "工单和邮件中的稍后处理菜单按此顺序提供的选项，使用每位客服自己的时间。客服仍可选择其他日期和时间。",
+    "snoozeHides": "隐藏稍后处理的工单",
+    "snoozeHidesOn": "稍后处理的工单在唤醒前会离开所有列表和计数，并在“稍后处理”文件夹中等待。搜索和全部工单仍能找到它。",
+    "snoozeHidesOff": "稍后处理的工单在唤醒前仍以暂停状态留在列表中。",
     "snoozeKind": "时间类型",
     "snoozeKindHours": "… 小时后",
     "snoozeKindDays": "… 天后",
@@ -471,7 +506,16 @@
     "collabReplyTo": "回复的去向",
     "collabReplyToHint": "这类回复的 Reply-To，除非成员另选。其地址：回复会发往邮件发出的地址，并从那里回到工单。工单的地址：回复会像普通邮件一样发往团队的地址。",
     "collabReplyToAddress": "其地址",
-    "collabReplyToMailbox": "工单的地址"
+    "collabReplyToMailbox": "工单的地址",
+    "security": "安全",
+    "securityHint": "成员必须如何登录此工作区。",
+    "requireTwoFactor": "要求双重身份验证",
+    "requireTwoFactorHint": "没有身份验证器应用或通行密钥的成员，需要先设置一个才能打开此工作区。API 密钥和聊天小组件不受影响。",
+    "requireTwoFactorOwnerOnly": "只有工作区所有者可以更改此设置。",
+    "requireTwoFactorOwnerFirst": "请先为你自己的账户开启双重身份验证。",
+    "requireTwoFactorSetUp": "去设置",
+    "requireTwoFactorOn": "现在要求双重身份验证",
+    "requireTwoFactorOff": "不再要求双重身份验证"
   },
   "display": {
     "title": "状态和优先级",
@@ -697,6 +741,10 @@
       "scheduled_reply_failed": {
         "label": "定时回复未发送",
         "hint": "你安排的回复未能发出，已回到草稿中"
+      },
+      "reply_not_delivered": {
+        "label": "未送达的回复",
+        "hint": "你写的回复，或分配给你的工单上的回复，没有送达客户"
       },
       "ai_handoff": {
         "label": "转接给人工",
