@@ -28,7 +28,7 @@ commits:
   - 6bd27910
   - "64e92989"
 created-at: 2026-12-18T19:05:12Z
-updated-at: 2026-12-18T23:33:33Z
+updated-at: 2026-12-18T23:33:35Z
 updated-by: Kinan
 claimed-by: DZQ75T-580503
 claimed-at: 2026-12-18T23:21:27Z
@@ -43,8 +43,8 @@ review-gaps: |-
   note: limit: the fork's own Sign in with Apple is replaced by upstream's. iPhone builds from the 0.4.23 prereleases read no native.apple_sign_in and hide the Apple button, so an account made with Apple alone cannot sign in from such a build until it is updated
   note: limit: on databases that came from the beta (787), tickets.reply_alias sits in a different column position than on fresh ones. No code reads tickets by position (no SELECT * or positional INSERT)
   note: elsewhere: upstream will number its next migrations 000811 and up, so the next upstream merge has to renumber the fork's 811-813 again (new ticket)
-review-verdict: "accept: DoD 1-5, 7, 8 verified independently; DoD 6 is honestly left unticked because only the macOS xcodebuild step could not run; no blocker found"
-review-round: 1
+review-verdict: "accept: DoD 1-5, 7 and 8 verified independently (migrations rerun on Postgres 16 from a beta.3 DB and a fresh one, Go build/vet/tests, web/admin tsc and vitest). DoD 6 is met by green CI on 64e92989, iOS simulator builds included, but is not ticked yet. No blocker in the conflict resolutions or in upstream's Apple sign-in code"
+review-round: 2
 review-check: |-
   1. cd /home/rukawa/projects/.worktrees/opendesk-3RC1CC  2. git rev-list --count HEAD..v0.4.27  -> 0
   3. scripts/check-migrations.sh --against origin/main --against v0.4.27  -> exit 0, says new ones above 000810
@@ -56,10 +56,12 @@ review-check: |-
   9. On GitHub open the Actions run for branch feat/3rc1cc: the iOS job (xcodebuild) and the full CI must be green; this is DoD 6
   10. Before tagging: git tag -d v0.4.27, then tag the merge commit yourself
 review-verdict-gaps: |-
-  note: edge: the local tag v0.4.27 is upstream's annotated tag (dd0df8d4) and is not on origin; before tagging the fork release run git tag -d v0.4.27 or the fork tag will clash with it, and never push the local one
-  note: edge: the iOS Swift files taken from upstream (AppleSignIn, AuthFlowView, SignInFlow) and the fork's NotificationStyle.Target.billing switch were never compiled here; ios.yml xcodebuild on the pushed branch must be green before the release tag
-  note: limit: iPhone builds from v0.4.23-beta.x call the removed POST /v1/auth/apple and need a new build; the ticket records this choice
-  note: elsewhere: the next upstream merge must renumber fork migrations 000811-000813 again, upstream will use 811 and up (ticket note already says so, new ticket)
+  note: edge: DoD 6 is unticked but met in substance: CI run 50383303223 on 64e92989 (fork PR #24) is green in every job, including iOS / Simulator build (Debug) and (Release), the one step pnpm qa could not run on Linux. Tick it with that run as proof, or the move into done is refused
+  note: edge: the local tag v0.4.27 is upstream's annotated tag (e8243544, commit dd0df8d4) and is not on origin. task release refuses while it exists (Taskfile.yml:162). Run git tag -d v0.4.27 before tagging the fork release, and never push the local one
+  note: edge: if the production tfvars in the state bucket still sets apple_signin_client_ids, remove it with scripts/tfvars.sh pull/push. The variable is no longer declared, so Terraform warns, and Sign in with Apple now reads apple_bundle_ids
+  note: limit: the fork's own Sign in with Apple is replaced by upstream's. iPhone builds from the 0.4.23 prereleases read no native.apple_sign_in and hide the Apple button, so an account made with Apple alone cannot sign in from such a build until it is updated
+  note: limit: on databases that came from the beta (787), tickets.reply_alias sits in a different column position than on fresh ones. No code reads tickets by position (no SELECT * or positional INSERT)
+  note: elsewhere: upstream will number its next migrations 000811 and up, so the next upstream merge has to renumber the fork's 811-813 again (new ticket)
 round: 2
 back-from: signoff
 back-by: person
