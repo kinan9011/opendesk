@@ -26,8 +26,10 @@ blocked-by: []
 related: []
 commits: []
 created-at: 2026-12-18T19:05:12Z
-updated-at: 2026-12-18T19:05:36Z
+updated-at: 2026-12-18T19:05:38Z
 updated-by: Kinan
+claimed-by: DZQ75T-44669
+claimed-at: 2026-12-18T19:05:38Z
 ---
 
 # Merge upstream v0.4.27 into the fork
