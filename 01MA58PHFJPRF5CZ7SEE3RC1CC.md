@@ -26,7 +26,7 @@ blocked-by: []
 related: []
 commits: []
 created-at: 2026-12-18T19:05:12Z
-updated-at: 2026-12-18T19:54:10Z
+updated-at: 2026-12-18T20:18:45Z
 updated-by: Kinan
 claimed-by: DZQ75T-44669
 claimed-at: 2026-12-18T19:05:38Z
@@ -47,7 +47,8 @@ claimed-at: 2026-12-18T19:05:38Z
 - [x] web, admin typecheck and Android build/lint/unit tests pass after the merge
   proof: web and admin: pnpm typecheck (tsc -b) clean, web eslint clean, web vitest 2615 passed; android: ./gradlew assembleDebug lint testDebugUnitTest BUILD SUCCESSFUL, 4202 unit tests 0 failures (reply_not_delivered handled in NotificationKind, icon, hue, tone, strings.xml)
 - [ ] pnpm qa in qa/ is green on the committed HEAD
-- [ ] Fork-only pieces still wired: Android clients (contracts/native.md), reply alias, release task in Taskfile.yml, store publishing workflows
+- [x] Fork-only pieces still wired: Android clients (contracts/native.md), reply alias, release task in Taskfile.yml, store publishing workflows
+  proof: diff e9bf9694..HEAD removes no Android code or Android contract text; Taskfile.yml release task (line 148) and android.yml play job / ios.yml testflight job unchanged; reply alias: migrations/000812, tickets/templates.go alias param, email/process.go, contracts/api.md reply_alias, Composer fromAlias; fork FCM/android_push/assetlinks kept in config.go and core/auth.go
 - [ ] Branch pushed to origin; PR body text prepared with 'Closes #23' for the person to open
 
 ## Options
