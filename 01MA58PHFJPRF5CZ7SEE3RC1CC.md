@@ -28,7 +28,7 @@ commits:
   - 6bd27910
   - "64e92989"
 created-at: 2026-12-18T19:05:12Z
-updated-at: 2026-12-18T20:22:55Z
+updated-at: 2026-12-18T20:26:15Z
 updated-by: Kinan
 claimed-by: DZQ75T-44669
 claimed-at: 2026-12-18T19:05:38Z
@@ -96,6 +96,7 @@ review-verdict-gaps: |-
 - **2026-12-18 20:19 · Kinan** — DoD 6 left unticked on purpose: pnpm qa on committed HEAD 64e92989 passed every step except 'ios: xcodebuild', which cannot run on this Linux host (no xcodebuild). First run also failed 'terraform fmt and validate' only because my docker terraform shim had a bad plugin cache dir; rerun of make tf-check passed (fmt + validate for all roots). go/gofmt/terraform/mix/shellcheck ran through docker shims in the scratchpad; pnpm qa ran with them on PATH. Not ticked either: nothing else. Follow-up worth a ticket: next upstream merge must renumber fork migrations 811-813 again (upstream will use 811+). Also iOS Apple files are upstream's, uncompiled here.
 - **2026-12-18 20:22 · Kinan** — review: done at 64e92989
 - **2026-12-18 20:22 · Kinan** — report: merged upstream v0.4.27 into feat/3rc1cc (pushed, 2 commits 6bd27910..64e92989), migrations 811-813, review accept | signoff, context unknown (no cockpit) | open: DoD 6 (iOS xcodebuild needs macOS CI), person signoff, drop local tag v0.4.27 before fork tag, jaira 0.6.13 upgrade not asked
+- **2026-12-18 20:26 · Kinan** — hunt report: 0 findings, none for the ticket | read whole: the migrations 000811-000813 and the fork code paths of the merge (config.go Apple and FCM fields, process.go reply alias, templates.go ticketVariables, messages.go from_alias, appattest category parsing, Android notification kinds and push strings); read as a combined diff: the other conflict files of the merge 6bd27910, plus 64e92989 | not checked: go and gradle are not installed here and web has no node_modules, so no build, vet or test run; upstream-only files of the 949-file merge were not read beyond the conflict files; the uncommitted AGENTS.md and .orca/ in the main worktree are tool output, not source, and were not hunted
 
 ## Merge upstream useopendesk/opendesk v0.4.27
 
