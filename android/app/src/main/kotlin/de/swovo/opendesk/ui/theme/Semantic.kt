@@ -67,7 +67,7 @@ val NotificationKind.hue: Hue
         NotificationKind.Mentioned, NotificationKind.CollabMention, NotificationKind.WikiMention -> Hue.Indigo
         NotificationKind.CustomerReplied -> Hue.Teal
         NotificationKind.ThreadReplied -> Hue.Cyan
-        NotificationKind.SlaBreached, NotificationKind.ScheduledReplyFailed, NotificationKind.AutoRechargeFailed,
+        NotificationKind.SlaBreached, NotificationKind.ScheduledReplyFailed, NotificationKind.ReplyNotDelivered, NotificationKind.AutoRechargeFailed,
         NotificationKind.AiKeyFailed, NotificationKind.AiBalanceOut, NotificationKind.SupportChannelUnhealthy -> Hue.Red
         NotificationKind.AiHandoff, NotificationKind.AiCapReached -> Hue.Violet
         NotificationKind.AiBalanceLow, NotificationKind.WikiReminder, NotificationKind.WikiComment -> Hue.Amber

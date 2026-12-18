@@ -122,13 +122,15 @@ Use **Log request** when the customer asked and the ticket should read that way;
 
 An email can go to more than one person. The first in **To** is the ticket's customer; **Add someone** puts more people in **To**, and **Add Cc or Bcc** copies others. The first email keeps everyone it went to. Later replies go to the customer unless you change **To** in the reply box. A chat, a logged request and an internal note are for the customer alone.
 
-What you write is kept in this browser until you create the ticket or discard it, so a refresh or closing the tab does not lose it. Files you attach on the full page are the exception: add them again after a refresh. Signing out removes your unsent ticket from the browser.
+To add files, click the paperclip under the text, paste them, or drop them on it, in any of the four. They go with the first message, under the same size limit as a reply. Opening the full page keeps them.
+
+What you write is kept in this browser until you create the ticket or discard it, so a refresh or closing the tab does not lose it. Files are the exception: add them again after a refresh. Signing out removes your unsent ticket from the browser.
 
 ## Snooze, merge, spam and delete
 
 **Snooze** hides a ticket until a time you pick: in an hour, in four hours, tomorrow, next week, or a date and time of your own. A snoozed ticket is on hold until then.
 
-An admin can change the times the menu offers in **Settings → Workspace**, under **Snooze options**: up to eight, each in a number of hours, in a number of days at a time of day, or next week (Monday) at a time of day, such as tomorrow, in 3 days and in 7 days at 09:00. Each agent's menu works them out on their own clock, and a date and time of your own stays available. **Restore the defaults** brings back the four above.
+An admin can change the times the menu offers in **Settings → Workspace**, under **Snooze options**: up to eight, each in a number of hours, in a number of days at a time of day, or next week (Monday) at a time of day, such as tomorrow, in 3 days and in 7 days at 09:00. Each agent's menu works them out on their own clock, and a date and time of your own stays available. **Restore the defaults** brings back the four above. The same times are offered when you [snooze a Mail conversation](/guides/collab/handling/#snooze-a-follow-up) or use [Send and snooze](/guides/collab/replying/#send-and-snooze).
 
 <Screenshot src="/guides/inbox/snooze" alt="The Snooze button ringed as 1 and its menu ringed as 2: In 1 hour, In 4 hours, Tomorrow, Next week, or a date" />
 
@@ -198,7 +200,9 @@ The **filter** button at the top of the list narrows it by priority, severity, c
 
 The **sort** button beside it orders the list by last activity, creation date, priority, severity, SLA due or a custom field, newest or oldest first. Each folder, view and team inbox keeps the order you chose for it: open it again from the sidebar or a shortcut and it comes back the same way, until you choose **Last activity**, **Newest first** again. It applies to the browser you set it in; a link that names a sort opens in that one.
 
-Press <kbd>mod</kbd> <kbd>k</kbd>, or click **Search** at the top, to search everything at once: tickets, contacts, articles and settings.
+Press <kbd>mod</kbd> <kbd>k</kbd>, or click **Search** at the top, to search everything at once: tickets, mail, contacts, articles, the wiki and settings.
+
+With [Mail](/guides/collab/) on, the newest conversations that match, in every mail account you can see, are listed under **Mail**: below the tickets, or first on the mail pages and when Tickets is off. **See all mail** opens **All mail** with the same search, where you can page through and select them.
 
 Tickets are found by their number, their subject, any word of their conversation (the start of a word is enough) and their customer. Type an email address, or part of one such as the domain, to find everyone's mail from, to or copied to it: *buyer@example.com*, *example.com* and *example* all find the tickets of buyer@example.com, and those tickets come first. <kbd>enter</kbd> opens the highlighted result, the top one unless you move with the arrow keys. **See all tickets** opens every ticket the search finds, whatever its status, in a list of its own. A ticket that follows up a closed one is marked **Follow-up**.
 
@@ -226,14 +230,14 @@ Settings are searched down to each section and field, by any word in their names
 
 A ticket's timeline holds its messages and its activity:
 
-- **Replies** go to the customer. Each one shows its delivery status: pending, sent, failed or bounced.
+- **Replies** go to the customer. Each one shows its delivery status: pending, sent, failed or bounced. When an email reply bounces or cannot be sent, whoever wrote it and the ticket's assignee are notified, and a pending, on-hold or solved ticket is open again, so someone checks the address or reaches the customer another way. A closed ticket stays closed.
 - **Notes** are internal. Customers never see them, over email or in the chat widget.
 - **Side conversations** are email conversations with someone outside your team, such as a supplier or a payment provider. See [Ask someone outside your team](#ask-someone-outside-your-team).
 - **Activity** records status, priority, severity, assignment, team, label, SLA, merge and CSAT changes, with who made them.
 
 An email reply goes to the customer's address, or to the `Reply-To` their latest email asked for when that address is at their own organisation (`alerts@updates.example.com` asking for answers at `ana@example.com`). To send it somewhere else, click **To** above the reply box and change the addresses; the customer's address and the `Reply-To` they named are one click away. The ticket's contact stays the same.
 
-An email the customer sent to several people lists all of them, its **To** then its **Cc**, under its header. When their latest email named someone your reply would not reach, **Reply all** shows beside **Cc / Bcc**: it adds those people to **Cc**, leaving out your own addresses (forwarding addresses included), the ones the reply already goes to and those in **Bcc**. The sender counts at the address replies to them go to, and an email that failed sender checks adds nobody. Click it again to take out exactly what it added; a **Cc** you typed stays. The next reply starts as a plain reply again.
+An email the customer sent to several people lists all of them, its **To** then its **Cc**, under its header. When their latest email named someone your reply would not reach, **Reply all** shows beside **Cc / Bcc**: it adds those people to **Cc**, leaving out your own addresses (forwarding addresses included), the ones the reply already goes to and those in **Bcc**. The sender counts at the address replies to them go to, and an email that failed sender checks adds nobody. Click it again to take out exactly what it added; a **Cc** you typed stays. The next reply starts as a plain reply again, or as **Reply all** when the ticket's mailbox has [Reply all by default](/guides/mailboxes/#reply-all-by-default) on.
 
 To fix a typo in an address you already added, in **To**, **Cc** or **Bcc**, in a side conversation's addresses, or in the address a new ticket goes to, click it: it opens as text with the cursor at the end. <kbd>enter</kbd>, <kbd>tab</kbd>, a comma or clicking away puts it back, <kbd>esc</kbd> keeps the old address, and an emptied address is removed. An address that is not valid stays open in red until you fix it.
 
@@ -250,6 +254,19 @@ An email you receive keeps its remote images hidden until you click **Load image
 ### Your unsent reply is saved
 
 What you write in the reply box is saved as you go, on the server. Close the tab, refresh, or open the same ticket on another device, and your reply is back in the box with its files, who it goes to (To, Cc and Bcc) and the address it goes from. An address that was turned off or removed since is left out, and the reply goes from the ticket's address instead. It is yours alone: teammates don't see it, and it is cleared when you send the reply or empty the box. A draft you don't touch for 30 days is removed. A reply a teammate or an AI agent staged for the ticket waits as a separate banner while you have your own text in the box.
+
+### Share a draft with your team
+
+To have a teammate finish or check a reply before it goes out, open the arrow beside **Send** and choose **Save as shared draft**. The text and its files become the ticket's shared draft. Anyone who can see the ticket finds it in their reply box when they open it, or on a bar above the box with **Use it** while they have their own text there. The bar says who saved it last and when.
+
+Whoever has it open can edit it, add or remove files, and **Save as shared draft** again, or send it as their own reply. Sending it puts its files on the reply and removes the draft; **Discard** removes it without sending.
+
+When two people work on it at once, the last save wins, but nobody overwrites a teammate by accident:
+
+- Saving over a shared draft you never opened asks first.
+- If someone saved since you opened it, the bar says **Sam saved a newer version**, with **Load it**. Saving yours anyway asks first and replaces theirs.
+
+A reply an AI agent stages through the API or MCP (`draft_reply`) is a shared draft too, with any files it attached. The draft and its files follow the ticket's visibility: on a private team's ticket, only that team sees them.
 
 ### Take back, turn into a note or delete
 
@@ -296,6 +313,8 @@ To pass on one email as it is, choose **Forward** in the menu of that message (a
 ## Contacts and companies
 
 Every customer is a **contact**, matched by email address, or by your own user id when the chat widget is [verified](/guides/live-chat/identity-verification/). Contacts can belong to a **company**, carry notes and custom fields, and be blocked. A contact's page lists all of their tickets. Open **Contacts** in the sidebar to browse them.
+
+The **People** list shows each person's phone number, once anyone listed has one. A phone number, there and on a contact's page, is a phone link: a click opens your computer's app for phone links (`tel:`), such as its own phone app or a softphone. With [Aircall](/guides/aircall/) or [Voys](/guides/voys/) connected, set their app as that app to call with it. Search finds people by their number too.
 
 Beside the search, the **People** and **Companies** lists have a **Label** filter, a **Field** filter for your custom fields and a sort menu. A field with options, people or yes and no filters on the values you tick; any other field on whether it **Has a value** or **Is empty**. People can also be filtered to one **Company** (or **No company**) and to those who are **Blocked** or **Not blocked**, and sorted by name, by when they were added or last updated, or by how many tickets they have; companies by name, age, last update or how many people they have. Each filter shows as a chip you can clear. The filters and sort are in the page's address, so you can share a filtered list.
 

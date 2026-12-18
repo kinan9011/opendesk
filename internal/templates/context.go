@@ -22,9 +22,9 @@ import (
 type Ref struct {
 	WorkspaceID uuid.UUID
 	TicketID    *uuid.UUID
-	// AuthorUserID is the person sending; BotName the AI agent's name when it sends.
+	// AuthorUserID is the person sending. A non-nil BotName identifies a bot reply.
 	AuthorUserID *uuid.UUID
-	BotName      string
+	BotName      *string
 	// MailboxID is the sending address (else the ticket's); MailboxEmail overrides its
 	// address (the alias replies go out as). An alias of the address, named here or else the
 	// one the ticket was written to, brings its display name and signature
@@ -52,6 +52,9 @@ type Context struct {
 	BrandColor string // #rrggbb, never empty
 	LogoURL    string
 	BrandName  string
+	// Locale is the customer's language (BCP 47): the brand's, else the workspace's; "" when
+	// neither is set.
+	Locale string
 	// Signatures as stored (not yet filled).
 	AliasSignature, TeamSignature, MailboxSignature, PersonalSignature string
 }
@@ -72,6 +75,7 @@ func Load(ctx context.Context, q db.Querier, cfg *config.Config, ref Ref) (*Cont
 	var ws struct {
 		BrandColor string `json:"brand_color"`
 		Timezone   string `json:"timezone"`
+		Locale     string `json:"locale"`
 	}
 	_ = json.Unmarshal(settings, &ws)
 	if loc, err := time.LoadLocation(ws.Timezone); err == nil && ws.Timezone != "" {
@@ -193,17 +197,17 @@ func Load(ctx context.Context, q db.Querier, cfg *config.Config, ref Ref) (*Cont
 			brandID = &b
 		}
 	}
-	var bName, bColor, logo, slug string
+	var bName, bColor, logo, slug, bLocale string
 	var hcOn bool
 	var host *string
-	brandQuery := `SELECT b.id, b.name, b.color, COALESCE(b.images->>'logo', ''), b.slug, b.help_center_enabled,
+	brandQuery := `SELECT b.id, b.name, b.color, COALESCE(b.images->>'logo', ''), b.slug, b.help_center_enabled, b.locale,
 		(SELECT h.hostname FROM help_domains h WHERE h.brand_id = b.id AND h.status = 'active')
 		FROM brands b WHERE b.workspace_id = $1 AND `
 	var err error
 	if brandID != nil {
-		err = q.QueryRow(ctx, brandQuery+`b.id = $2`, ref.WorkspaceID, *brandID).Scan(&c.BrandID, &bName, &bColor, &logo, &slug, &hcOn, &host)
+		err = q.QueryRow(ctx, brandQuery+`b.id = $2`, ref.WorkspaceID, *brandID).Scan(&c.BrandID, &bName, &bColor, &logo, &slug, &hcOn, &bLocale, &host)
 	} else {
-		err = q.QueryRow(ctx, brandQuery+`b.is_default`, ref.WorkspaceID).Scan(&c.BrandID, &bName, &bColor, &logo, &slug, &hcOn, &host)
+		err = q.QueryRow(ctx, brandQuery+`b.is_default`, ref.WorkspaceID).Scan(&c.BrandID, &bName, &bColor, &logo, &slug, &hcOn, &bLocale, &host)
 	}
 	if err != nil && !db.IsNotFound(err) {
 		return nil, fmt.Errorf("load brand: %w", err)
@@ -217,6 +221,10 @@ func Load(ctx context.Context, q db.Querier, cfg *config.Config, ref Ref) (*Cont
 		}
 	}
 	c.LogoURL = domain.Avatar(logo).URL()
+	c.Locale = strings.TrimSpace(bLocale)
+	if c.Locale == "" {
+		c.Locale = strings.TrimSpace(ws.Locale)
+	}
 	v["brand.name"] = c.BrandName
 	v["brand.color"] = c.BrandColor
 	v["brand.logo_url"] = c.LogoURL
@@ -295,6 +303,7 @@ func Load(ctx context.Context, q db.Querier, cfg *config.Config, ref Ref) (*Cont
 		if err == nil {
 			name = displayname.Displayable(name)
 			v["agent.name"] = name
+			v["agent.type"] = "human"
 			v["agent.first_name"], v["agent.last_name"] = splitName(name)
 			v["agent.title"], v["agent.phone"], v["agent.pronouns"] = title, phone, pronouns
 			if avatar != nil {
@@ -302,9 +311,10 @@ func Load(ctx context.Context, q db.Querier, cfg *config.Config, ref Ref) (*Cont
 			}
 			c.PersonalSignature = sig
 		}
-	case strings.TrimSpace(ref.BotName) != "":
-		name := displayname.Displayable(ref.BotName)
+	case ref.BotName != nil:
+		name := displayname.Displayable(*ref.BotName)
 		v["agent.name"] = name
+		v["agent.type"] = "ai"
 		v["agent.first_name"], v["agent.last_name"] = splitName(name)
 	}
 	// A value is never read as a template, not even after it lands in a reply that is

@@ -23,30 +23,29 @@ struct NativeAuthConfig: Codable, Hashable, Sendable {
     var appAttest: Bool
     var push: PushMode
     var relayURL: String?
-    /// The server accepts Sign in with Apple (`POST /v1/auth/apple`).
-    var appleSignIn: Bool
+    /// Sign in with Apple in the app (contracts/native.md "Sign in with Apple").
+    var apple: Bool
 
     enum CodingKeys: String, CodingKey {
         case appAttest = "app_attest"
-        case push
+        case push, apple
         case relayURL = "relay_url"
-        case appleSignIn = "apple_sign_in"
     }
 
-    init(appAttest: Bool, push: PushMode, relayURL: String?, appleSignIn: Bool = false) {
+    init(appAttest: Bool, push: PushMode, relayURL: String?, apple: Bool = false) {
         self.appAttest = appAttest
         self.push = push
         self.relayURL = relayURL
-        self.appleSignIn = appleSignIn
+        self.apple = apple
     }
 
-    /// A server from before Sign in with Apple has no `apple_sign_in`: it is off, and the rest still counts.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        appAttest = try c.decode(Bool.self, forKey: .appAttest)
-        push = try c.decode(PushMode.self, forKey: .push)
-        relayURL = try c.decodeIfPresent(String.self, forKey: .relayURL)
-        appleSignIn = try c.decodeIfPresent(Bool.self, forKey: .appleSignIn) ?? false
+        appAttest = c.lenient(Bool.self, forKey: .appAttest) ?? false
+        push = c.lenient(PushMode.self, forKey: .push) ?? .off
+        relayURL = c.lenient(String.self, forKey: .relayURL)
+        // An instance from before Sign in with Apple has no `apple` member: off.
+        apple = c.lenient(Bool.self, forKey: .apple) ?? false
     }
 
     static let unavailable = NativeAuthConfig(appAttest: false, push: .off, relayURL: nil)
@@ -70,7 +69,8 @@ struct AuthConfig: Codable, Hashable, Sendable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        providers = c.lenient([AuthProvider].self, forKey: .providers) ?? []
+        // Apple signs in natively here (`native.apple`), never through the web flow.
+        providers = (c.lenient([AuthProvider].self, forKey: .providers) ?? []).filter { $0.id != "apple" }
         passwordLogin = c.lenient(Bool.self, forKey: .passwordLogin) ?? true
         signupEnabled = c.lenient(Bool.self, forKey: .signupEnabled) ?? false
         passkeys = c.lenient(Bool.self, forKey: .passkeys) ?? false
@@ -85,6 +85,11 @@ struct AuthConfig: Codable, Hashable, Sendable {
     /// Email and password work in the app: no human check, or App Attest stands in for it.
     var emailSignInAvailable: Bool {
         passwordLogin && (!humanCheckRequired || native.appAttest)
+    }
+
+    /// Sign in with Apple works in the app: the server takes it, and passes the human check as email sign-in does.
+    var appleSignInAvailable: Bool {
+        native.apple && (!humanCheckRequired || native.appAttest)
     }
 }
 

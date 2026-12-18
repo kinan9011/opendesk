@@ -39,6 +39,7 @@ type DisplaySettings = {
   priority_labels?: Record<string, Override>;
   send_and_finish_button?: boolean;
   severity_enabled?: boolean;
+  note_required_statuses?: TicketStatus[];
 };
 
 /** The workspace's display overrides for status and priority names and colours, and who may create labels. */
@@ -62,6 +63,11 @@ export function useDisplay() {
     finishWords: finishWords(s.status_labels),
     /** Whether the composer shows sending and finishing on a button of its own, next to Send. */
     finishButton: !!s.send_and_finish_button,
+    /** The status a change moves a ticket to when the workspace wants a note for it (settings.note_required_statuses), else null. Snoozing puts a ticket on hold. */
+    noteFor: (patch: TicketPatch, current?: TicketStatus): TicketStatus | null => {
+      const to = patch.status ?? (patch.snoozed_until ? "on_hold" : undefined);
+      return to && to !== current && !patch.note && s.note_required_statuses?.includes(to) ? to : null;
+    },
     /** Whether the workspace uses ticket severity; off, the app leaves it out (settings.severity_enabled). */
     severity: s.severity_enabled !== false,
   };
@@ -115,6 +121,26 @@ export function hasValue(f: CustomField, v: FieldValue | undefined | null): bool
   if (Array.isArray(v)) return v.length > 0;
   if (f.type === "checkbox") return v === true;
   return true;
+}
+
+/**
+ * Where a Link or Email field's value opens: the URL itself when it is http or
+ * https, `mailto:` for an address. Any other value (another scheme, a typo)
+ * has no link and shows as text.
+ */
+export function fieldLink(f: Pick<CustomField, "type">, v: FieldValue | undefined | null): { href: string; text: string } | null {
+  if (typeof v !== "string") return null;
+  const s = v.trim();
+  if (f.type === "email") return /^[^\s@?#/:]+@[^\s@?#/:]+\.[^\s@?#/:]+$/.test(s) ? { href: `mailto:${s}`, text: s } : null;
+  if (f.type !== "url") return null;
+  let u: URL;
+  try {
+    u = new URL(s);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+  return { href: u.href, text: s.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "") };
 }
 
 /** A value as text, for the timeline and filter chips. */

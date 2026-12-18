@@ -25,6 +25,7 @@ opendesk checks its secrets at start and refuses to run when they are unsafe:
 - In production, embedded NATS listening beyond `127.0.0.1` without `NATS_TOKEN`.
 - `OPENDESK_ROLE` other than `all`, `api` or `worker`.
 - `STRIPE_SECRET_KEY` set without `STRIPE_WEBHOOK_SECRET` and `STRIPE_PRICE_PRO`.
+- Only some of `APPLE_KEY`, `APPLE_KEY_ID` and `APPLE_TEAM_ID` set, an `APPLE_KEY` that is not an Apple `.p8` key, or `APPLE_SERVICES_ID` without the key.
 - Only some of `APNS_KEY`, `APNS_KEY_ID` and `APNS_TEAM_ID` set, `PUSH_RELAY_SERVE=true` without an APNs key, or a `PUSH_RELAY_URL` that is not an `https` origin.
 - `HELP_DOMAIN` that is not a domain name, `HELP_PROXY_SECRET` shorter than 32 bytes, only one of `CLOUDFLARE_SAAS_ZONE_ID` and `CLOUDFLARE_SAAS_TOKEN`, or Cloudflare for SaaS with neither `HELP_CNAME_TARGET` nor `HELP_DOMAIN`.
 
@@ -159,6 +160,7 @@ How often notification emails may go to one person (see [How emails are paced](/
 | `NOTIFY_EMAIL_PER_DAY` | `100` (`24`) | Most emails per person in a day. |
 | `NOTIFY_EMAIL_INSTANCE_PER_MINUTE` | `60` (`120`) | Most notification emails the whole server sends in a minute; the rest wait. |
 | `NOTIFY_EMAIL_ACTIVE_WINDOW` | `5m` | Nothing is emailed while someone was active in the workspace this recently. |
+| `NOTIFY_EMAIL_THREAD_SUBJECT` | `false` | Give every email about one ticket the subject `#<number>: <ticket subject>`, with what happened in the sender's name, so Gmail groups them into one conversation per ticket. |
 
 ## Inbound email
 
@@ -185,8 +187,11 @@ See [Email setup](/self-hosting/email/).
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | | GitHub sign-in. |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | | Any OpenID Connect provider for single sign-on. |
 | `OIDC_NAME` | `SSO` | Button label for the OIDC provider. |
+| `APPLE_BUNDLE_IDS` | | Comma-separated iPhone app bundle ids whose Sign in with Apple is accepted: `sh.opendesk.app` for the App Store app. Needs nothing else. |
+| `APPLE_SERVICES_ID` | | Sign in with Apple on the web and desktop: the Services ID. Needs the key below. |
+| `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_KEY` | | The Sign in with Apple key (`.p8` as PEM text or base64) and its team and key id. Signs the requests that finish a web sign-in and revoke Apple grants when an account is deleted or its Apple sign-in unlinked. |
 
-See [Google and Microsoft OAuth](/self-hosting/oauth-apps/). A sign-in provider is offered only when it is configured (for OIDC, the issuer and client id).
+See [Google and Microsoft OAuth](/self-hosting/oauth-apps/) and [Sign in with Apple](/self-hosting/oauth-apps/#sign-in-with-apple). A sign-in provider is offered only when it is configured (for OIDC, the issuer and client id).
 
 ### Mailbox sign-in
 
@@ -290,7 +295,7 @@ Connected products for Ollie (MCP servers). Most sign in without any setup; see 
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `MCP_<KEY>_CLIENT_ID` | | An OAuth client registered in advance with a product that does not accept self-registration: `MCP_SLACK_CLIENT_ID`, `MCP_BOX_CLIENT_ID`, and `MCP_GITHUB_CLIENT_ID` (a GitHub App; without one GitHub asks for a token). Redirect URL: `<API_URL>/v1/integrations/oauth/callback`. |
+| `MCP_<KEY>_CLIENT_ID` | | An OAuth client registered in advance with a product that does not accept self-registration: `MCP_SLACK_CLIENT_ID`, `MCP_BOX_CLIENT_ID`, `MCP_GITHUB_CLIENT_ID` (a GitHub App; without one GitHub asks for a token), and `MCP_LINEAR_CLIENT_ID` (a Linear OAuth app: Linear connections can then act as the app, [Act as the app](/guides/linear-issues-from-tickets/#act-as-the-app)). Redirect URL: `<API_URL>/v1/integrations/oauth/callback`. |
 | `MCP_<KEY>_CLIENT_SECRET` | | That client's secret, when the product issued one. |
 
 ## Native apps
@@ -305,7 +310,6 @@ Settings for the [desktop](/guides/desktop-app/) and [iPhone](/guides/iphone-app
 | `APNS_TEAM_ID` | | The Apple developer team that owns the key and signs the app. Required with `APNS_KEY`. |
 | `APNS_TOPIC` | `de.swovo.opendesk` | The bundle id of the app that receives pushes. |
 | `APP_ATTEST_APP_IDS` | empty (off) | Comma-separated app ids (`TEAMID.bundle`) whose App Attest proofs are accepted in place of Turnstile on login, registration and password reset. Needed for the iPhone app only when Turnstile is on. |
-| `APPLE_SIGNIN_CLIENT_IDS` | empty (off) | Comma-separated bundle ids (for the App Store app, `de.swovo.opendesk`) whose Sign in with Apple identity tokens the iPhone app may send. Turns on the "Sign in with Apple" button. |
 | `APP_ATTEST_DEVELOPMENT` | `false` | Also accept App Attest keys from development builds (run from Xcode). Leave off in production. |
 | `PUSH_RELAY_SERVE` | `false` | Cloud only: serve the push relay (`/v1/push/relay/*`) for other instances. Needs an APNs key. |
 

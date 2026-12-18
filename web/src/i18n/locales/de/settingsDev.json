@@ -163,6 +163,15 @@
       "save": "Speichern",
       "error": "Der Bot des Schlüssels konnte nicht geändert werden"
     },
+    "organize": {
+      "label": "E-Mails sortieren",
+      "accounts": "Mailkonten",
+      "hint": "Wähle die Postfächer aus, in denen dieser Schlüssel Unterhaltungen archivieren und in vorhandene Ordner verschieben darf.",
+      "required": "Wähle mindestens ein Mailkonto aus.",
+      "noAccounts": "Es sind keine Mailkonten verfügbar.",
+      "loadError": "Mailkonten konnten nicht geladen werden.",
+      "unavailable": "Nicht verfügbares Mailkonto"
+    },
     "scopes": {
       "menu": "Berechtigungen bearbeiten",
       "title": "Berechtigungen für {{name}}",
@@ -188,11 +197,15 @@
         "write": "nur schreiben",
         "read": "nur lesen",
         "subscribe": "Live-Ereignisse (abonnieren)",
-        "draft": "entwirft Antworten in Ihrem Namen"
+        "draft": "entwirft Antworten in Ihrem Namen",
+        "organize": "sortiert E-Mails",
+        "draftOrganize": "entwirft Antworten und sortiert E-Mails"
       },
       "word": {
         "subscribe": "abonnieren",
-        "draft": "Entwürfe"
+        "draft": "Entwürfe",
+        "organize": "Sortieren",
+        "draftOrganize": "Entwürfe und Sortieren"
       },
       "full": "Vollzugriff",
       "readOnly": "Nur lesen",
@@ -497,7 +510,7 @@
     "agentOn": "Ollie beantwortet neue Chats zuerst",
     "agentOff": "Der KI-Agent ist ausgeschaltet",
     "agentHint": "Name, Anweisungen, Tools und Leitplanken findest du in den Einstellungen des KI-Agenten.",
-    "identifyBody": "Berechne user_hash auf deinem Server als hexadezimalen HMAC-SHA256 der user_id, mit deinem Widget-Secret als Schlüssel. Füge das Secret nie in Browser-Code ein. Sitzungen ohne gültigen Hash funktionieren trotzdem, werden aber als nicht verifiziert markiert. Mit gültigem Hash verknüpft company den Nutzer mit dem Unternehmen, das diese externe ID hat, falls es eines gibt, und fields setzt Kontaktfelder, deren Schlüssel mit widget_ beginnt. Rufe opendesk('update', …) erneut auf, wenn sie sich ändern.",
+    "identifyBody": "Berechne user_hash auf deinem Server als hexadezimalen HMAC-SHA256 der user_id, mit deinem Widget-Secret als Schlüssel. Füge das Secret nie in Browser-Code ein. Sitzungen ohne gültigen Hash funktionieren trotzdem, werden aber als nicht verifiziert markiert. Mit gültigem Hash verknüpft company den Nutzer mit dem Unternehmen, das diese externe ID hat, falls es eines gibt, und fields setzt Kontaktfelder, deren Schlüssel mit widget_ beginnt. Mit gültigem company_hash, dem HMAC aus user_id, einem Zeilenumbruch und company.id, wird ein unbekanntes Unternehmen außerdem mit seinem Namen angelegt, und company.fields setzt seine Felder, deren Schlüssel mit widget_ beginnt. Rufe opendesk('update', …) erneut auf, wenn sie sich ändern.",
     "rotate": "Secret erneuern",
     "rotateTitle": "Widget-Secret erneuern?",
     "rotateBody": "Identifizierte Sitzungen werden nicht mehr verifiziert, bis du das neue Secret einsetzt. Bestehende Chats funktionieren weiter.",
@@ -516,7 +529,24 @@
     "previewLabel": "Live-Vorschau des Widgets",
     "previewFailed": "Die Vorschau konnte nicht geladen werden. Deine Einstellungen werden trotzdem wie gewohnt gespeichert.",
     "previewHint": "Das ist das echte Widget mit deinen ungespeicherten Änderungen. Probier es aus: Tippe etwas, wähle einen Vorschlag, öffne einen Chat.",
-    "previewHidden": "Das Widget ist auf deiner Website ausgeblendet. Schalte Widget anzeigen ein, um es zurückzuholen."
+    "previewHidden": "Das Widget ist auf deiner Website ausgeblendet. Schalte Widget anzeigen ein, um es zurückzuholen.",
+    "languages": "Sprachen",
+    "languagesHint": "Schreiben Sie die Texte des Widgets in weiteren Sprachen. Besucher sehen die Texte in ihrer Sprache und in jeder anderen die Standardtexte.",
+    "languageDefault": "Standard",
+    "languageAdd": "Sprache hinzufügen",
+    "languageSearch": "Sprachen suchen",
+    "languageRemove": "{{name}} entfernen",
+    "languageEditing": "Sprache der Texte",
+    "languageProblem": "Ein Text in dieser Sprache muss korrigiert werden",
+    "languageNone": "Nur die Standardtexte. Fügen Sie eine Sprache hinzu, um die Texte darin zu schreiben.",
+    "languageDefaultHint": "Die Standardtexte erscheinen in jeder Sprache ohne eigene Texte.",
+    "languageFallback": "Sie bearbeiten die Texte auf {{name}}. Ein leeres Feld zeigt den Standardtext.",
+    "suggestionsLanguageHint": "Vorschläge auf {{name}}. Ohne eigene erscheinen die Standardvorschläge.",
+    "topicLabelIn": "Name von {{topic}}",
+    "topicLabelsHint": "Ein leerer Name zeigt den Standardnamen.",
+    "topicLabelsNone": "Noch keine Themen. Legen Sie sie zuerst in der Standardsprache an.",
+    "topicLabelsSaveFirst": "Speichern Sie neue Themen, um ihre Namen in dieser Sprache zu schreiben.",
+    "suggestionsLanguageEmpty": "Keine eigenen. Die Standardvorschläge erscheinen."
   },
   "integrations": {
     "title": "Integrationen",
@@ -603,6 +633,16 @@
       "oauthHint": "Du meldest dich bei {{name}} an und kommst dann hierher zurück. Die Anmeldung gilt für den ganzen Workspace.",
       "leaving": "{{name}} wird geöffnet…",
       "approval": "Ollie schlägt selbstständig nur nach. Alles, was etwas erstellt oder ändert, wartet auf die Zustimmung der Person, die gefragt hat."
+    },
+    "actor": {
+      "label": "Als wer Ollie handelt",
+      "app": "Als App handeln",
+      "appHint": "Was Ollie in {{name}} erstellt, erscheint als Ollie, nicht als du, und funktioniert weiter, wenn du das Team verlässt.",
+      "user": "Als ich handeln",
+      "userHint": "Was Ollie in {{name}} tut, trägt deinen Namen.",
+      "badge": "Handelt als App",
+      "switchToApp": "Stattdessen als App handeln",
+      "switchToUser": "Stattdessen als ich handeln"
     },
     "custom": {
       "add": "Per URL hinzufügen",

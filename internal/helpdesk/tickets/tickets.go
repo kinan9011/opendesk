@@ -64,6 +64,7 @@ type listIn struct {
 	Q          string `query:"q" maxLength:"200" doc:"Full text over tickets and contacts, exact ticket alias, or #number"`
 	Spam       string `query:"spam" enum:"true,false,any," doc:"Default false (spam hidden); true lists only spam"`
 	Merged     string `query:"merged" enum:"true,false,any," doc:"Default any; false leaves out tickets merged into another, true lists only those"`
+	Snoozed    string `query:"snoozed" enum:"true,false,any," doc:"true lists only snoozed tickets, false leaves them out. Default any, or false without q when settings.snooze_hides is on"`
 	// TeamMembers is how the reports page lists a team's open work when settings.reports_team_members is on.
 	TeamMembers bool   `query:"team_members" doc:"With team_id: also the tickets assigned to the leads and members of the teams it names"`
 	Sort        string `query:"sort" maxLength:"60" doc:"last_message_at (default), created_at, priority, severity, due or field.<key>"`
@@ -99,6 +100,7 @@ type ticketBulkQuery struct {
 	Q          string           `json:"q,omitempty" maxLength:"200"`
 	Spam       string           `json:"spam,omitempty" enum:"true,false,any,"`
 	Merged     string           `json:"merged,omitempty" enum:"true,false,any,"`
+	Snoozed    string           `json:"snoozed,omitempty" enum:"true,false,any,"`
 	Fields     []hd.FieldFilter `json:"fields,omitempty" maxItems:"20"`
 }
 
@@ -106,7 +108,7 @@ func (q ticketBulkQuery) listInput() listIn {
 	return listIn{Status: strings.Join(q.Status, ","), Priority: strings.Join(q.Priority, ","), Severity: strings.Join(q.Severity, ","), Assignee: q.Assignee,
 		TeamID: q.TeamID, TeamNot: q.TeamNot, MailboxID: q.MailboxID, MailboxNot: q.MailboxNot, ReceivedAt: q.ReceivedAt, BrandID: q.BrandID, WidgetID: q.WidgetID, Tag: q.Tag, TagNot: q.TagNot, Untagged: q.Untagged,
 		Channel: q.Channel, ChannelNot: strings.Join(q.ChannelNot, ","), ContactID: q.ContactID, ContactNot: q.ContactNot, CompanyNot: q.CompanyNot, ViewID: q.ViewID,
-		Q: q.Q, Spam: q.Spam, Merged: q.Merged, fields: q.Fields}
+		Q: q.Q, Spam: q.Spam, Merged: q.Merged, Snoozed: q.Snoozed, fields: q.Fields}
 }
 
 func ticketListQuery(ctx context.Context, q db.Querier, p *auth.Principal, in listIn) (listQuery, error) {
@@ -137,7 +139,12 @@ func ticketListQuery(ctx context.Context, q db.Querier, p *auth.Principal, in li
 	if f.ChannelNot, err = validEnum(f.ChannelNot, domain.Channels, "channel_not"); err != nil {
 		return listQuery{}, err
 	}
-	return forCaller(ctx, q, p, listQuery{TicketFilters: f, ContactID: in.ContactID, Spam: in.Spam, Merged: in.Merged, TeamMembers: in.TeamMembers})
+	snoozed := in.Snoozed
+	if snoozed == "" && f.Q == "" {
+		// A list asked for nothing about snoozing follows the workspace's snooze_hides.
+		snoozed = snoozedByWorkspace
+	}
+	return forCaller(ctx, q, p, listQuery{TicketFilters: f, ContactID: in.ContactID, Spam: in.Spam, Merged: in.Merged, Snoozed: snoozed, TeamMembers: in.TeamMembers})
 }
 
 // Resolve reads the field.<key> and field.<key>[op] parameters (custom field filters).
@@ -243,11 +250,12 @@ type ticketPatchBody struct {
 	RemoveTags   []string       `json:"remove_tags,omitempty" maxItems:"50" doc:"Removes these labels, by name"`
 	Custom       map[string]any `json:"custom,omitempty" doc:"Merged into custom; null values remove keys"`
 	Fields       map[string]any `json:"fields,omitempty" doc:"Custom field values by key, merged; null clears a field"`
+	Note         string         `json:"note,omitempty" maxLength:"10000" doc:"Plain text: why the status changes, added as an internal note when it does. Needed when the workspace asks for one for that status (settings.note_required_statuses, 422 note_required)"`
 }
 
 func (b ticketPatchBody) toPatch() (Patch, error) {
 	p := Patch{Subject: b.Subject, Alias: b.Alias, Status: b.Status, Priority: b.Priority, Severity: b.Severity, Spam: b.Spam, Tags: b.Tags, AddTags: b.AddTags,
-		RemoveTags: b.RemoveTags, Custom: b.Custom, Fields: b.Fields, Snooze: b.SnoozedUntil}
+		RemoveTags: b.RemoveTags, Custom: b.Custom, Fields: b.Fields, Snooze: b.SnoozedUntil, Note: b.Note}
 	var err error
 	if p.Contact, err = optID(b.ContactID, "contact_id"); err != nil {
 		return p, err
@@ -488,7 +496,7 @@ func registerTickets(d *deps.Deps, api huma.API) {
 				if err := patch.checkCaller(ctx, tx, p, id); err != nil {
 					return err
 				}
-				if _, err := applyPatch(ctx, tx, d, p.WorkspaceID, id, actorOf(p), patch, applyOpts{Enqueue: true, RequireFields: true}); err != nil {
+				if _, err := patchWithNote(ctx, tx, d, p, id, patch, applyOpts{Enqueue: true, RequireFields: true}); err != nil {
 					return err
 				}
 				t, err = domain.LoadTicket(ctx, tx, p.WorkspaceID, id)
@@ -611,7 +619,7 @@ func registerTickets(d *deps.Deps, api huma.API) {
 					if err := patch.checkCaller(ctx, tx, p, id); err != nil {
 						return err
 					}
-					changes, err := applyPatch(ctx, tx, d, p.WorkspaceID, id, actorOf(p), patch, applyOpts{Enqueue: true, RequireFields: true})
+					changes, err := patchWithNote(ctx, tx, d, p, id, patch, applyOpts{Enqueue: true, RequireFields: true})
 					if err != nil {
 						return err
 					}
@@ -970,7 +978,7 @@ func createTicket(ctx context.Context, tx pgx.Tx, d *deps.Deps, p *auth.Principa
 		if kind == "reply" && templates.HasTags(b.BodyHTML) {
 			ref := templates.Ref{WorkspaceID: wid, TicketID: &t.ID, AuthorUserID: actor.UserID, MailboxID: nt.MailboxID}
 			if bot != nil {
-				ref.BotName = bot.Name
+				ref.BotName = &bot.Name
 			}
 			if bodyHTML, err = hd.FillReply(ctx, tx, d.Cfg, ref, b.BodyHTML); err != nil {
 				return domain.Ticket{}, err
@@ -1165,6 +1173,9 @@ func merge(ctx context.Context, tx pgx.Tx, d *deps.Deps, wid, src, dst uuid.UUID
 	if _, err := tx.Exec(ctx, `UPDATE phone_calls SET ticket_id = $3, updated_at = now() WHERE workspace_id = $1 AND ticket_id = $2`, wid, src, dst); err != nil {
 		return err
 	}
+	if err := moveRelations(ctx, tx, wid, src, dst); err != nil {
+		return err
+	}
 	// Third-party threads go with their messages, and show on the target for everyone.
 	rows, err = tx.Query(ctx, `UPDATE ticket_threads SET ticket_id = $3, updated_at = now() WHERE workspace_id = $1 AND ticket_id = $2 RETURNING id`, wid, src, dst)
 	if err != nil {
@@ -1221,6 +1232,11 @@ func merge(ctx context.Context, tx pgx.Tx, d *deps.Deps, wid, src, dst uuid.UUID
 			return err
 		}
 		srcChanged = append(srcChanged, "status")
+		if changed, err := domain.SyncSLAPause(ctx, tx, wid, src); err != nil {
+			return err
+		} else if changed {
+			srcChanged = append(srcChanged, "sla")
+		}
 	} else {
 		closed := domain.StatusClosed
 		if _, err := applyPatch(ctx, tx, d, wid, src, actor, Patch{Status: &closed, Snooze: Opt[time.Time]{Set: true, Null: true}}, applyOpts{}); err != nil {

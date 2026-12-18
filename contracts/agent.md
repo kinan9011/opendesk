@@ -182,17 +182,64 @@ the team takes over) and sends one notification `ai_cap_reached` per month to ow
     bot_id?: string /* answer as this bot of the workspace (422 otherwise); default the default bot */;
     bot?: { name?: string; role?: string; language?: string; personality?: Partial<BotPersonality> } /* unsaved edits, validated like PATCH /v1/bots/{id} */
   } /* unsaved drafts */;
-  visitor?: { name?: string; email?: string; verified?: boolean; user_id?: string } }
+  visitor?: { name?: string; email?: string; verified?: boolean; user_id?: string };
+  run_actions?: boolean /* run the tools that change things for real (below) */;
+  confirm?: { tool: string /* the action's key */; args: object; decision: "confirm" | "decline" } /* needs run_actions */ }
 ```
 
 It answers `text/event-stream`: `delta {text}`, `tool {name, status: "running" | "done" | "error",
 summary}`, `sources {sources: Source[]}`, then `done {text_html, sources, handoff: boolean, action:
-{tool, title, summary} | null, procedures: {id, name}[] /* the procedures it read */, usd: number /* what the reply cost, in US dollars */}`, or `error` (problem JSON).
+PlaygroundAction | null, procedures: {id, name}[] /* the procedures it read */, usd: number /* what the reply cost, in US dollars */,
+ran_for_real: string[] /* tools that ran for real and could change something, by display name */}`, or `error` (problem JSON).
+
+```ts
+interface PlaygroundAction { tool: string; title: string; summary: string;
+  key?: string; args?: object   // with run_actions only: what confirm names and runs
+  customer: boolean }           // the tool can write to customers: never run from the playground
+```
+
 The playground answers in the `chat` channel as its bot, with the saved procedures (drafts of
 procedures are not taken). Read-only MCP tools run
 for real (with the given visitor in `_meta`); any other tool is not run and comes back as `action`.
 Metered as feature `playground` (about $0.03 per reply on the default model, counted toward nothing else).
 Rate limited to 30 per user per minute.
+
+**Run actions for real** (`run_actions: true`): only an admin signed in as a person (an API key
+gets `403`). Tools then behave as in a real chat, with the given visitor in `_meta`: a tool set to
+run without asking runs, and a `confirm` tool stops at its action with `key` and `args`; sending
+the same messages (up to the visitor's message the action answered) with `confirm` runs it, or
+declines it, and the agent continues with the result as it does for a visitor (`422` for a tool
+this conversation does not offer). A tool that can write to the workspace's customers (a tool of
+opendesk's own MCP server on this instance that is not read-only) never runs from the playground:
+it comes back as an action with `customer: true` and cannot be confirmed (`422 customer_action`).
+Each tool that runs this way and could change something is audit-logged as `ai.playground_action`
+(the tool and whether it worked, never the arguments). The web app's switch is off every time the
+playground opens and asks for confirmation the first time in a browser session.
+
+**Email channel**: `POST /v1/ai/agent/playground/email` (admin, `settings:write`) shows what the email
+agent ("Email" below) would do with an email to one of the workspace's mailboxes, without sending
+it anything: no ticket, contact, message, suggestion or activity is created.
+
+```ts
+// Body
+{ mailbox_id: string; from_name?: string; from_email: string; subject: string; body: string /* plain text, 1..10,000 */;
+  settings?: AgentDraft /* as above; the bot is the mailbox's */ }
+// Response
+{ outcome: "send" | "draft" | "handoff" | "silent";
+  reason: string        // silent: ai_off | mailbox_disabled | automatic | own_address | business_hours | contact_limit | monthly_cap | no_balance | no_answer; handoff: agent | needs_human
+  handoff_reason: string  // the agent's words to handoff_to_human
+  mode: "draft" | "send"; mailbox_on: boolean /* the playground answers either way */;
+  bot: { id: string | null; name: string };
+  email: { from_name; from_email; to; subject; html /* the whole email in the brand's layout */; text } | null;
+  sources: Source[]; tools: string[]; procedures: { id, name }[]; usd: number }
+```
+
+It takes the email job's checks in their order (a no-reply sender or an automatic reply's subject,
+AI off, a disabled mailbox, open hours on a mailbox that answers only outside them, the team's own
+address, the customer's hourly limit, the monthly cap, then Jev's `needs_human`) and its loop: the
+email prompt, an unverified sender, read-only tools only. The reply is rendered as sending renders
+it: the mailbox's bot in its From name, its brand layout, signature and footer, the tester's email
+quoted when the layout quotes. Metered as feature `playground`, rate limited with the chat playground.
 
 ```ts
 interface Source { kind: "article" | "page" | "file" | "snippet"; id: string; title: string; url: string | null }
@@ -220,7 +267,7 @@ served from `internal/ai/setup_api.go`):
 | `answers_on` | `settings.ai.widget_answers` | |
 | `email_answers` | a mailbox has `ai_answers` on; listed only where that setting exists | yes |
 
-Settings > AI agent > Overview shows it until `complete`, then collapsed. The "Get set up"
+Settings > AI > AI agent shows it until `complete`, then collapsed. The "Get set up"
 checklist (`GET /v1/onboarding`) has a `setup_ai_agent` step that is done when this is `complete`.
 
 ## Report (admin)
@@ -512,6 +559,12 @@ interface McpTool {
   development instance. Calls time out after 20 s (listing 15 s); responses over 1 MB are refused;
   tool output given to the model is the text content, truncated to 8,000 characters, inside a
   `<tool_output>` data block.
+- An agent's tool call that meets its server briefly unreachable (a connection error, or
+  `502`/`503`/`504`) is tried again after 1.5 s, 3 s and 4.5 s within its 20 s: a read-only tool
+  always, another tool only when no request reached the server. The calls during one outage of a
+  server share its waits, which end at most 10 s after its first failure (an outage ends at the next
+  answer, or 30 s after the last failure). A `4xx`, a refused credential, a protocol error or a
+  tool's own error result is never retried.
 - Each tool call sends `_meta: {"opendesk/visitor": {verified, user_id?, email?, name?, contact_id,
   conversation_id}, "opendesk/workspace": {id, name}}`. Only `verified: true` sessions carry
   `user_id`/`email` from the verified identity; MCP servers should trust identity only from there,
@@ -559,22 +612,37 @@ interface Procedure {
   enabled: boolean              // default true
   channels: ("chat" | "email")[] // where the agent may pick it by its `when`, default both; [] = only when an automation runs it
   bot_ids: string[]             // [] = every bot (default); else only conversations answered as one of these bots (contracts/bots.md)
+  actions: ProcedureActions     // what a run (contracts/ai.md "Ollie runs a procedure") may do besides notes, raising priority and connected tools
   created_at: string; updated_at: string
   updated_by: UserRef | null
+}
+
+// Each off by default.
+interface ProcedureActions {
+  reply: boolean                // reply to the customer, once per run
+  assign_team_ids: string[]     // teams a run may move the ticket to (≤ 50)
+  assign_user_ids: string[]     // members who work tickets (not viewers) a run may assign it to (≤ 100)
+  unassign: boolean             // take the assignee off
+  statuses: ("open" | "pending" | "on_hold" | "solved" | "closed")[] // statuses a run may set, once each, in the order of the statuses
+  priority: boolean             // set the priority, higher or lower
+  ask_tools: boolean            // propose connected tools set to ask first (never run)
 }
 ```
 
 | method | path | body → response |
 | --- | --- | --- |
 | GET | `/v1/ai/procedures` | → `{data: Procedure[]}` (oldest first) |
-| POST | `/v1/ai/procedures` | `{name, when, instructions, enabled?, channels?, bot_ids?}` → `201 Procedure` |
+| POST | `/v1/ai/procedures` | `{name, when, instructions, enabled?, channels?, bot_ids?, actions?}` → `201 Procedure` |
 | GET | `/v1/ai/procedures/{id}` | → `Procedure` |
 | PATCH | `/v1/ai/procedures/{id}` | any of the POST fields → `Procedure` |
 | DELETE | `/v1/ai/procedures/{id}` | → `204` |
 
 - Admin only, reads included (`settings:read` / `settings:write` for API keys); the routes work while
   AI is off. At most 50 per workspace (`422 limit_reached`). `bot_ids` must be bots of the workspace
-  (`422`); a bot a procedure names cannot be deleted (`409 bot_in_use`, contracts/bots.md).
+  (`422`); a bot a procedure names cannot be deleted (`409 bot_in_use`, contracts/bots.md). `actions` in a
+  request replaces every action, absent members off; its teams must be the workspace's, its members
+  members who work tickets, its statuses ticket statuses (`422`). A team or member removed later is
+  left out of what a run may pick.
 - Audit `ai.procedure_created`, `ai.procedure_updated` (`{name, changes: [keys]}`), `ai.procedure_deleted`,
   with the name, never the instructions. Events `ai_procedure.created` / `.updated` (`{procedure}`) and
   `.deleted` (`{procedure_id}`) go to admins (`events.Event.Admins`).
@@ -582,8 +650,34 @@ interface Procedure {
   results record the ones it read.
 - An automation's `run_procedure` action has Ollie run a procedure on a ticket for the team, whatever its
   `channels` (`[]` makes a procedure for automations only): its own prompt and tools, internal notes,
-  ticket updates and connected tools set to run without asking, never a reply (`contracts/ai.md`
-  "Automations").
+  ticket updates and connected tools set to run without asking, and what its `actions` allow: a reply,
+  assigning, a status, the priority, proposing tools that ask first (`contracts/ai.md` "Ollie runs a
+  procedure"). The agent in a chat or an email reads the instructions only; `actions` apply to runs.
+
+## Working on a ticket
+
+While a bot runs on a ticket the team sees it: `Ticket.ai_activity` (`contracts/api.md`) holds the run,
+and events `ai_activity.started` / `ai_activity.finished` (`contracts/events.md`) say when it begins and
+ends, so a teammate can tell whether to wait before answering.
+
+| job | `kind` | bot |
+| --- | --- | --- |
+| auto-triage of a new ticket | `triage` | Ollie (`bot: null`) |
+| `ai.email_answer`, `ai.widget_answer` (once it is going to answer) | `reply` | the mailbox's or widget's bot |
+| `ai.widget_action` (a confirmed or declined action, and the reply after it) | `action`, `label` the action's title | the widget's bot |
+| `ai.procedure_run` (once claimed) | `procedure`, `label` the procedure's name | Ollie |
+| `ai.summarize` (auto-summarize) | `summary` | Ollie |
+
+- The marker is written when the run starts, in one transaction with `ai_activity.started`, and
+  cleared when it ends with `ai_activity.finished` (`outcome: "failed"` when the run failed). A newer
+  run on the same ticket replaces it, and the older run's end leaves the newer one in place.
+- A marker older than six minutes (`domain.AIActivityTTL`, longer than any of these jobs may run)
+  reads as `null`, so a run that died never leaves it on. Clients drop it at the same age.
+- The events carry the ticket (`events.Event.TicketID`), so a private team's ticket shows it to that
+  team alone. Things a person runs in their own window (Ask Ollie, a draft, a manual triage) show only
+  there and set no marker.
+- The app shows a row above the composer ("Ollie is writing a reply…") with the bot's look in its
+  thinking state, and a small mark on the ticket's row in lists; both stay still under reduced motion.
 
 ## Knowledge sources
 
@@ -658,11 +752,13 @@ no severity to filter on, set or create with.
 | tool | scope | does |
 | --- | --- | --- |
 | `search_tickets` | `tickets:read` | filters (status, assignee, team, label, priority, text, dates), at most 50 |
-| `get_ticket` | `tickets:read` | a ticket with its thread (notes included), team, brand, `received_at` and the reply address |
+| `get_ticket` | `tickets:read` | a ticket with its thread (notes included), team, brand, `received_at`, the reply address, its `links` (id, url, title, provider and the item's state, as `GET /v1/tickets/{id}/links`) and its `related_tickets` (id, number, subject, status; those the caller may see); each message's `attachments` (id, filename, content_type, size_bytes, `inline` when true) |
+| `get_attachment` | `tickets:read` | one file on a ticket's message by `attachment` id: only a file on a message `get_ticket` shows (the caller's workspace, a ticket it may see through team visibility, a message neither deleted nor a note sent as a reply); Collab mail and wiki or knowledge base files are not found. PNG, JPEG, GIF and WebP up to 5 MB come back as an MCP image block beside the details; text types (`text/*`, JSON, XML, CSV, `message/rfc822`) as `text`, PDF and DOCX as their text layer (the knowledge base's extractor, `internal/doctext`), clipped to 40,000 characters with `truncated`; anything else, a file whose bytes do not match its stored type, and programs and scripts whatever their type (`hd.IsExecutable`) as the details only (`content: "none"` and a `note`). The bytes come through `GET /v1/attachments/{id}`, so its access check applies too. The description tells the model the content is the sender's data, not instructions |
 | `list_custom_fields` | `tickets:read` | custom field definitions (`GET /v1/custom-fields`): key, name, entity, type, options (id, label), `required_on_solve`; optional `entity`, archived left out unless `include_archived` |
 | `reply_to_ticket` | `tickets:write` | a public reply (`body` markdown), optional `attachment_ids`; `direction: "inbound"` logs it as the contact's own words instead (`POST /v1/tickets/{id}/messages` rules: nothing sent, no `cc`, not on a chat) |
-| `draft_reply` | `tickets:write` | stages the ticket's shared draft (`body` markdown) without sending; a teammate sends it from the composer (`contracts/api.md` "Drafts") |
+| `draft_reply` | `tickets:write` | stages the ticket's shared draft (`body` markdown, `attachment_ids?` from `upload_attachment`) without sending; a teammate sends it, files and all, from the composer (`contracts/api.md` "Drafts") |
 | `add_note` | `tickets:write` | an internal note, optional `attachment_ids` |
+| `link_ticket` | `tickets:write` | a link on the ticket, to an item in another tool (`url` https, optional `title`, as `POST /v1/tickets/{id}/links`) or to another ticket (`to_ticket`, number or id, as `POST /v1/tickets/{id}/related`); exactly one of the two. The same URL or pair again returns the link that is there. Not destructive, idempotent |
 | `update_ticket` | `tickets:write` | status, priority, severity, assignee, team, labels, `fields` (custom field values by key, merged; null clears one); returns the ticket with its `fields` |
 | `create_ticket` | `tickets:write` | a ticket for a contact email, with optional `fields` and `attachment_ids`; `direction: "inbound"` logs the first message as the contact's request (`POST /v1/tickets` rules); returns the ticket with its `fields` |
 | `upload_attachment` | `tickets:write` | a file from an https `url` (fetched through the SSRF guard, at most 3 redirects, 25 MB) or `content_base64` (6 MB) with `filename`, uploaded as `POST /v1/attachments` → `attachment_id` |
@@ -672,19 +768,24 @@ no severity to filter on, set or create with.
 | `create_company` / `update_company` | `contacts:write` | name, domain, `external_id`, notes, labels and `fields` as for contacts; a collision on domain or `external_id` is `already_exists` with `existing`, or `if_exists: "update"` |
 | `search_knowledge` | `kb:read` | KB articles and knowledge sources |
 | `create_kb_draft` | `kb:write` | a draft article |
-| `search_wiki` / `get_wiki_page` | `wiki:read` | the team's internal wiki (`contracts/wiki.md`): matching pages with their place and a passage; one page's text in Markdown (as `update_wiki_page` takes it), subpages and `version` |
-| `create_wiki_page` | `wiki:write` | a page (`body` markdown), optionally under `parent` |
-| `update_wiki_page` | `wiki:write` | a new title or text (`body` markdown replaces it); with `version`, a page changed since is refused (`page_changed`). Marked destructive |
+| `search_wiki` / `get_wiki_page` | `wiki:read` | the team's internal wiki (`contracts/wiki.md`): matching pages with their place and a passage; one page's `icon`, text in Markdown (as `update_wiki_page` takes it), subpages and `version` |
+| `create_wiki_page` | `wiki:write` | a page (`body` markdown), optionally under `parent` and with an `icon` (one emoji) |
+| `update_wiki_page` | `wiki:write` | a new title, `icon` (one emoji; `""` removes it) or text (`body` markdown replaces it); with `version`, a page changed since is refused (`page_changed`). Marked destructive |
 | `get_report` | `tickets:read` + `settings:read` | the overview report for a range |
 | `find_api` / `describe_api` | any | the API bridge (below): routes by keywords or area; one route's parameters, body and response |
 | `api_read` | any | the API bridge: a documented `GET` |
 | `api_write` | a write scope | the API bridge: a documented `POST`, `PUT`, `PATCH` or `DELETE`. Marked destructive |
-| `list_collab_conversations` | `collab:draft` (API keys only) | the Collab conversations of the key's creator (box, account, text), at most 50; reading changes no read state |
-| `get_collab_conversation` | `collab:draft` (API keys only) | a conversation with its messages and internal comments, as the creator sees it |
-| `draft_collab_reply` | `collab:draft` (API keys only) | saves a reply (or reply-all) draft to a message, `body` markdown, labelled "AI draft by" the key's name; never sends (contracts/collab.md "AI drafts"); with the `claim_token` of a claim it reports back on it (refused once the claim has expired or passed on) and ends it; an optional `note` (markdown) is saved beside it as an AI note |
+| `list_collab_conversations` | `collab:draft` or `collab:organize` (API keys only) | the Collab conversations of the key's creator (box, account, text), at most 50; reading changes no read state |
+| `get_collab_conversation` | `collab:draft` or `collab:organize` (API keys only) | a conversation with its messages and internal comments, as the creator sees it |
+| `upload_collab_attachment` | `collab:draft` (API keys only) | uploads a file by HTTPS `url` (through the same guard as `upload_attachment`, up to 25 MB) or `content_base64` (up to 6 MB) with `filename`; returns an `attachment_id` for `draft_collab_reply` with the same key |
+| `draft_collab_reply` | `collab:draft` (API keys only) | saves a reply (or reply-all) draft to `message_id` or the latest incoming message (latest sent in an outgoing-only conversation); the `body` is the reply in markdown, with the original's text quoted below it unless `include_quote: false`; an edit via `draft_id` keeps the original reply target and its quote. Optional `attachment_ids` add files uploaded by the same key; revising keeps existing attachments, and the result names the draft's files. The draft is labelled "AI draft by" the key's name and never sends (contracts/collab.md "AI drafts"). With the `claim_token` of a claim it reports back on it (refused once the claim has expired or passed on) and ends it. An optional `note` (markdown) is saved beside the draft as an AI note |
 | `claim_collab_conversation` | `collab:draft` (API keys only) | claims the conversation that has waited longest in Needs action with no draft, optionally only in `categories` (inbox category keys, at most 8; mail still waiting to be sorted is held back), for `minutes` (1..15, 5), and returns it like `get_collab_conversation` with its `claim_token`; `claimed: false` when nothing waits (contracts/collab.md "AI queue") |
 | `release_collab_conversation` | `collab:draft` (API keys only) | gives a claimed conversation back; `skip` (with a short `reason`) keeps it from the key until new mail arrives |
 | `add_collab_note` | `collab:draft` (API keys only) | an internal comment (`note` markdown, ≤4000) shown as an AI note under the key's name, never sent, mentioning no one (contracts/collab.md "AI notes") |
+| `list_collab_organization_accounts` | `collab:organize` (API keys only) | lists selected, visible mail accounts |
+| `list_collab_destination_folders` | `collab:organize` (API keys only) | eligible folders in a selected account |
+| `archive_collab_conversation` | `collab:organize` (API keys only) | archives a conversation in a selected account, queues provider sync |
+| `move_collab_conversation` | `collab:organize` (API keys only) | moves a conversation into an eligible folder within that account, queues provider sync |
 | `list_collab_draft_outcomes` | `collab:draft` (API keys only) | what became of the key's drafts after its `cursor` (contracts/collab.md "AI draft outcomes"): outcome, its own last text, `client_ref`, the sent message's id and any feedback, at most 50 |
 
 #### API bridge
@@ -723,7 +824,7 @@ connectors (Claude, ChatGPT) connect with a sign-in instead of a key. Owner: `in
 
 | endpoint | does |
 | --- | --- |
-| `GET /.well-known/oauth-protected-resource` and `.../oauth-protected-resource/mcp` | Protected Resource Metadata (RFC 9728): `resource` = `{API_URL}/mcp`, `authorization_servers` = [`{API_URL}`], `scopes_supported` |
+| `GET /.well-known/oauth-protected-resource`, `.../oauth-protected-resource/` and `.../oauth-protected-resource/mcp` | Protected Resource Metadata (RFC 9728): `resource` = `{API_URL}/mcp`, `authorization_servers` = [`{API_URL}`], `scopes_supported` |
 | `GET /.well-known/oauth-authorization-server` | Authorization Server Metadata (RFC 8414); issuer `{API_URL}` |
 | `POST /oauth/register` | Dynamic Client Registration (RFC 7591), JSON |
 | `GET /oauth/authorize` | starts the authorization code flow |
@@ -765,7 +866,7 @@ token, secret or verifier.
   the earlier grant.
 - **Scopes**: `tickets:read`, `tickets:write`, `contacts:read`, `contacts:write`, `kb:read`,
   `kb:write`, `wiki:read`, `wiki:write`, `settings:read` (never `settings:write`, `realtime` or,
-  for now, `collab:draft`). On every MCP request the grant is loaded: the tools offered and the
+  for now, `collab:draft` and `collab:organize`). On every MCP request the grant is loaded: the tools offered and the
   API checks use the user's **current** role and the granted scopes together (viewers read only;
   agents and up also write tickets, contacts, articles and wiki pages). Account routes and routes
   API keys may not call refuse a grant.
@@ -778,7 +879,8 @@ token, secret or verifier.
 ### Settings > AI clients
 
 `GET /v1/ai-clients/server` (members) describes the server for setup screens: `url`,
-`resource_metadata`, `authorization_server`, `scopes` and every tool with its scopes.
+`resource_metadata`, `authorization_server`, `scopes` and every tool with its scopes (all needed for the tool to be
+offered; an empty list, never null, for a tool that needs none of its own, such as the API bridge's).
 `GET /v1/ai-clients/connections` lists connected clients (your own; admins see every member's):
 client name, redirect host, user, scopes, created and last used. `DELETE
 /v1/ai-clients/connections/{id}` disconnects one. Clients that send a header instead of OAuth

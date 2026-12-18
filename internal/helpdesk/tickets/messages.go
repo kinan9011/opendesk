@@ -352,7 +352,7 @@ func PostMessage(ctx context.Context, tx pgx.Tx, d *deps.Deps, p *auth.Principal
 	if b.Kind == "reply" {
 		ref := templates.Ref{WorkspaceID: wid, TicketID: &tid, AuthorUserID: actor.UserID, MailboxID: mailboxID}
 		if bot != nil {
-			ref.BotName = bot.Name
+			ref.BotName = &bot.Name
 		}
 		var err error
 		if bodyHTML, err = hd.FillReply(ctx, tx, d.Cfg, ref, b.BodyHTML); err != nil {
@@ -367,7 +367,8 @@ func PostMessage(ctx context.Context, tx pgx.Tx, d *deps.Deps, p *auth.Principal
 	if bodyText == "" && len(attIDs) == 0 && !strings.Contains(bodyHTML, "<img") {
 		return domain.Message{}, httpx.Validation("the message is empty")
 	}
-	if err := hd.CheckAttachments(ctx, tx, wid, attIDs, hd.Uploader{User: p.ActorUserID(), APIKey: p.ActorAPIKeyID()}); err != nil {
+	// The files of the ticket's shared draft go out with it, whoever staged them.
+	if err := checkTicketAttachments(ctx, tx, wid, tid, attIDs, hd.Uploader{User: p.ActorUserID(), APIKey: p.ActorAPIKeyID()}); err != nil {
 		return domain.Message{}, err
 	}
 	fromNote, err := noteForReply(ctx, tx, p, tid, b)
@@ -380,8 +381,11 @@ func PostMessage(ctx context.Context, tx pgx.Tx, d *deps.Deps, p *auth.Principal
 	}
 	nm := domain.NewMessage{WorkspaceID: wid, TicketID: tid, Kind: b.Kind, Direction: "outbound", AuthorType: authorType,
 		AuthorUserID: actor.UserID, BodyHTML: bodyHTML, BodyText: bodyText, Subject: replySubject(subject), AttachmentIDs: attIDs}
-	if b.Kind == "reply" && channel == domain.ChannelEmail {
-		if contactEmail == nil || *contactEmail == "" {
+	// A phone or API ticket's reply is emailed when it names the address to send from and the
+	// contact has an email address; otherwise it is recorded (delivery_status "none").
+	hasContactEmail := contactEmail != nil && *contactEmail != ""
+	if b.Kind == "reply" && (channel == domain.ChannelEmail || domain.SendsEmail(channel) && reply != nil && hasContactEmail) {
+		if !hasContactEmail {
 			return domain.Message{}, httpx.Validation("this ticket's contact has no email address to reply to")
 		}
 		cc, err := cleanEmails(b.Cc)
@@ -471,7 +475,7 @@ func PostMessage(ctx context.Context, tx pgx.Tx, d *deps.Deps, p *auth.Principal
 		return domain.Message{}, err
 	}
 	if b.Status != nil {
-		if _, err := applyPatch(ctx, tx, d, wid, tid, actor, Patch{Status: b.Status}, applyOpts{Enqueue: true, RequireFields: true}); err != nil {
+		if _, err := applyPatch(ctx, tx, d, wid, tid, actor, Patch{Status: b.Status}, applyOpts{Enqueue: true, RequireFields: true, Explained: true}); err != nil {
 			return domain.Message{}, err
 		}
 	}
@@ -661,7 +665,7 @@ func postInbound(ctx context.Context, tx pgx.Tx, d *deps.Deps, p *auth.Principal
 		return domain.Message{}, err
 	}
 	if b.Status != nil {
-		if _, err := applyPatch(ctx, tx, d, wid, tid, actorOf(p), Patch{Status: b.Status}, applyOpts{Enqueue: true, RequireFields: true}); err != nil {
+		if _, err := applyPatch(ctx, tx, d, wid, tid, actorOf(p), Patch{Status: b.Status}, applyOpts{Enqueue: true, RequireFields: true, Explained: true}); err != nil {
 			return domain.Message{}, err
 		}
 	}

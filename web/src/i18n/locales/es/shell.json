@@ -4,7 +4,7 @@
     "inbox": "Bandeja",
     "tickets": "Tickets",
     "views": "Vistas",
-    "workspace": "Espacio de trabajo",
+    "workspace": "Más",
     "contacts": "Contactos",
     "kb": "Base de conocimiento",
     "wiki": "Wiki",
@@ -120,6 +120,7 @@
       "threadRepliedAnon": "Alguien respondió tu conversación aparte",
       "sla": "SLA incumplido",
       "scheduledReplyFailed": "Tu respuesta programada no se envió",
+      "replyNotDelivered": "Una respuesta no se entregó",
       "handoff": "{{who}} pidió hablar con una persona",
       "handoffAnon": "Un cliente pidió hablar con una persona",
       "other": "Notificación",
@@ -240,5 +241,11 @@
   },
   "newMore": "Más para crear",
   "newPage": "Página nueva",
-  "importPages": "Importar páginas"
+  "importPages": "Importar páginas",
+  "twoFactorRequired": {
+    "title": "{{name}} exige autenticación en dos pasos",
+    "body": "Activa una app de autenticación o añade una passkey a tu cuenta para abrir este espacio de trabajo. Lleva un minuto y protege las conversaciones del espacio si tu contraseña se filtra.",
+    "open": "Abrir {{name}}",
+    "signOut": "Cerrar sesión"
+  }
 }

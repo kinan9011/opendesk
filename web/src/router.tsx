@@ -263,6 +263,10 @@ const appLayout = createRoute({
     throw redirect({ href: stripWorkspaceParam(location.href), replace: true });
   },
   loader: ({ context }) => {
+    // A workspace that is suspended, or waiting for this member's second factor, answers
+    // 403 on its routes: the shell shows why instead (AppLayout), with nothing to load.
+    const m = currentMembership();
+    if (m?.suspended || m?.two_factor_required) return;
     // The shell's own data: counts and views for the sidebar, members/tags/teams
     // for pickers everywhere. Started together, awaited for the sidebar only.
     const qc = context.queryClient;
@@ -975,6 +979,19 @@ const sMailCategories = createRoute({
   component: page(() => import("./pages/settings/MailCategories")),
   staticData: { title: "mailCategories" },
 });
+// Mail follow-ups (contracts/collab.md "Follow-ups"): each member's own texts and follow-ups.
+const sMailFollowUps = createRoute({
+  getParentRoute: () => settingsLayout,
+  path: "/mail-follow-ups",
+  loader: async ({ context }) => {
+    const qc = context.queryClient;
+    await requireCollab(qc);
+    void qc.prefetchQuery(q.mailFollowUps());
+    return qc.ensureQueryData(q.mailFollowUpSettings());
+  },
+  component: page(() => import("./pages/settings/MailFollowUps")),
+  staticData: { title: "mailFollowUps" },
+});
 const sTags = settingsPage("/tags", "labels", () => import("./pages/settings/Tags"), (qc) => qc.ensureQueryData(q.tags()));
 const sCustomFields = settingsPage("/custom-fields", "customFields", () => import("./pages/settings/CustomFields"));
 const sAssignment = settingsPage("/assignment", "assignment", () => import("./pages/settings/Assignment"), (qc) =>
@@ -1225,6 +1242,7 @@ const routeTree = rootRoute.addChildren([
       sMailAccounts,
       sMailAccountDetail,
       sMailCategories,
+      sMailFollowUps,
       sTags,
       sCustomFields,
       sAssignment,

@@ -488,7 +488,7 @@ search uses; the first migration creates it.
 The desktop app needs nothing from the Cloud: it loads app.opendesk.sh and
 finds the API in `https://app.opendesk.sh/config.json`, which
 `write-config.mjs` writes next to `config.js` on every Pages deploy. The iPhone
-app (`de.swovo.opendesk`) needs three things (`contracts/native.md`):
+app (`de.swovo.opendesk`) needs four things (`contracts/native.md`):
 
 1. **Push (APNs).** In the Apple Developer account that signs the App Store
    app: Certificates, Identifiers & Profiles > Keys > create a key with Apple
@@ -512,12 +512,7 @@ app (`de.swovo.opendesk`) needs three things (`contracts/native.md`):
    `app_attest_app_ids = "<team id>.de.swovo.opendesk"` in `terraform.tfvars`
    and apply. Without it, the iPhone app cannot pass the human check on login,
    registration and password reset while Turnstile is on.
-3. **Sign in with Apple** (the App Store requires it beside Google, Microsoft and GitHub):
-   `apple_signin_client_ids` defaults to `de.swovo.opendesk`, so the Cloud accepts the app's
-   identity tokens with nothing to set. Turn on the Sign in with Apple capability for the
-   App ID in the Apple Developer account. A self-hosted instance sets `APPLE_SIGNIN_CLIENT_IDS`
-   to use it with the App Store app.
-4. **Associated domains** (passkeys and ticket links): set the `production`
+3. **Associated domains** (passkeys and ticket links): set the `production`
    environment variable `APPLE_APP_IDS` to `<team id>.de.swovo.opendesk`. The
    next Pages deploy writes
    `https://app.opendesk.sh/.well-known/apple-app-site-association` with
@@ -525,6 +520,29 @@ app (`de.swovo.opendesk`) needs three things (`contracts/native.md`):
    by `_headers`). Check it with
    `curl -sI https://app.opendesk.sh/.well-known/apple-app-site-association`;
    Apple's CDN fetches it when the app is installed and caches it for a while.
+4. **Sign in with Apple** (App Store guideline 4.8, `contracts/api.md` "Sign in
+   with Apple"). In the Apple Developer account: turn on Sign in with Apple for
+   the `de.swovo.opendesk` App ID (as a primary App ID); create a Services ID for
+   the web (for example `sh.opendesk.signin`), grouped with that App ID, with
+   the domain `api.opendesk.sh` and the return URL
+   `https://api.opendesk.sh/v1/auth/oauth/apple/callback`; create a key with
+   Sign in with Apple enabled for that App ID and download its `.p8`. Store it:
+
+   ```sh
+   scripts/put-secret.sh APPLE_KEY < AuthKey_<key id>.p8
+   ```
+
+   In `terraform.tfvars` set `apple_services_id`, `apple_team_id` and
+   `apple_key_id` (`apple_bundle_ids` defaults to `de.swovo.opendesk`), add `APPLE_KEY` to
+   `optional_secrets`, and apply. The api and worker then get
+   `APPLE_BUNDLE_IDS`, `APPLE_SERVICES_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID` and
+   `APPLE_KEY`: the app shows its Apple button, the web and desktop list Apple
+   beside the other providers, and Apple grants are revoked when an account is
+   deleted or its Apple sign-in unlinked. `apple_bundle_ids` alone turns on the
+   app's button, without the web flow or revocation. For Hide My Email
+   addresses to receive platform mail, register the sending domain
+   (`opendesk.sh`, with SPF) and `noreply@opendesk.sh` under Sign in with Apple
+   for Email Communication.
 
 Then run the Deploy workflow (target `all`), so the api and worker pick up the
 new task definitions and the app project gets the association file.

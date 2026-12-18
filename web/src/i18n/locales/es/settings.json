@@ -177,7 +177,8 @@
       "admins": "Administradores",
       "agents": "Agentes",
       "viewers": "Lectores",
-      "invited": "Invitados"
+      "invited": "Invitados",
+      "noTwoFactor": "Sin 2FA"
     },
     "invites": {
       "title": "Invitaciones pendientes",
@@ -219,7 +220,11 @@
       "off": "No elimina mensajes",
       "own": "Elimina sus propias notas",
       "all": "Elimina las notas y respuestas de cualquier agente"
-    }
+    },
+    "twoFactorOn": "2FA",
+    "twoFactorOff": "Sin 2FA",
+    "twoFactorOnHint": "Inicia sesión con una app de autenticación o una passkey",
+    "twoFactorOffHint": "Aún no tiene app de autenticación ni passkey"
   },
   "teams": {
     "title": "Equipos",
@@ -284,11 +289,24 @@
       "label": "Diseño de la conversación",
       "hint": "Los mensajes del cliente a la izquierda, y las respuestas y notas de tu equipo a la derecha, como un chat. A ancho completo en una pantalla estrecha."
     },
+    "textSize": {
+      "label": "Tamaño del texto",
+      "hint": "Hace que todo en opendesk sea más grande y fácil de leer, en este navegador. El zoom del navegador también funciona.",
+      "default": "Predeterminado",
+      "large": "Grande",
+      "larger": "Más grande"
+    },
     "conversationWidth": {
       "label": "Ancho de la conversación",
       "hint": "Limitado mantiene los mensajes y el cuadro de respuesta en un ancho fácil de leer en una pantalla ancha. Ancho completo les deja usar todo el ancho del ticket.",
       "limited": "Limitado",
       "full": "Ancho completo"
+    },
+    "mailList": {
+      "label": "Diseño del correo",
+      "hint": "Cómo se abre un correo en una pantalla ancha. El botón de la lista junto a Atrás lo cambia en cualquier momento, y tu elección te sigue en cada navegador.",
+      "beside": "Lista junto al correo",
+      "hidden": "Correo a todo el ancho"
     },
     "properties": {
       "label": "Propiedades del ticket",
@@ -343,6 +361,15 @@
       "h12": "12 horas (2:05 p. m.)",
       "h24": "24 horas (14:05)",
       "saved": "Formato de hora guardado"
+    },
+    "inbox": {
+      "title": "Bandeja de entrada",
+      "hint": "Se aplica a tu cuenta, en todos los navegadores.",
+      "label": "Diseño de la bandeja de entrada",
+      "labelHint": "En una pantalla ancha. La vista dividida muestra junto a la lista una vista previa del ticket seleccionado. La vista de lista muestra solo la lista y un clic abre el ticket.",
+      "split": "Vista dividida",
+      "list": "Vista de lista",
+      "saved": "Diseño de la bandeja de entrada guardado"
     }
   },
   "pages": {
@@ -452,7 +479,7 @@
     "domainLogosHint": "Toma el logotipo de cada empresa de su sitio web.",
     "subjectNumber": "Número de ticket en los asuntos",
     "subjectNumberOn": "Los correos a los clientes terminan el asunto con el número de ticket, como [#1042]. Las respuestas se asocian a su ticket por esta etiqueta y también por el hilo.",
-    "subjectNumberOff": "Los asuntos se envían sin el número de ticket, y las respuestas se asocian a su ticket por el hilo. Un correo que inicia la conversación, como el primero de un ticket que abrió un agente, conserva el número cuando el buzón envía de una forma que cambia el ID del correo (Microsoft, algunas conexiones de Google, Amazon SES), para que la respuesta del cliente siempre encuentre su ticket.",
+    "subjectNumberOff": "Los asuntos se envían sin el número de ticket, y las respuestas se asocian a su ticket por el hilo. Un correo que inicia la conversación, como el primero de un ticket que abrió un agente, conserva el número cuando el buzón envía de una forma que cambia el ID del correo (Microsoft, algunas conexiones de Google, Amazon SES, Mailkube), para que la respuesta del cliente siempre encuentre su ticket.",
     "reports": "Reportes",
     "onlineTime": "Tiempo en línea de los agentes",
     "onlineTimeOn": "Registra el tiempo que cada miembro tiene opendesk abierto con el estado En línea, para Reportes → Agentes. Desactívalo donde registrarlo necesite el consentimiento de tu equipo o el acuerdo de un comité de empresa.",
@@ -466,8 +493,16 @@
     "undoSendChatHint": "Las respuestas de chat esperan este tiempo antes de que el cliente las vea. Desactivado de forma predeterminada, para que el chat siga en vivo.",
     "undoOff": "Desactivado",
     "undoSeconds": "{{n}}s",
+    "chatWaitingAlerts": "Espera en el chat",
+    "chatWaitingAlertsHint": "Elige en qué chats el equipo ve el tiempo de espera y recibe alertas en tiempo real. La asignación y las notificaciones habituales de los tickets no cambian.",
+    "chatWaitingAll": "Todos los chats",
+    "chatWaitingExceptHandoffs": "Excepto los que deriva la IA",
+    "chatWaitingOff": "Desactivado",
     "snoozePresets": "Opciones para posponer",
-    "snoozePresetsHint": "Las horas que ofrece el menú de posponer de un ticket, en este orden, según el reloj de cada agente. Los agentes pueden igual elegir cualquier otro día y hora.",
+    "snoozePresetsHint": "Las horas que ofrece el menú de posponer en los tickets y en Correo, en este orden, según el reloj de cada agente. Los agentes pueden igual elegir cualquier otro día y hora.",
+    "snoozeHides": "Ocultar tickets pospuestos",
+    "snoozeHidesOn": "Un ticket pospuesto sale de todas las listas y recuentos hasta que despierta, y espera en la carpeta Pospuestos. La búsqueda y Todos los tickets lo siguen encontrando.",
+    "snoozeHidesOff": "Un ticket pospuesto sigue en sus listas como en pausa hasta que despierta.",
     "snoozeKind": "Tipo de tiempo",
     "snoozeKindHours": "En … horas",
     "snoozeKindDays": "En … días",
@@ -489,7 +524,16 @@
     "collabReplyTo": "A dónde van las respuestas",
     "collabReplyToHint": "El Reply-To de esa respuesta, salvo que el miembro elija otro. Su dirección: las respuestas van a la dirección desde la que se envió y de ahí vuelven al ticket. La dirección del ticket: las respuestas van a la dirección del equipo, como cualquier correo.",
     "collabReplyToAddress": "Su dirección",
-    "collabReplyToMailbox": "La dirección del ticket"
+    "collabReplyToMailbox": "La dirección del ticket",
+    "security": "Seguridad",
+    "securityHint": "Cómo deben iniciar sesión los miembros en este espacio de trabajo.",
+    "requireTwoFactor": "Exigir autenticación en dos pasos",
+    "requireTwoFactorHint": "A los miembros sin una app de autenticación ni una passkey se les pide configurar una antes de abrir este espacio de trabajo. Las claves de API y el widget de chat no se ven afectados.",
+    "requireTwoFactorOwnerOnly": "Solo el propietario del espacio de trabajo puede cambiar esto.",
+    "requireTwoFactorOwnerFirst": "Primero activa la autenticación en dos pasos en tu propia cuenta.",
+    "requireTwoFactorSetUp": "Configurarla",
+    "requireTwoFactorOn": "La autenticación en dos pasos ahora es obligatoria",
+    "requireTwoFactorOff": "La autenticación en dos pasos ya no es obligatoria"
   },
   "display": {
     "title": "Estados y prioridades",
@@ -721,6 +765,10 @@
       "scheduled_reply_failed": {
         "label": "Respuestas programadas sin enviar",
         "hint": "Una respuesta que programaste no pudo salir y volvió a tus borradores"
+      },
+      "reply_not_delivered": {
+        "label": "Respuestas no entregadas",
+        "hint": "Una respuesta que escribiste, o una en un ticket asignado a ti, no llegó al cliente"
       },
       "ai_handoff": {
         "label": "Traspasos a una persona",

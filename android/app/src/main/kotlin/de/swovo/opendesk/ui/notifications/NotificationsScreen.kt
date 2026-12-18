@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Done
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.ForwardToInbox
 import androidx.compose.material.icons.outlined.Groups
@@ -116,7 +117,7 @@ object NotificationStyle {
         NotificationKind.ImportFinished -> when (n.data["status"].string) { "completed" -> Tone.Ok; "needs_credentials" -> Tone.Warn; else -> Tone.Danger }
         NotificationKind.Mentioned, NotificationKind.CollabMention, NotificationKind.WikiMention -> Tone.Violet
         NotificationKind.CustomerReplied, NotificationKind.WikiComment, NotificationKind.ThreadReplied, NotificationKind.TeamJoined -> Tone.Info
-        NotificationKind.SlaBreached, NotificationKind.ScheduledReplyFailed, NotificationKind.AiBalanceOut, NotificationKind.AutoRechargeFailed,
+        NotificationKind.SlaBreached, NotificationKind.ScheduledReplyFailed, NotificationKind.ReplyNotDelivered, NotificationKind.AiBalanceOut, NotificationKind.AutoRechargeFailed,
         NotificationKind.AiKeyFailed, NotificationKind.SupportChannelUnhealthy -> Tone.Danger
         NotificationKind.AiHandoff, NotificationKind.AiCapReached -> Tone.Violet
         NotificationKind.AiBalanceLow, NotificationKind.WikiReminder -> Tone.Warn
@@ -137,6 +138,7 @@ object NotificationStyle {
         NotificationKind.CustomerReplied -> Icons.Outlined.Reply
         NotificationKind.SlaBreached -> Icons.Outlined.AccessTime
         NotificationKind.ScheduledReplyFailed -> Icons.Outlined.History
+        NotificationKind.ReplyNotDelivered -> Icons.Outlined.ErrorOutline
         NotificationKind.AiHandoff -> Icons.Outlined.PanTool
         NotificationKind.AiCapReached, NotificationKind.AiKeyFailed -> Icons.Outlined.AutoAwesome
         NotificationKind.AiBalanceLow, NotificationKind.AiBalanceOut, NotificationKind.AutoRechargeFailed -> Icons.Outlined.CreditCard

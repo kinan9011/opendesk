@@ -4,7 +4,7 @@
     "inbox": "Inbox",
     "tickets": "Tickets",
     "views": "Views",
-    "workspace": "Workspace",
+    "workspace": "More",
     "contacts": "Contacts",
     "kb": "Knowledge base",
     "wiki": "Wiki",
@@ -113,6 +113,7 @@
       "threadRepliedAnon": "Someone answered your side conversation",
       "sla": "SLA breached",
       "scheduledReplyFailed": "Your scheduled reply was not sent",
+      "replyNotDelivered": "A reply was not delivered",
       "handoff": "{{who}} asked for a person",
       "handoffAnon": "A customer asked for a person",
       "other": "Notification",
@@ -231,5 +232,11 @@
   },
   "newMore": "More to create",
   "newPage": "New page",
-  "importPages": "Import pages"
+  "importPages": "Import pages",
+  "twoFactorRequired": {
+    "title": "{{name}} requires two-factor authentication",
+    "body": "Turn on an authenticator app or add a passkey to your account to open this workspace. It takes a minute, and keeps the workspace's conversations safe if your password leaks.",
+    "open": "Open {{name}}",
+    "signOut": "Sign out"
+  }
 }

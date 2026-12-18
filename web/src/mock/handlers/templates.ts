@@ -4,7 +4,9 @@
 // (templateCatalog.json), so the demo offers what the server does. Filling is a small
 // stand-in for the server's engine: variables with filters, if/else blocks and the slots.
 
-import type { EmailLayoutOptions, EmailTemplate, Mailbox, TemplateCatalog, TemplatePreview, TemplateProblem, Ticket } from "@/lib/api/types";
+import i18n from "i18next";
+import { matchLocale, RTL } from "@/i18n";
+import type { CsatRating, EmailLayoutOptions, EmailTemplate, Mailbox, TemplateCatalog, TemplatePreview, TemplateProblem, Ticket } from "@/lib/api/types";
 import { db, me, type WsData } from "../db";
 import { profileOf } from "../profiles";
 import { publish } from "../gateway";
@@ -15,7 +17,9 @@ import catalog from "../templateCatalog.json";
 import { memberOut } from "./workspace";
 
 type Kind = "layout" | "csat";
-type Stored = { subject: string; body_html: string; options: EmailLayoutOptions; updated_at: string };
+type Stored = { subject: string; body_html: string; options: EmailLayoutOptions; rating?: CsatRating; updated_at: string };
+const RATINGS: CsatRating[] = ["numbers", "emoji", "emoji_3"];
+const isRating = (v: unknown): v is CsatRating => RATINGS.includes(v as CsatRating);
 
 const defaults = catalog as unknown as TemplateCatalog & {
   default_layout: EmailLayoutOptions;
@@ -46,7 +50,7 @@ function savedOf(ws: WsData) {
 
 function templateOut(ws: WsData, brandId: string, kind: Kind): EmailTemplate {
   const row = savedOf(ws)[brandId]?.[kind];
-  const base = { brand_id: brandId, kind, options: { ...defaults.default_layout } };
+  const base = { brand_id: brandId, kind, options: { ...defaults.default_layout }, rating: (kind === "csat" && row?.rating) || ("numbers" as CsatRating) };
   if (!row)
     return kind === "layout"
       ? { ...base, subject: "", body_html: defaults.default_custom_layout, is_default: true, updated_at: null }
@@ -71,7 +75,7 @@ const SLOTS = new Set(["content", "signature", "history", "survey"]);
 /** The values a template sees: the ticket (or sample data), its brand and team, and the person writing. */
 function valuesFor(
   ws: WsData,
-  opts: { ticket?: Ticket; brandId?: string; teamId?: string; mailboxId?: string; alias?: string },
+  opts: { ticket?: Ticket; brandId?: string; teamId?: string; mailboxId?: string; alias?: string; noAuthor?: boolean },
 ): { text: Record<string, string>; html: Record<string, string> } {
   const t = opts.ticket;
   const brand = brandOf(ws, opts.brandId ?? t?.brand_id);
@@ -97,13 +101,16 @@ function valuesFor(
     "ticket.status": t ? t.status.replace(/^\w/, (c) => c.toUpperCase()) : "Open",
     "ticket.priority": t ? t.priority.replace(/^\w/, (c) => c.toUpperCase()) : "Normal",
     "ticket.created_date": new Date(t?.created_at ?? Date.now()).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }),
-    "agent.name": user.name,
-    "agent.first_name": aFirst,
-    "agent.last_name": aRest.join(" "),
-    "agent.title": prof.title,
-    "agent.phone": prof.phone,
-    "agent.pronouns": prof.pronouns,
-    "agent.avatar_url": user.avatar_url ?? "",
+    ...(opts.noAuthor ? {} : {
+      "agent.name": user.name,
+      "agent.type": "human",
+      "agent.first_name": aFirst,
+      "agent.last_name": aRest.join(" "),
+      "agent.title": prof.title,
+      "agent.phone": prof.phone,
+      "agent.pronouns": prof.pronouns,
+      "agent.avatar_url": user.avatar_url ?? "",
+    }),
     "team.name": team?.name ?? brand.name,
     "team.description": team?.description ?? "",
     "brand.name": brand.name,
@@ -115,7 +122,7 @@ function valuesFor(
     "workspace.name": ws.workspace.name,
     "date.today": new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }),
   };
-  const html: Record<string, string> = { "agent.signature": fill(prof.signature_html, { text, html: {} }) };
+  const html: Record<string, string> = { "agent.signature": opts.noAuthor ? "" : fill(prof.signature_html, { text, html: {} }) };
   return { text, html };
 }
 
@@ -149,11 +156,14 @@ function applyFilters(value: string, filters: string[]): string {
   return v;
 }
 
-/** Fills a template: if/else on a variable, then each {{ variable | filters }}; slots and HTML variables go in unescaped. */
+/** Fills basic conditions, then variables and filters. Slots and HTML variables go in unescaped. */
 function fill(src: string, vals: { text: Record<string, string>; html: Record<string, string> }): string {
-  const truthy = (k: string) => !!(vals.text[k] || vals.html[k]);
-  let out = src.replace(/\{%-?\s*if\s+([\w.]+)\s*-?%\}([\s\S]*?)(?:\{%-?\s*else\s*-?%\}([\s\S]*?))?\{%-?\s*endif\s*-?%\}/g, (_, k: string, yes: string, no = "") =>
-    truthy(k) ? yes : no,
+  let out = src.replace(
+    /\{%-?\s*if\s+([\w.]+)(?:\s*==\s*(["'])(.*?)\2)?\s*-?%\}([\s\S]*?)(?:\{%-?\s*else\s*-?%\}([\s\S]*?))?\{%-?\s*endif\s*-?%\}/g,
+    (_, key: string, _quote: string | undefined, expected: string | undefined, yes: string, no = "") => {
+      const value = vals.text[key] || vals.html[key] || "";
+      return (expected === undefined ? Boolean(value) : value === expected) ? yes : no;
+    },
   );
   out = out.replace(/\{%[\s\S]*?%\}/g, "");
   return out.replace(/\{\{\s*([\w.]+)\s*((?:\|[^}]*)?)\}\}/g, (whole, key: string, rest: string) => {
@@ -179,12 +189,40 @@ function problems(src: string, kind: string): TemplateProblem[] {
   return out;
 }
 
-function surveyButtons(accent: string): string {
-  const labels = ["", "Very poor", "Poor", "Okay", "Good", "Great"];
+const FACES = ["", "😞", "🙁", "😐", "🙂", "😍"];
+
+/** The customer-facing words of key in lang (public catalogs), English when that language is not loaded. */
+const publicT = (lang: string, key: string, vars: Record<string, unknown> = {}) => i18n.getFixedT(lang, "public")(key as never, vars) as string;
+
+/** The score buttons, as internal/templates SurveyButtons draws them. */
+function surveyButtons(accent: string, rating: CsatRating, lang: string): string {
+  const scores = rating === "emoji_3" ? [1, 3, 5] : [1, 2, 3, 4, 5];
   let h = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:4px 0 16px"><tr>`;
-  for (let n = 1; n <= 5; n++)
-    h += `<td style="padding:0 6px 0 0"><a href="#" title="${labels[n]}" style="display:inline-block;width:44px;height:44px;line-height:42px;border:2px solid ${accent};border-radius:8px;background-color:#FFFFFF;color:#0A0A0A;text-decoration:none;font-weight:600;font-size:16px;text-align:center">${n}</a></td>`;
+  for (const n of scores) {
+    const label = esc(publicT(lang, `csat.scores.${n}`));
+    h +=
+      rating === "numbers"
+        ? `<td style="padding:0 6px 0 0"><a href="#" title="${label}" style="display:inline-block;width:44px;height:44px;line-height:42px;border:2px solid ${accent};border-radius:8px;background-color:#FFFFFF;color:#0A0A0A;text-decoration:none;font-weight:600;font-size:16px;text-align:center">${n}</a></td>`
+        : `<td align="center" valign="top" style="padding:0 6px 0 0"><a href="#" title="${label}" style="display:inline-block;width:58px;padding:8px 0 6px;border:2px solid ${accent};border-radius:8px;background-color:#FFFFFF;color:#0A0A0A;text-decoration:none;text-align:center">` +
+          `<span style="display:block;font-size:26px;line-height:32px;font-family:'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif">${FACES[n]}</span>` +
+          `<span style="display:block;padding:2px 2px 0;font-size:11px;line-height:14px;color:#525252">${label}</span></a></td>`;
+  }
   return h + `</tr></table>`;
+}
+
+const PORTAL_PREFIX: Record<string, string> = { portal_invite: "invite", portal_reset: "reset", portal_password_changed: "changed" };
+
+/** A customer portal email, as internal/helpdesk/portalmail writes it: fixed words in the customer's language. */
+function portalContent(kind: string, lang: string, brand: string, accent: string): { subject: string; content: string; text: string } {
+  const p = PORTAL_PREFIX[kind];
+  const t = (k: string) => publicT(lang, `portal.mail.${p}_${k}`, { brand, days: 7 });
+  const link = `${location.origin}/portal/demo${kind === "portal_password_changed" ? "" : "/reset#token=preview"}`;
+  const para = (x: string) => `<p>${esc(x)}</p>`;
+  const button = `<p style="margin:20px 0"><a href="${esc(link)}" style="display:inline-block;padding:10px 18px;border:2px solid ${accent};border-radius:8px;background-color:#FFFFFF;color:#0A0A0A;text-decoration:none;font-weight:600">${esc(t("button"))}</a></p>`;
+  const reason = `<p style="font-size:13px;color:#737373">${esc(t("reason"))}</p>`;
+  const middle = kind === "portal_password_changed" ? [para(t("warning")), button, reason] : [button, para(t("expiry")), reason];
+  const text = [t("title"), t("intro"), ...(kind === "portal_password_changed" ? [t("warning"), `${t("button")}: ${link}`] : [`${t("button")}: ${link}`, t("expiry")]), t("reason")];
+  return { subject: t("subject"), content: `<div dir="${RTL.has(lang) ? "rtl" : "ltr"}"><p><strong>${esc(t("title"))}</strong></p>${para(t("intro"))}${middle.join("")}</div>`, text: text.join("\n\n") };
 }
 
 /** The email around a message, as internal/templates RenderEmail builds it. */
@@ -262,7 +300,10 @@ function preview(ws: WsData, b: Record<string, unknown>): TemplatePreview {
   const alias = mailboxAlias(ws.mailboxes.find((m) => m.id === mailboxId), typeof b.alias === "string" ? b.alias : undefined) ?? undefined;
   const aliasBrand = alias ? ws.mailboxes.find((m) => m.id === mailboxId)?.alias_settings?.[alias]?.brand_id : undefined;
   const brand = brandOf(ws, typeof b.brand_id === "string" ? b.brand_id : (aliasBrand ?? ticket?.brand_id));
-  const vals = valuesFor(ws, { ticket, brandId: brand.id, teamId: typeof b.team_id === "string" ? b.team_id : undefined, mailboxId, alias });
+  const vals = valuesFor(ws, {
+    ticket, brandId: brand.id, teamId: typeof b.team_id === "string" ? b.team_id : undefined, mailboxId, alias,
+    noAuthor: kind === "auto_reply" || kind === "csat",
+  });
   const layout = templateOut(ws, brand.id, "layout");
   const csat = templateOut(ws, brand.id, "csat");
   let o = layout.options;
@@ -276,7 +317,16 @@ function preview(ws: WsData, b: Record<string, unknown>): TemplatePreview {
   let signature = vals.html["agent.signature"];
   let probs: TemplateProblem[];
   let history = historyHTML(o, vals.text["contact.name"], vals.text["contact.email"]);
+  const lang = matchLocale(brand.locale) ?? matchLocale(ws.workspace.settings.locale) ?? "en";
   switch (kind) {
+    case "portal_invite":
+    case "portal_reset":
+    case "portal_password_changed": {
+      const pm = portalContent(kind, matchLocale(typeof b.locale === "string" ? b.locale : "") ?? lang, brand.help_center?.title || brand.name, o.accent || brand.color || "#0A0A0A");
+      const footer = o.mode !== "custom" && o.footer_html.trim() ? fill(o.footer_html, vals) : "";
+      const html = renderEmail(o, fill(custom, vals), { content: pm.content, signature: "", history: "", footer }, { name: brand.name, color: brand.color, logo: brand.images.logo ?? "" });
+      return { subject: pm.subject, html, text: `${pm.text}\n`, problems: [] };
+    }
     case "reply":
       probs = problems(body, kind);
       content = fill(body, vals);
@@ -312,18 +362,43 @@ function preview(ws: WsData, b: Record<string, unknown>): TemplatePreview {
       const src = body.trim() ? body : csat.body_html;
       const subj = subjectIn || csat.subject;
       probs = [...problems(src, "csat"), ...problems(subj, "subject")];
-      vals.html.survey = surveyButtons(o.accent || brand.color);
+      vals.html.survey = surveyButtons(o.accent || brand.color, isRating(b.rating) ? b.rating : csat.rating, lang);
       content = fill(src, vals);
       subject = `${fill(subj, vals)}${tag}`;
       history = "";
       break;
     }
     default:
-      throw invalid("kind must be reply, notice, signature, personal_signature, auto_reply, layout or csat");
+      throw invalid("kind must be reply, notice, signature, personal_signature, auto_reply, layout, csat, portal_invite, portal_reset or portal_password_changed");
   }
   const footer = o.mode !== "custom" && o.footer_html.trim() ? fill(o.footer_html, vals) : "";
   const html = renderEmail(o, fill(custom, vals), { content, signature, history, footer }, { name: brand.name, color: brand.color, logo: brand.images.logo ?? "" });
   return { subject: textOf(subject), html, text: [textOf(content), signature ? `-- \n${textOf(signature)}` : "", textOf(footer)].filter(Boolean).join("\n\n") + "\n", problems: probs };
+}
+
+/**
+ * The AI playground's email reply as it would go out (contracts/agent.md "Playground"): the
+ * mailbox's brand layout, its signature and footer, and the tester's email quoted.
+ */
+export function renderPlaygroundEmail(ws: WsData, mailboxId: string, html: string, sender: { name: string; email: string; body: string }): { html: string; text: string } {
+  const m = ws.mailboxes.find((x) => x.id === mailboxId);
+  const brand = brandOf(ws, m?.brand_id);
+  const vals = valuesFor(ws, { brandId: brand.id, mailboxId, noAuthor: true });
+  const layout = templateOut(ws, brand.id, "layout");
+  const o = layout.options;
+  const signature = m?.signature_html?.trim() ? fill(m.signature_html, vals) : "";
+  const when = new Date().toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const header = (o.history_header || "On {{ message.date }}, {{ message.author }} wrote:").replace(/\{\{\s*message\.(date|author|email)\s*\}\}/g, (_, k: string) =>
+    k === "date" ? when : k === "email" ? sender.email : sender.name || sender.email,
+  );
+  const history =
+    o.history === "none"
+      ? ""
+      : `<div><div style="margin:0 0 6px;font-size:12px;color:#737373">${esc(header)}</div>` +
+        `<blockquote style="margin:0 0 16px;padding:0 0 0 12px;border-left:2px solid #D4D4D4;color:#525252"><p>${esc(sender.body).replace(/\n/g, "<br>")}</p></blockquote></div>`;
+  const footer = o.mode !== "custom" && o.footer_html.trim() ? fill(o.footer_html, vals) : "";
+  const out = renderEmail(o, fill(layout.body_html, vals), { content: html, signature, history, footer }, { name: brand.name, color: brand.color, logo: brand.images.logo ?? "" });
+  return { html: out, text: [textOf(html), signature ? `-- \n${textOf(signature)}` : "", textOf(footer)].filter(Boolean).join("\n\n") + "\n" };
 }
 
 /** The groups a kind reads when it takes only some (a Collab signature: the sender, the address, the workspace and the date). */
@@ -382,6 +457,7 @@ export function registerTemplates() {
       subject: typeof ctx.body.subject === "string" ? ctx.body.subject : cur.subject,
       body_html: typeof ctx.body.body_html === "string" ? ctx.body.body_html : cur.body_html,
       options: isRecord(ctx.body.options) ? { ...cur.options, ...(ctx.body.options as Partial<EmailLayoutOptions>) } : cur.options,
+      rating: kind === "csat" ? (isRating(ctx.body.rating) ? ctx.body.rating : cur.rating) : undefined,
       updated_at: nowIso(),
     };
     const probs = kind === "csat" ? [...problems(next.body_html, "csat"), ...problems(next.subject, "subject")] : next.options.mode === "custom" ? problems(next.body_html, "layout") : [];
@@ -398,6 +474,20 @@ export function registerTemplates() {
     delete savedOf(ctx.ws)[b.id]?.[kind];
     publish(ctx.ws, "email_template.updated", { brand_id: b.id, kind });
     return respond(204);
+  });
+
+  // A ticket not yet written: the address's and team's signature, the customer's and the ticket's values empty.
+  get("/v1/tickets/variables", (ctx) => {
+    const mailboxId = ctx.query.get("mailbox_id") || undefined;
+    const teamId = ctx.query.get("team_id") || undefined;
+    if (mailboxId && !ctx.ws.mailboxes.some((m) => m.id === mailboxId)) throw notFound("Mailbox");
+    if (teamId && !ctx.ws.teams.some((x) => x.id === teamId)) throw notFound("Team");
+    const vals = valuesFor(ctx.ws, { mailboxId, teamId });
+    for (const k of Object.keys(vals.text)) if (/^(contact|company|ticket)\./.test(k)) vals.text[k] = "";
+    const m = ctx.ws.mailboxes.find((x) => x.id === mailboxId);
+    const team = ctx.ws.teams.find((x) => x.id === teamId);
+    const src = [team?.signature_html, m?.signature_html].find((x) => x?.trim());
+    return { values: vals.text, signature_html: src ? fill(src, vals) : vals.html["agent.signature"] };
   });
 
   get("/v1/tickets/:id/variables", (ctx) => {

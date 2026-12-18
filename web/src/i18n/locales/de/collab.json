@@ -42,7 +42,7 @@
       "inbox": "Posteingang",
       "teams": "Teams",
       "views": "Ansichten",
-      "workspace": "Workspace",
+      "workspace": "Mehr",
       "pages": "Seiten"
     },
     "show": "{{name}} anzeigen",
@@ -68,6 +68,7 @@
     "everyAccount": "In jedem Konto",
     "waitingChats": "Wartende Chats",
     "waitingChatsNote": "Solange ein Besucher wartet",
+    "wikiNote": "Runbooks und Richtlinien",
     "numbers": "Zahlen",
     "numbersHint": "Was die Zahl neben jeder Zeile zählt.",
     "numberFor": "Zahl neben {{name}}",
@@ -84,7 +85,7 @@
       "none": "Keine"
     },
     "pages": {
-      "workspace": "Workspace-Seiten",
+      "workspace": "Seiten für alle",
       "teamspaces": "Teamspaces",
       "private": "Private Seiten",
       "today": "Heutige Notiz",
@@ -96,6 +97,7 @@
   "list": {
     "label": "Unterhaltungen",
     "search": "E-Mails durchsuchen",
+    "searchIn": "{{place}} durchsuchen",
     "selectAll": "Alle auswählen",
     "selected_one": "{{count}} ausgewählt",
     "selected_other": "{{count}} ausgewählt",
@@ -272,6 +274,8 @@
     "notFound": "Diese Unterhaltung gibt es nicht mehr",
     "notFoundHint": "Sie wurde entfernt, außerhalb deiner Reichweite verschoben oder ihr Konto wurde getrennt.",
     "back": "Zurück zur Liste",
+    "hideList": "Liste ausblenden",
+    "showList": "Liste einblenden",
     "sharedWith": "Geteilt mit {{who}}",
     "assignedTo": "Zugewiesen an {{who}}",
     "following": "In deinen Erwähnungen",
@@ -348,6 +352,7 @@
     "close": "Schließen",
     "noAccount": "Verbinde ein E-Mail-Konto, um E-Mails zu senden",
     "fwdTitle": "Weitergeleitete Nachricht",
+    "replyQuoteTitle": "Ursprüngliche Nachricht",
     "fwdFrom": "Von",
     "fwdDate": "Datum",
     "fwdSubject": "Betreff",
@@ -481,6 +486,8 @@
       "oauth_state": "Die Anmeldung ist abgelaufen oder kam aus einem anderen Browser. Versuch es noch einmal.",
       "access_denied": "Die Anmeldung wurde abgebrochen oder von Google blockiert. Bei Google Workspace muss ein Admin opendesk eventuell erst vertrauen: Die Schritte findest du unter Konto verbinden, Google.",
       "provider_error": "Der Anbieter hat die Verbindung abgelehnt. Versuch es gleich noch einmal.",
+      "shared_mailbox_permissions": "Microsoft hat den Zugriff auf freigegebene Postfächer nicht erteilt. Bitte deinen Microsoft-365-Admin, die Berechtigungen dafür freizugeben.",
+      "shared_mailbox_access": "Microsoft konnte das freigegebene Postfach nicht öffnen. Prüfe seine Adresse und melde dich mit einem Microsoft-365-Konto an, das Vollzugriff darauf hat.",
       "account_conflict": "Jemand in diesem Workspace hat diese Adresse schon verbunden.",
       "collab_required": "Collab gibt es in den Tarifen Pro und Premium. Upgrade, um es zu nutzen.",
       "forbidden": "Du kannst in diesem Workspace keine Konten verbinden.",
@@ -502,6 +509,12 @@
     "googleHint": "Gmail und Google Workspace",
     "microsoft": "Microsoft",
     "microsoftHint": "Outlook und Microsoft 365",
+    "microsoftShared": {
+      "add": "Freigegebenes Microsoft-365-Postfach hinzufügen",
+      "address": "Adresse des freigegebenen Postfachs",
+      "addressHint": "Gib die primäre E-Mail-Adresse des freigegebenen Postfachs ein.",
+      "loginHint": "Deine Microsoft-365-Anmeldeadresse"
+    },
     "imap": "Andere (IMAP)",
     "imapHint": "Jeder Server mit IMAP und SMTP",
     "none": "Auf dieser Instanz ist noch kein Anbieter eingerichtet. Bitte die Person, die sie betreibt, einen Google- oder Microsoft-Client hinzuzufügen oder IMAP einzuschalten.",
@@ -644,6 +657,7 @@
       },
       "none": {
         "microsoft": "Verbinde das Konto neu, um seine automatischen Antworten in Outlook hier zu sehen und zu ändern.",
+        "microsoftShared": "Verwalte automatische Antworten für dieses freigegebene Postfach in Outlook.",
         "imap": "IMAP-Server teilen automatische Antworten nicht mit Apps. Richte eine bei deinem E-Mail-Anbieter ein."
       },
       "start": "Beginnt",
@@ -672,7 +686,8 @@
     "goMail": "Zu E-Mail",
     "compose": "E-Mail schreiben",
     "account": "E-Mail-Konto",
-    "group": "E-Mail"
+    "group": "E-Mail",
+    "seeAll": "Alle E-Mails zu „{{query}}“ anzeigen"
   },
   "notifications": {
     "assigned": "{{who}} hat dir eine Unterhaltung zugewiesen",
@@ -1124,7 +1139,7 @@
     },
     "minimal": {
       "name": "Minimal",
-      "hint": "Favoriten, Posteingang, Mail und Seiten. Teams, Ansichten und Workspace sind ausgeblendet."
+      "hint": "Favoriten, Posteingang, Mail und Seiten. Teams, Ansichten und Mehr sind ausgeblendet."
     }
   },
   "section": {

@@ -27,6 +27,7 @@ import { i18n } from "@/i18n";
 import { collabThread, describe, joinedTeam, ticketFolder, wikiTarget } from "./Notifications";
 import { Sidebar } from "./Sidebar";
 import { SuspendedWorkspace } from "./SuspendedWorkspace";
+import { TwoFactorRequired } from "./TwoFactorRequired";
 import { AppHeader } from "./AppHeader";
 import { cn } from "@/lib/cn";
 import { paneCss, setLiveWidth, usePaneWidth } from "@/lib/panes";
@@ -87,6 +88,7 @@ function notificationText(n: Notification) {
     case "ai_key_failed":
       return n.data.reason === "no_funds" ? "Your AI provider account is out of funds" : "Your AI provider rejected the workspace's key";
     case "scheduled_reply_failed":
+    case "reply_not_delivered":
     case "team_joined":
     case "import_finished":
     case "support_channel_unhealthy":
@@ -116,6 +118,7 @@ const notificationSound: Partial<Record<Notification["type"], AlertSound>> = {
   mentioned: "assigned",
   sla_breached: "assigned",
   scheduled_reply_failed: "assigned",
+  reply_not_delivered: "assigned",
   collab_assigned: "assigned",
   collab_mention: "assigned",
   wiki_mention: "assigned",
@@ -153,11 +156,12 @@ function useRealtimeConnection() {
   const router = useRouter();
   const wid = useSession((s) => s.workspaceId);
   const uid = useSession((s) => s.user?.id);
-  const suspended = useSession((s) => !!currentMembership(s)?.suspended);
+  // A workspace waiting for its member's second factor has no socket either (its token is refused).
+  const suspended = useSession((s) => !!currentMembership(s)?.suspended || !!currentMembership(s)?.two_factor_required);
   // Someone in several workspaces keeps one socket that follows them all while the focus
   // moves: a Space's rows, the bell and the Everywhere lists stay live across workspaces.
   const several = useWorkspaces().several;
-  const memberKey = useSession((s) => s.memberships.map((m) => m.workspace.id).join(","));
+  const memberKey = useSession((s) => s.memberships.map((m) => (m.two_factor_required ? `${m.workspace.id}:2fa` : m.workspace.id)).join(","));
   const socketKey = several ? `all:${memberKey}` : `one:${wid}`;
   const focusRef = useRef(wid);
   focusRef.current = wid;
@@ -286,7 +290,8 @@ export function AppLayout() {
   // pages that read the signed-in user and the current workspace.
   const authed = useSession((s) => s.status === "authed" && !!s.user && !!s.workspaceId);
   const suspended = useSession((s) => !!currentMembership(s)?.suspended);
-  useWaitingAlerts(authed && !suspended);
+  const needsTwoFactor = useSession((s) => !!currentMembership(s)?.two_factor_required);
+  useWaitingAlerts(authed && !suspended && !needsTwoFactor);
 
   const collab = useCollab();
   const { tickets: ticketsOn } = useProducts();
@@ -320,6 +325,7 @@ export function AppLayout() {
 
   if (!authed) return null;
   if (suspended) return <SuspendedWorkspace />;
+  if (needsTwoFactor) return <TwoFactorRequired />;
 
   return (
     <div ref={shellRef} className="fixed inset-0 flex flex-col bg-frame text-fg" style={navWidth === null ? undefined : ({ "--pane-nav": paneCss("nav", navWidth, "vw") } as CSSProperties)}>

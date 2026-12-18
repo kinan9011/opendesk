@@ -115,9 +115,10 @@ func (s *service) accountsOut(ctx context.Context, q db.Querier, p *auth.Princip
 	}
 	for _, a := range list {
 		m := MailAccount{ID: a.ID, Provider: a.Provider, Email: a.Email, Name: a.Name, DisplayName: a.DisplayName, Color: a.Color,
-			Owner: refOf(refs, a.OwnerID), Visibility: a.Visibility, SharedWith: Audience{TeamIDs: []uuid.UUID{}, UserIDs: []uuid.UUID{}},
+			MicrosoftSharedMailbox: a.Config.MicrosoftDelegate != "",
+			Owner:                  refOf(refs, a.OwnerID), Visibility: a.Visibility, SharedWith: Audience{TeamIDs: []uuid.UUID{}, UserIDs: []uuid.UUID{}},
 			SignatureHTML: a.SignatureHTML, Status: a.Status, Reconnect: a.Reconnect, LastError: a.LastError,
-			LastSyncedAt: a.LastSyncedAt, NextSyncAt: nextTry(a), CanManage: canManageAccount(p, a), Unread: unread[a.ID], HandlingEnabled: a.HandlingEnabled, ReplyAll: a.ReplyAll, CreatedAt: a.CreatedAt,
+			LastSyncedAt: a.LastSyncedAt, NextSyncAt: nextTry(a), CanManage: canManageAccount(p, a), Unread: unread[a.ID], HandlingEnabled: a.HandlingEnabled, ReplyAll: a.ReplyAll, FileAnsweredFolderID: a.FileAnsweredFolderID, CreatedAt: a.CreatedAt,
 			History: hist[a.ID], OldestMessageAt: oldest[a.ID], FoldersLeftOut: leftOut[a.ID]}
 		if m.Name == "" {
 			m.Name = a.Email
@@ -168,10 +169,11 @@ func (s *service) accountOut(ctx context.Context, q db.Querier, p *auth.Principa
 // inboxSQL is the ids of the workspace's (SQL parameter $1) inbox folders.
 const inboxSQL = `ARRAY(SELECT id FROM collab_folders WHERE workspace_id = $1 AND role = 'inbox')`
 
-// inboxUnread counts the unread conversations in each account's inbox.
+// inboxUnread counts the unread conversations in each account's inbox, as box=inbox lists them
+// (snoozed ones left out).
 func inboxUnread(ctx context.Context, q db.Querier, wid uuid.UUID, accountIDs []uuid.UUID) (map[uuid.UUID]int, error) {
 	rows, err := q.Query(ctx, `SELECT t.account_id, count(*) FROM collab_threads t
-		WHERE t.workspace_id = $1 AND t.account_id = ANY($2) AND t.unread AND t.folder_ids && `+inboxSQL+`
+		WHERE t.workspace_id = $1 AND t.account_id = ANY($2) AND t.unread AND `+boxSQL(BoxInbox, "")+`
 		GROUP BY t.account_id`, wid, accountIDs)
 	if err != nil {
 		return nil, err

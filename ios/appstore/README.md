@@ -25,7 +25,7 @@ The Google Play twin is `android/play/README.md`.
 3. **Repository settings** for the upload: variable `IOS_TEAM_ID`, secrets `APPLE_API_KEY`,
    `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` (`ios/README.md`).
 4. **The server side** of what the app uses is in `deploy/README.md` (APNs key, `app_attest_app_ids`,
-   Sign in with Apple, `APPLE_APP_IDS` for associated domains). On the Cloud `apple_signin_client_ids`
+   Sign in with Apple, `APPLE_APP_IDS` for associated domains). On the Cloud `apple_bundle_ids`
    defaults to `de.swovo.opendesk`.
 5. **A reviewer account** on opendesk Cloud: see `review-notes.md`. The release build has no demo, so
    App Review cannot get in without one.

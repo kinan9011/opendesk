@@ -174,7 +174,8 @@
       "admins": "Admins",
       "agents": "Agenten",
       "viewers": "Betrachter",
-      "invited": "Eingeladen"
+      "invited": "Eingeladen",
+      "noTwoFactor": "Ohne 2FA"
     },
     "invites": {
       "title": "Offene Einladungen",
@@ -216,7 +217,11 @@
       "off": "Löscht keine Nachrichten",
       "own": "Löscht eigene Notizen",
       "all": "Löscht Notizen und Antworten aller Agenten"
-    }
+    },
+    "twoFactorOn": "2FA",
+    "twoFactorOff": "Keine 2FA",
+    "twoFactorOnHint": "Meldet sich mit einer Authenticator-App oder einem Passkey an",
+    "twoFactorOffHint": "Hat noch keine Authenticator-App und keinen Passkey"
   },
   "teams": {
     "title": "Teams",
@@ -277,11 +282,24 @@
       "label": "Gesprächsansicht",
       "hint": "Nachrichten des Kunden links, Antworten und Notizen deines Teams rechts, wie in einem Chat. Volle Breite auf schmalen Bildschirmen."
     },
+    "textSize": {
+      "label": "Textgröße",
+      "hint": "Macht opendesk auf diesem Browser größer und leichter lesbar. Der Zoom des Browsers funktioniert auch.",
+      "default": "Standard",
+      "large": "Groß",
+      "larger": "Sehr groß"
+    },
     "conversationWidth": {
       "label": "Breite der Unterhaltung",
       "hint": "Begrenzt hält Nachrichten und Antwortfeld auf einer Breite, die sich auf großen Bildschirmen gut lesen lässt. Volle Breite lässt sie die ganze Breite des Tickets nutzen.",
       "limited": "Begrenzt",
       "full": "Volle Breite"
+    },
+    "mailList": {
+      "label": "Mail-Layout",
+      "hint": "Wie sich eine E-Mail auf einem breiten Bildschirm öffnet. Die Listen-Schaltfläche neben Zurück wechselt jederzeit, und Ihre Wahl gilt in jedem Browser.",
+      "beside": "Liste neben der E-Mail",
+      "hidden": "E-Mail in voller Breite"
     },
     "properties": {
       "label": "Ticket-Eigenschaften",
@@ -336,6 +354,15 @@
       "h12": "12 Stunden (2:05 PM)",
       "h24": "24 Stunden (14:05)",
       "saved": "Zeitformat gespeichert"
+    },
+    "inbox": {
+      "title": "Posteingang",
+      "hint": "Gilt für dein Konto, in jedem Browser.",
+      "label": "Posteingang-Layout",
+      "labelHint": "Auf einem breiten Bildschirm. Die geteilte Ansicht zeigt neben der Liste eine Vorschau des ausgewählten Tickets. Die Listenansicht zeigt nur die Liste, ein Klick öffnet das Ticket.",
+      "split": "Geteilte Ansicht",
+      "list": "Listenansicht",
+      "saved": "Posteingang-Layout gespeichert"
     }
   },
   "pages": {
@@ -440,7 +467,7 @@
     "domainLogosHint": "Lädt das Logo jedes Unternehmens von dessen Website.",
     "subjectNumber": "Ticketnummer im Betreff",
     "subjectNumberOn": "E-Mails an Kunden enden im Betreff mit der Ticketnummer, etwa [#1042]. Antworten werden über diese Kennung und über den Verlauf dem Ticket zugeordnet.",
-    "subjectNumberOff": "Betreffs werden ohne Ticketnummer gesendet, und Antworten werden über den Verlauf dem Ticket zugeordnet. Eine E-Mail, die das Gespräch beginnt, etwa die erste eines Tickets, das ein Agent eröffnet hat, behält die Nummer, wenn das Postfach so sendet, dass sich die Kennung der E-Mail ändert (Microsoft, manche Google-Verbindungen, Amazon SES). So findet die Antwort des Kunden immer ihr Ticket.",
+    "subjectNumberOff": "Betreffs werden ohne Ticketnummer gesendet, und Antworten werden über den Verlauf dem Ticket zugeordnet. Eine E-Mail, die das Gespräch beginnt, etwa die erste eines Tickets, das ein Agent eröffnet hat, behält die Nummer, wenn das Postfach so sendet, dass sich die Kennung der E-Mail ändert (Microsoft, manche Google-Verbindungen, Amazon SES, Mailkube). So findet die Antwort des Kunden immer ihr Ticket.",
     "reports": "Berichte",
     "onlineTime": "Online-Zeit der Agents",
     "onlineTimeOn": "Erfasst die Zeit, in der jedes Mitglied opendesk mit dem Status Online geöffnet hat, für Berichte → Agents. Schalte sie aus, wo ihre Erfassung die Zustimmung des Teams oder eine Betriebsvereinbarung braucht.",
@@ -454,8 +481,16 @@
     "undoSendChatHint": "Chat-Antworten warten so lange, bevor der Kunde sie sieht. Standardmäßig aus, damit der Chat live bleibt.",
     "undoOff": "Aus",
     "undoSeconds": "{{n}} s",
+    "chatWaitingAlerts": "Warten im Chat",
+    "chatWaitingAlertsHint": "Wähle, bei welchen Chats das Team die Wartezeit sieht und sofort benachrichtigt wird. Zuweisungen und normale Ticketbenachrichtigungen bleiben gleich.",
+    "chatWaitingAll": "Alle Chats",
+    "chatWaitingExceptHandoffs": "Außer KI-Übergaben",
+    "chatWaitingOff": "Aus",
     "snoozePresets": "Zeiten zum Zurückstellen",
-    "snoozePresetsHint": "Die Zeiten, die das Zurückstellen-Menü eines Tickets anbietet, in dieser Reihenfolge und nach der Uhr jedes Agenten. Agenten können weiterhin jeden anderen Tag und jede andere Uhrzeit wählen.",
+    "snoozePresetsHint": "Die Zeiten, die das Zurückstellen-Menü bei Tickets und in Mail anbietet, in dieser Reihenfolge und nach der Uhr jedes Agenten. Agenten können weiterhin jeden anderen Tag und jede andere Uhrzeit wählen.",
+    "snoozeHides": "Zurückgestellte Tickets ausblenden",
+    "snoozeHidesOn": "Ein zurückgestelltes Ticket verschwindet bis zum Aufwachen aus allen Listen und Zählern und wartet im Ordner Zurückgestellt. Die Suche und Alle Tickets finden es weiterhin.",
+    "snoozeHidesOff": "Ein zurückgestelltes Ticket bleibt bis zum Aufwachen als angehalten in seinen Listen.",
     "snoozeKind": "Art der Zeit",
     "snoozeKindHours": "In … Stunden",
     "snoozeKindDays": "In … Tagen",
@@ -477,7 +512,16 @@
     "collabReplyTo": "Wohin Antworten gehen",
     "collabReplyToHint": "Die Antwortadresse einer solchen Antwort, außer das Mitglied wählt eine andere. Ihre Adresse: Antworten gehen an die Adresse, von der gesendet wurde, und kommen von dort ins Ticket zurück. Die Adresse des Tickets: Antworten gehen wie bei jeder E-Mail an die Adresse des Teams.",
     "collabReplyToAddress": "Ihre Adresse",
-    "collabReplyToMailbox": "Die Adresse des Tickets"
+    "collabReplyToMailbox": "Die Adresse des Tickets",
+    "security": "Sicherheit",
+    "securityHint": "Wie sich Mitglieder bei diesem Workspace anmelden müssen.",
+    "requireTwoFactor": "Zwei-Faktor-Authentifizierung verlangen",
+    "requireTwoFactorHint": "Mitglieder ohne Authenticator-App oder Passkey werden gebeten, eines einzurichten, bevor sie diesen Workspace öffnen können. API-Schlüssel und das Chat-Widget sind nicht betroffen.",
+    "requireTwoFactorOwnerOnly": "Nur der Eigentümer des Workspace kann das ändern.",
+    "requireTwoFactorOwnerFirst": "Schalte zuerst die Zwei-Faktor-Authentifizierung für dein eigenes Konto ein.",
+    "requireTwoFactorSetUp": "Einrichten",
+    "requireTwoFactorOn": "Zwei-Faktor-Authentifizierung ist jetzt Pflicht",
+    "requireTwoFactorOff": "Zwei-Faktor-Authentifizierung ist nicht mehr Pflicht"
   },
   "display": {
     "title": "Status und Prioritäten",
@@ -706,6 +750,10 @@
       "scheduled_reply_failed": {
         "label": "Nicht gesendete geplante Antworten",
         "hint": "Eine Antwort, die du geplant hast, konnte nicht gesendet werden und liegt wieder in deinen Entwürfen"
+      },
+      "reply_not_delivered": {
+        "label": "Nicht zugestellte Antworten",
+        "hint": "Eine Antwort von dir oder auf einem dir zugewiesenen Ticket hat den Kunden nicht erreicht"
       },
       "ai_handoff": {
         "label": "Übergaben an eine Person",

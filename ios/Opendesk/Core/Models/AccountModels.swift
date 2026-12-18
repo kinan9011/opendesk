@@ -78,6 +78,41 @@ struct RecoveryCodes: Decodable, Sendable {
     }
 }
 
+/// A provider sign-in linked to the account (`GET /v1/me/identities`).
+struct LinkedSignIn: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var provider: String
+    var email: String
+    var createdAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id, provider, email
+        case createdAt = "created_at"
+    }
+
+    init(id: String, provider: String, email: String, createdAt: Date?) {
+        self.id = id
+        self.provider = provider
+        self.email = email
+        self.createdAt = createdAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        provider = c.lenient(String.self, forKey: .provider) ?? ""
+        email = c.lenient(String.self, forKey: .email) ?? ""
+        createdAt = c.lenient(Date.self, forKey: .createdAt)
+    }
+
+    var providerName: String {
+        ["apple": "Apple", "google": "Google", "microsoft": "Microsoft", "github": "GitHub", "oidc": "SSO"][provider] ?? "Your provider"
+    }
+
+    /// An address from Apple's Hide My Email, which forwards to the person's own.
+    var isRelayAddress: Bool { email.lowercased().hasSuffix("@privaterelay.appleid.com") }
+}
+
 struct Passkey: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var name: String
@@ -279,6 +314,7 @@ struct NotificationTypePrefs: Codable, Hashable, Sendable, Identifiable {
         "thread_replied": ("Side conversation answers", "Someone outside your team answers a side conversation on a ticket assigned to you"),
         "sla_breached": ("SLA breaches", "A ticket assigned to you misses a target"),
         "scheduled_reply_failed": ("Scheduled replies not sent", "A reply you scheduled could not go out and is back in your drafts"),
+        "reply_not_delivered": ("Replies not delivered", "A reply you wrote, or one on a ticket assigned to you, did not reach the customer"),
         "ai_handoff": ("Handoffs to a person", "Ollie hands a conversation to the team"),
         "collab_assigned": ("Mail assigned to you", "A teammate assigns you a conversation from a mail account"),
         "collab_mention": ("Mail comment mentions", "Someone mentions you in a comment on a mail conversation"),

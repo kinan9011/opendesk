@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import { tone } from "@/lib/tones";
 import { create } from "zustand";
-import type { Activity, Mailbox, Member, Message, SavedReply, Thread, Ticket, TicketStatus } from "@/lib/api/types";
+import type { Activity, Mailbox, Member, Message, SavedReply, Thread, Ticket, TicketDraft, TicketStatus } from "@/lib/api/types";
 import { api, type SendMessageBody } from "@/lib/api/endpoints";
 import { q, qk, upsertInList } from "@/lib/queries";
 import { useSession } from "@/lib/session";
@@ -30,13 +30,14 @@ import { ReplyPreview } from "./ReplyPreview";
 import { ScheduledReplyControls, ScheduleReplyDialog } from "./ScheduledReply";
 import { SendButton } from "./SendButton";
 import { ChatReplyLine } from "./ChatReplyLine";
+import { RecordedOnly } from "./RecordedOnly";
 import { statusLabel } from "../bits";
 import { useDisplay } from "../fields";
 import { useTicketViewers } from "../presence";
 import { useUpdateTicket } from "../useTicketActions";
 import { ComposerAiMenu, ComposerAiStatus, ComposerSources, useComposerAi } from "@/components/ai/ticket/ComposerAi";
 import { SuggestedReplyCard } from "./SuggestedReply";
-import { SharedDraftBar } from "./SharedDraft";
+import { SharedDraftBar, useSaveSharedDraft } from "./SharedDraft";
 import { useReplyDraftSync } from "./replyDraft";
 import { replyRecipient } from "./replyRecipient";
 import { backToNote, deliver, hold, undoSeconds as undoSecondsFor, useUnsent, type Upload } from "./outbox";
@@ -45,7 +46,8 @@ import { mergeReplyActions, ReplyActionChips, replyActionLabels } from "./ReplyA
 import { NoFollowUpSender } from "./NoFollowUpSender";
 import { useWhatsAppTicket, WhatsAppTemplateDialog, WhatsAppWindow, whatsAppWindowOpen } from "./WhatsAppTemplate";
 import { ReplyAllButton, useReplyAll } from "./ReplyAll";
-import { addressLabel, followUpMailbox, fromLine, replyAddresses, TeamDot, ticketAlias, useTeamsCtx, type TeamsCtx } from "../teams";
+import { defaultReplyAll, latestInbound } from "./replyAllRecipients";
+import { addressLabel, emailedReplies, followUpMailbox, fromLine, recordedReason, replyAddresses, TeamDot, ticketAlias, useTeamsCtx, type TeamsCtx } from "../teams";
 import { AccountDot } from "@/components/collab/bits";
 import { conversationMaxWidth, useConversationWidth } from "@/lib/conversationWidth";
 import { identitySignature } from "@/lib/collab/identities";
@@ -84,6 +86,8 @@ type Draft = {
   fromNote?: string;
   /** The Cc addresses Reply all added, taken out again by Reply. */
   replyAll?: string[];
+  /** The customer's email this reply was started for: a mailbox with Reply all by default starts it as Reply all once. */
+  replyAllFor?: string;
   /** Saved replies used: their actions apply to the ticket once the message is sent. */
   savedReplyIds?: string[];
 };
@@ -260,7 +264,7 @@ export const Composer = forwardRef<
 
   // The address a reply goes out from: the one picked, else the ticket's. A chat's is emailed only from
   // an address that can still send, as the follow-up picks it, and none when the brand has no such address.
-  const replyMailboxId = draft.mailboxId ?? (ticket.channel === "chat" ? (followUpMailbox(teams, ticket)?.id ?? null) : ticket.mailbox_id);
+  const replyMailboxId = draft.mailboxId ?? (ticket.channel === "chat" || emailedReplies(ticket) ? (followUpMailbox(teams, ticket)?.id ?? null) : ticket.mailbox_id);
 
   // Variables in replies: "{{" offers them with this ticket's values, from the address the reply goes out from.
   const catalog = useCatalog("reply");
@@ -421,18 +425,22 @@ export const Composer = forwardRef<
     },
   }));
 
-  // The ticket's shared draft goes into the reply box; discarding it takes it back out.
+  // The ticket's shared draft goes into the reply box with its files; discarding it takes it back out.
   const takeShared = useCallback(
-    (html: string) => {
-      setDraft({ mode: "reply", html });
-      editor.current?.setHtml(html);
+    (d: TicketDraft) => {
+      setDraft({ mode: "reply", html: d.body_html });
+      editor.current?.setHtml(d.body_html);
+      setUploads(d.attachments.map((a) => ({ key: a.id, file: new File([], a.filename, { type: a.content_type }), status: "done" as const, attachment: a })));
     },
     [setDraft],
   );
   const dropShared = useCallback(() => {
     setDraft({ html: "", savedReplyIds: undefined });
     editor.current?.clear();
+    setUploads([]);
   }, [setDraft]);
+  // Save as shared draft: the reply box's text and files, for the team to edit and send.
+  const saveShared = useSaveSharedDraft(ticket.id);
 
   // My own unsent reply is kept on the server, so it follows me to another device and survives a refresh.
   const ownDraft = useReplyDraftSync({
@@ -445,7 +453,7 @@ export const Composer = forwardRef<
     onRestore: (d, recipients) => {
       // Its recipients and address come back with it; Cc opens when it holds any. Its Cc is its
       // own: Reply all adds to it only when clicked again.
-      setDraft({ mode: "reply", html: d.body_html, ...recipients, replyAll: undefined, showCc: !!(recipients.to || recipients.cc.length || recipients.bcc.length) });
+      setDraft({ mode: "reply", html: d.body_html, ...recipients, replyAll: undefined, replyAllFor: latestInbound(messages)?.id, showCc: !!(recipients.to || recipients.cc.length || recipients.bcc.length) });
       editor.current?.setHtml(d.body_html);
       setUploads(d.attachments.map((a) => ({ key: a.id, file: new File([], a.filename, { type: a.content_type }), status: "done" as const, attachment: a })));
     },
@@ -454,7 +462,7 @@ export const Composer = forwardRef<
   const wasScheduled = useRef(false);
   useEffect(() => {
     if (wasScheduled.current && ownDraft.draft === null && mode === "reply") {
-      setDraft({ html: "", cc: [], bcc: [], replyAll: undefined, savedReplyIds: undefined });
+      setDraft({ html: "", cc: [], bcc: [], replyAll: undefined, replyAllFor: undefined, savedReplyIds: undefined });
       editor.current?.clear();
       setUploads([]);
     }
@@ -483,7 +491,7 @@ export const Composer = forwardRef<
   const busyUploads = uploads.some((u) => u.status === "uploading");
   // A reply from an address that has no way to send is refused (mailbox_cannot_send): say so up front.
   const noSender =
-    (mode === "reply" && ticket.channel === "email" && !personalSender && teams.mailbox(draft.mailboxId ?? ticket.mailbox_id)?.sending === "system_off") ||
+    (mode === "reply" && (ticket.channel === "email" || emailedReplies(ticket)) && !personalSender && teams.mailbox(draft.mailboxId ?? ticket.mailbox_id)?.sending === "system_off") ||
     (mode === "thread" && teams.mailbox(thread?.mailbox_id ?? ticket.mailbox_id)?.sending === "system_off");
   const threadReady = mode !== "thread" || !!thread || (draft.threadTo.length > 0 && !!draft.threadSubject.trim());
   // A forwarded email can go without words of its own.
@@ -602,9 +610,10 @@ export const Composer = forwardRef<
       // answering the customer.
       const attachments = uploads.filter((u) => u.attachment).map((u) => u.attachment!.id);
       void backToNote(tempMessage({ kind: "note", body_html: draft.html }, `tmp-${Date.now().toString(36)}`), draft.fromNote, draft.html, attachments, me);
+      ownDraft.noteSent();
       uploads.forEach((u) => u.preview && URL.revokeObjectURL(u.preview));
       setUploads([]);
-      setDraft({ html: "", to: undefined, cc: [], bcc: [], replyAll: undefined, showCc: false, mailboxId: undefined, fromAlias: undefined, fromAccount: undefined, fromNote: undefined, savedReplyIds: undefined, mode: "reply" });
+      setDraft({ html: "", to: undefined, cc: [], bcc: [], replyAll: undefined, replyAllFor: undefined, showCc: false, mailboxId: undefined, fromAlias: undefined, fromAccount: undefined, fromNote: undefined, savedReplyIds: undefined, mode: "reply" });
       editor.current?.clear();
       ai.dismissSources();
       return;
@@ -617,7 +626,7 @@ export const Composer = forwardRef<
       bcc: reply && draft.bcc.length ? draft.bcc : undefined,
       attachment_ids: uploads.filter((u) => u.attachment).map((u) => u.attachment!.id),
       status,
-      mailbox_id: reply && !personalSender && draft.mailboxId && draft.mailboxId !== ticket.mailbox_id ? draft.mailboxId : undefined,
+      mailbox_id: reply && !personalSender ? (draft.mailboxId && draft.mailboxId !== ticket.mailbox_id ? draft.mailboxId : emailedReplies(ticket) ? (replyMailboxId ?? undefined) : undefined) : undefined,
       from_alias: reply && !personalSender && draft.fromAlias ? draft.fromAlias : undefined,
       from_account:
         reply && personalSender && personalFrom
@@ -643,11 +652,13 @@ export const Composer = forwardRef<
     else {
       uploads.forEach((u) => u.preview && URL.revokeObjectURL(u.preview));
       void deliver(temp, body, me, { warn });
+      // Not saved back as my reply draft.
+      ownDraft.noteSent();
     }
     setSentWith(status);
     setSent(true);
     setUploads([]);
-    setDraft({ html: "", to: undefined, cc: [], bcc: [], replyAll: undefined, showCc: false, mailboxId: undefined, fromAlias: undefined, fromAccount: undefined, fromNote: undefined, savedReplyIds: undefined, ...(opts.as ? { mode: "reply" } : {}) });
+    setDraft({ html: "", to: undefined, cc: [], bcc: [], replyAll: undefined, replyAllFor: undefined, showCc: false, mailboxId: undefined, fromAlias: undefined, fromAccount: undefined, fromNote: undefined, savedReplyIds: undefined, ...(opts.as ? { mode: "reply" } : {}) });
     editor.current?.clear();
     ai.dismissSources();
     // A held reply's toast says what it will do; it sets the status only once it is sent.
@@ -678,6 +689,14 @@ export const Composer = forwardRef<
     bcc: draft.bcc,
     replyAll: draft.replyAll,
   });
+  // A mailbox with Reply all by default starts each new reply as Reply all, once the latest email and
+  // a restored draft are in. Taking people out or switching back to Reply stays the agent's choice.
+  const replyAllDefault = ticket.channel === "email" && mode === "reply" && !disabled && !!teams.mailbox(ticket.mailbox_id)?.reply_all;
+  useEffect(() => {
+    if (!replyAllDefault || !ownDraft.settled || !all.ready || uploads.length > 0) return;
+    const change = defaultReplyAll(useDrafts.getState()[ticket.id] ?? emptyDraft, all.latestId, all.extras);
+    if (change) setDraft(change);
+  }, [replyAllDefault, ownDraft.settled, all.ready, all.latestId, all.extras, uploads.length, ticket.id, setDraft]);
   const recipient = draft.to?.length ? draft.to.join(", ") : (defaultTo ?? ticket.contact?.name ?? t("composer.theCustomer"));
   // One click away in the To row: the customer's address and the Reply-To of their latest email.
   const toSuggestions = useMemo(() => {
@@ -686,7 +705,7 @@ export const Composer = forwardRef<
   }, [messages, defaultTo, ticket.contact?.email]);
   // An email reply: from one of my own addresses, or from a team address.
   const replyMailbox = teams.mailbox(replyMailboxId);
-  const emailReply = mode === "reply" && (!!personalSender || (!!replyMailbox && (ticket.channel === "email" || !!ticket.mailbox_id)));
+  const emailReply = mode === "reply" && (!!personalSender || (!!replyMailbox && (ticket.channel === "email" || !!ticket.mailbox_id || emailedReplies(ticket))));
   // The signature it carries, filled by the server: the team's, else the address's, else mine; from my own address, that address's.
   const signature = !emailReply ? undefined : personalSender ? identitySignature(personalSender.identity) : vars?.signature_html;
   const replyFrom = personalSender
@@ -891,6 +910,8 @@ export const Composer = forwardRef<
               )
             ) : ticket.channel === "chat" ? (
               <ChatReplyLine ticket={ticket} />
+            ) : mode === "reply" && recordedReason(teams, ticket) ? (
+              <RecordedOnly ticket={ticket} ctx={teams} />
             ) : (
               <button
                 type="button"
@@ -1039,6 +1060,11 @@ export const Composer = forwardRef<
                     disabled={!canSend}
                     busy={busyUploads}
                     onSchedule={mode === "reply" && !draft.fromNote ? () => setScheduleOpen(true) : undefined}
+                    onShare={
+                      mode === "reply" && !disabled && !scheduled && !!draft.html && !busyUploads
+                        ? () => void saveShared({ html: draft.html, attachmentIds: uploads.filter((u) => u.status === "done" && u.attachment).map((u) => u.attachment!.id) })
+                        : undefined
+                    }
                     onSend={submit}
                     current={ticket.status}
                     phase={phase}
@@ -1152,7 +1178,7 @@ function ReplyingAs({
   const options = replyAddresses(ctx, ticket);
   // Without an address of its own, an email ticket still offers mine.
   if (!mailbox && !personal && senders.length === 0) return null;
-  if (!personal && ticket.channel !== "email" && !ticket.mailbox_id) return null;
+  if (!personal && ticket.channel !== "email" && !ticket.mailbox_id && !emailedReplies(ticket)) return null;
   const asTicket = alias !== undefined ? { ...ticket, reply_alias: alias } : ticket;
   const team = mailbox ? fromLine(ctx, asTicket, mailbox, user.name) : null;
   const from = personal ? { ...personalFromLine(personal.sender), replyTo: null as string | null } : team;

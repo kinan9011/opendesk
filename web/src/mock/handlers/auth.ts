@@ -70,7 +70,12 @@ export function tokens(): TokenResponse {
 export function memberships(uid = db.meId): Membership[] {
   return db.workspaces
     .filter((w) => w.members.some((m) => m.user_id === uid))
-    .map((w) => ({ workspace: w.workspace, role: w.members.find((m) => m.user_id === uid)!.role }));
+    .map((w) => ({
+      workspace: w.workspace,
+      role: w.members.find((m) => m.user_id === uid)!.role,
+      // The mock's passkeys list is empty, so TOTP is the account's only second factor here.
+      two_factor_required: !!w.workspace.require_two_factor && !db.users.find((u) => u.id === uid)?.totp_enabled,
+    }));
 }
 
 /** Sign u in beside the other accounts (or replace its own session); at most five. */
@@ -101,6 +106,11 @@ function accountOut(u: User): Account {
 }
 
 let pendingMfa: string | null = null;
+// The demo account's linked sign-ins (Settings > Security).
+let identities = [
+  { id: "id-apple", provider: "apple" as const, email: "k7wq2m9x4d@privaterelay.appleid.com", created_at: "2026-09-02T09:14:00Z" },
+  { id: "id-google", provider: "google" as const, email: "maya@margin.app", created_at: "2026-06-18T16:40:00Z" },
+];
 
 function byEmail(email: string): User | undefined {
   return db.users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
@@ -128,6 +138,7 @@ export function registerAuth() {
       { id: "microsoft", name: "Microsoft" },
       { id: "github", name: "GitHub" },
       { id: "oidc", name: "SSO" },
+      { id: "apple", name: "Apple" },
     ],
     password_login: true,
     signup_enabled: true,
@@ -156,7 +167,7 @@ export function registerAuth() {
     if (signedInUsers().length >= MAX_ACCOUNTS)
       throw new HttpError(409, "too_many_accounts", "You're signed in to the most accounts this browser can hold. Log out of one, then try again.");
     // A new account has no workspace yet: it goes through onboarding.
-    const u: User = { id: uuid(), email, name, avatar_url: null, avatar_source: null, email_verified: false, totp_enabled: false, time_format: "auto", created_at: nowIso() };
+    const u: User = { id: uuid(), email, name, avatar_url: null, avatar_source: null, email_verified: false, totp_enabled: false, time_format: "auto", inbox_layout: "split", created_at: nowIso() };
     db.users.push(u);
     return signInAs(u);
   });
@@ -269,11 +280,22 @@ export function registerAuth() {
       if (clock !== "auto" && clock !== "12h" && clock !== "24h") throw invalid("time_format must be auto, 12h or 24h");
       u.time_format = clock;
     }
+    const layout = s(ctx, "inbox_layout");
+    if (layout !== undefined) {
+      if (layout !== "split" && layout !== "list") throw invalid("inbox_layout must be split or list");
+      u.inbox_layout = layout;
+    }
     return u;
   });
   post("/v1/me/password", (ctx) => {
     if ((s(ctx, "current_password") ?? "") === "wrong") throw new HttpError(401, "invalid_credentials", "Current password is incorrect");
     checkPassword(s(ctx, "new_password"));
+    return respond(204);
+  });
+  get("/v1/me/identities", () => identities);
+  del("/v1/me/identities/:id", (ctx) => {
+    if (!identities.some((x) => x.id === ctx.params.id)) throw new HttpError(404, "not_found", "Sign-in not found");
+    identities = identities.filter((x) => x.id !== ctx.params.id);
     return respond(204);
   });
   get("/v1/me/sessions", () => ({ data: db.sessions, next_cursor: null }));

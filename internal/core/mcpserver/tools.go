@@ -61,7 +61,7 @@ func (t *tool) mcpTool() *mcp.Tool {
 
 // tools is every tool, in the order clients list them (contracts/agent.md).
 func tools() []*tool {
-	return slices.Concat(ticketTools(), fileTools(), contactTools(), knowledgeTools(), wikiTools(), reportTools(), collabTools(), apiTools())
+	return slices.Concat(ticketTools(), fileTools(), contactTools(), knowledgeTools(), wikiTools(), reportTools(), collabTools(), organizationTools(), apiTools())
 }
 
 // --- results -------------------------------------------------------------------------
@@ -269,6 +269,7 @@ type apiSLA struct {
 	FirstResponseDueAt *time.Time `json:"first_response_due_at"`
 	ResolutionDueAt    *time.Time `json:"resolution_due_at"`
 	Breached           bool       `json:"breached"`
+	PausedAt           *time.Time `json:"paused_at"`
 }
 
 // --- compact outputs -----------------------------------------------------------------
@@ -283,6 +284,7 @@ type outSLA struct {
 	FirstResponseDueAt *time.Time `json:"first_response_due_at,omitempty"`
 	ResolutionDueAt    *time.Time `json:"resolution_due_at,omitempty"`
 	Breached           bool       `json:"breached"`
+	PausedAt           *time.Time `json:"paused_at,omitempty"`
 }
 
 type outTicket struct {
@@ -343,7 +345,7 @@ func compactTicket(t apiTicket, full bool) outTicket {
 		o.Labels = append(o.Labels, tg.Name)
 	}
 	if t.SLA != nil {
-		o.SLA = &outSLA{FirstResponseDueAt: t.SLA.FirstResponseDueAt, ResolutionDueAt: t.SLA.ResolutionDueAt, Breached: t.SLA.Breached}
+		o.SLA = &outSLA{FirstResponseDueAt: t.SLA.FirstResponseDueAt, ResolutionDueAt: t.SLA.ResolutionDueAt, Breached: t.SLA.Breached, PausedAt: t.SLA.PausedAt}
 		if t.FirstRespondedAt != nil {
 			o.SLA.FirstResponseDueAt = nil
 		}

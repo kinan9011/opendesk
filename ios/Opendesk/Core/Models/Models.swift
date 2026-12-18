@@ -115,6 +115,14 @@ struct DisplayOverride: Codable, Hashable, Sendable {
     var hidden: Bool?
 }
 
+enum ChatWaitingAlerts: String, Codable, CaseIterable, Sendable {
+    case all, exceptHandoffs = "except_handoffs", off
+
+    func includes(_ ticket: Ticket) -> Bool {
+        self != .off && !(self == .exceptHandoffs && ticket.aiHandedOff)
+    }
+}
+
 struct WorkspaceSettings: Codable, Hashable, Sendable {
     var brandColor: String?
     var timezone: String?
@@ -130,6 +138,7 @@ struct WorkspaceSettings: Codable, Hashable, Sendable {
     var undoSendSeconds: Int?
     /// The same for chat replies (default 0).
     var undoSendChatSeconds: Int?
+    var chatWaitingAlerts: ChatWaitingAlerts?
     /// Ticketing is on for the workspace (default true); off, the app is Mail only.
     var ticketsEnabled: Bool?
     /// Pages, the workspace's own pages, databases and canvases, is on (default true; contracts/pages.md).
@@ -145,6 +154,7 @@ struct WorkspaceSettings: Codable, Hashable, Sendable {
         case collabTicketReplyTo = "collab_ticket_reply_to"
         case undoSendSeconds = "undo_send_seconds"
         case undoSendChatSeconds = "undo_send_chat_seconds"
+        case chatWaitingAlerts = "chat_waiting_alerts"
         case ticketsEnabled = "tickets_enabled"
         case pagesEnabled = "pages_enabled"
     }
@@ -162,6 +172,7 @@ extension WorkspaceSettings {
         collabTicketReplyTo = c.lenient(String.self, forKey: .collabTicketReplyTo)
         undoSendSeconds = c.lenient(Int.self, forKey: .undoSendSeconds)
         undoSendChatSeconds = c.lenient(Int.self, forKey: .undoSendChatSeconds)
+        chatWaitingAlerts = c.lenient(ChatWaitingAlerts.self, forKey: .chatWaitingAlerts)
         ticketsEnabled = c.lenient(Bool.self, forKey: .ticketsEnabled)
         pagesEnabled = c.lenient(Bool.self, forKey: .pagesEnabled)
     }
@@ -379,12 +390,15 @@ struct TicketSLA: Codable, Hashable, Sendable {
     var firstResponseDueAt: Date?
     var resolutionDueAt: Date?
     var breached: Bool
+    /// Set while the clock is paused: the policy pauses while waiting and the ticket is pending or on hold.
+    var pausedAt: Date?
 
     enum CodingKeys: String, CodingKey {
         case policyID = "policy_id"
         case firstResponseDueAt = "first_response_due_at"
         case resolutionDueAt = "resolution_due_at"
         case breached
+        case pausedAt = "paused_at"
     }
 
     init(from decoder: Decoder) throws {
@@ -393,6 +407,7 @@ struct TicketSLA: Codable, Hashable, Sendable {
         firstResponseDueAt = c.lenient(Date.self, forKey: .firstResponseDueAt)
         resolutionDueAt = c.lenient(Date.self, forKey: .resolutionDueAt)
         breached = c.lenient(Bool.self, forKey: .breached) ?? false
+        pausedAt = c.lenient(Date.self, forKey: .pausedAt)
     }
 }
 
@@ -418,6 +433,7 @@ struct Ticket: Codable, Hashable, Sendable, Identifiable {
     var severity: Severity?
     var channel: Channel
     var mailboxID: String?
+    var brandID: String?
     var contact: ContactRef?
     var assignee: UserRef?
     var teamID: String?
@@ -444,6 +460,7 @@ struct Ticket: Codable, Hashable, Sendable, Identifiable {
         case id, number, alias, subject, status, priority, severity, channel, contact, assignee, tags, fields, sla, spam, csat, custom
         case requiredSkills = "required_skills"
         case mailboxID = "mailbox_id"
+        case brandID = "brand_id"
         case teamID = "team_id"
         case firstRespondedAt = "first_responded_at"
         case solvedAt = "solved_at"
@@ -468,6 +485,7 @@ struct Ticket: Codable, Hashable, Sendable, Identifiable {
         severity = c.lenient(Severity.self, forKey: .severity)
         channel = c.lenient(Channel.self, forKey: .channel) ?? .email
         mailboxID = c.lenient(String.self, forKey: .mailboxID)
+        brandID = c.lenient(String.self, forKey: .brandID)
         contact = c.lenient(ContactRef.self, forKey: .contact)
         assignee = c.lenient(UserRef.self, forKey: .assignee)
         teamID = c.lenient(String.self, forKey: .teamID)
@@ -1148,6 +1166,7 @@ enum NotificationKind: String, CaseIterable, Sendable, Identifiable {
     case customerReplied = "customer_replied"
     case slaBreached = "sla_breached"
     case scheduledReplyFailed = "scheduled_reply_failed"
+    case replyNotDelivered = "reply_not_delivered"
     case aiHandoff = "ai_handoff"
     case aiCapReached = "ai_cap_reached"
     case aiKeyFailed = "ai_key_failed"
@@ -1175,6 +1194,7 @@ enum NotificationKind: String, CaseIterable, Sendable, Identifiable {
         case .customerReplied: "Customer replies"
         case .slaBreached: "SLA breaches"
         case .scheduledReplyFailed: "Scheduled replies not sent"
+        case .replyNotDelivered: "Replies not delivered"
         case .aiHandoff: "Handoffs from the AI agent"
         case .aiCapReached: "Ollie's monthly spending cap"
         case .aiKeyFailed: "AI provider key problems"
@@ -1201,6 +1221,7 @@ enum NotificationKind: String, CaseIterable, Sendable, Identifiable {
         case .customerReplied: "A customer answers on a ticket you own"
         case .slaBreached: "A ticket you own misses its target"
         case .scheduledReplyFailed: "A reply you scheduled could not go out"
+        case .replyNotDelivered: "A reply you wrote, or one on a ticket you own, did not reach the customer"
         case .aiHandoff: "A customer asks for a person"
         case .aiCapReached: "Owners and admins"
         case .aiKeyFailed: "Owners and admins"
@@ -1227,6 +1248,7 @@ enum NotificationKind: String, CaseIterable, Sendable, Identifiable {
         case .customerReplied: "arrowshape.turn.up.left"
         case .slaBreached: "clock.badge.exclamationmark"
         case .scheduledReplyFailed: "clock.arrow.circlepath"
+        case .replyNotDelivered: "envelope.badge"
         case .aiHandoff: "hand.raised"
         case .aiCapReached, .aiKeyFailed: "sparkles"
         case .aiBalanceLow, .aiBalanceOut, .autoRechargeFailed: "creditcard"
@@ -1292,6 +1314,7 @@ struct AppNotification: Codable, Hashable, Sendable, Identifiable {
         case .customerReplied: return (data["contact"]?["name"]?.string).map { "\($0) replied" } ?? "The customer replied"
         case .slaBreached: return "SLA breached"
         case .scheduledReplyFailed: return "Your scheduled reply was not sent"
+        case .replyNotDelivered: return "A reply was not delivered"
         case .aiHandoff:
             return (data["contact"]?["name"]?.string).map { "\($0) asked for a person" } ?? "A customer asked for a person"
         case .aiCapReached: return "Ollie reached this month's agent spending cap"
