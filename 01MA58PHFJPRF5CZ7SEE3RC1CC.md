@@ -26,7 +26,7 @@ blocked-by: []
 related: []
 commits: []
 created-at: 2026-12-18T19:05:12Z
-updated-at: 2026-12-18T20:19:04Z
+updated-at: 2026-12-18T20:19:12Z
 updated-by: Kinan
 claimed-by: DZQ75T-44669
 claimed-at: 2026-12-18T19:05:38Z
@@ -65,6 +65,7 @@ claimed-at: 2026-12-18T19:05:38Z
 - **2026-12-18 19:05 · Kinan** — dispatcher: no Herdr, workers run as subagents; started without --parent. Worktree /home/rukawa/projects/.worktrees/opendesk-3RC1CC branch feat/3rc1cc. Open decisions: none (context names ids, renumber plan, commit style).
 - **2026-12-18 19:14 · Kinan** — Merge of v0.4.27 in worktree (uncommitted until gates pass). 27 files conflicted, more than the context listed. Decision: upstream shipped its own Sign in with Apple (#825: POST /v1/auth/apple/native, APPLE_BUNDLE_IDS, web flow) that overlaps the fork's own (POST /v1/auth/apple, APPLE_SIGNIN_CLIENT_IDS, commit 56878819). Took upstream's Apple code everywhere (core/apple.go, oauth.go, config, iOS AppleSignIn/AuthFlowView/SignInFlow/AuthModels, contracts, terraform) and dropped the fork's Apple route and env var; kept fork Android/FCM/assetlinks, reply alias, de.swovo.opendesk defaults (APNS_TOPIC, apple_bundle_ids tf default). Consequence: iOS fork builds v0.4.23-beta.x call the old /v1/auth/apple and need the new build. Ported alias into upstream's refactored ticketVariables (tickets/templates.go); internal/email/process.go authFailed -> unverified (upstream rename). Tags: git fetch upstream --tags added upstream tags locally only; fork tags with the same name (v0.4.22 etc) were NOT overwritten and nothing is pushed. Go toolchain is not installed here: go/gofmt run in docker golang:1.27 (script in scratchpad), Postgres in docker postgres:16 on 55433.
 - **2026-12-18 20:19 · Kinan** — PR body for the person to open (board pr=person; not opened, tag not pushed). Branch pushed: origin/feat/3rc1cc at 64e92989. Title: feat: merge upstream useopendesk/opendesk v0.4.27
+- **2026-12-18 20:19 · Kinan** — DoD 6 left unticked on purpose: pnpm qa on committed HEAD 64e92989 passed every step except 'ios: xcodebuild', which cannot run on this Linux host (no xcodebuild). First run also failed 'terraform fmt and validate' only because my docker terraform shim had a bad plugin cache dir; rerun of make tf-check passed (fmt + validate for all roots). go/gofmt/terraform/mix/shellcheck ran through docker shims in the scratchpad; pnpm qa ran with them on PATH. Not ticked either: nothing else. Follow-up worth a ticket: next upstream merge must renumber fork migrations 811-813 again (upstream will use 811+). Also iOS Apple files are upstream's, uncompiled here.
 
 ## Merge upstream useopendesk/opendesk v0.4.27
 
