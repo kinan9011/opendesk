@@ -96,6 +96,7 @@ data class AppNotification(
                 NotificationKind.CustomerReplied -> named("contact", "name")?.let { "$it replied" } ?: "The customer replied"
                 NotificationKind.SlaBreached -> "SLA breached"
                 NotificationKind.ScheduledReplyFailed -> "Your scheduled reply was not sent"
+                NotificationKind.ReplyNotDelivered -> "A reply was not delivered"
                 NotificationKind.AiHandoff -> named("contact", "name")?.let { "$it asked for a person" } ?: "A customer asked for a person"
                 NotificationKind.AiCapReached -> "Ollie reached this month's agent spending cap"
                 NotificationKind.AiBalanceLow -> "AI balance is running low"
