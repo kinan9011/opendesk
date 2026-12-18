@@ -26,7 +26,7 @@ blocked-by: []
 related: []
 commits: []
 created-at: 2026-12-18T19:05:12Z
-updated-at: 2026-12-18T20:18:45Z
+updated-at: 2026-12-18T20:19:01Z
 updated-by: Kinan
 claimed-by: DZQ75T-44669
 claimed-at: 2026-12-18T19:05:38Z
@@ -63,3 +63,42 @@ claimed-at: 2026-12-18T19:05:38Z
 ## Progress
 - **2026-12-18 19:05 · Kinan** — dispatcher: no Herdr, workers run as subagents; started without --parent. Worktree /home/rukawa/projects/.worktrees/opendesk-3RC1CC branch feat/3rc1cc. Open decisions: none (context names ids, renumber plan, commit style).
 - **2026-12-18 19:14 · Kinan** — Merge of v0.4.27 in worktree (uncommitted until gates pass). 27 files conflicted, more than the context listed. Decision: upstream shipped its own Sign in with Apple (#825: POST /v1/auth/apple/native, APPLE_BUNDLE_IDS, web flow) that overlaps the fork's own (POST /v1/auth/apple, APPLE_SIGNIN_CLIENT_IDS, commit 56878819). Took upstream's Apple code everywhere (core/apple.go, oauth.go, config, iOS AppleSignIn/AuthFlowView/SignInFlow/AuthModels, contracts, terraform) and dropped the fork's Apple route and env var; kept fork Android/FCM/assetlinks, reply alias, de.swovo.opendesk defaults (APNS_TOPIC, apple_bundle_ids tf default). Consequence: iOS fork builds v0.4.23-beta.x call the old /v1/auth/apple and need the new build. Ported alias into upstream's refactored ticketVariables (tickets/templates.go); internal/email/process.go authFailed -> unverified (upstream rename). Tags: git fetch upstream --tags added upstream tags locally only; fork tags with the same name (v0.4.22 etc) were NOT overwritten and nothing is pushed. Go toolchain is not installed here: go/gofmt run in docker golang:1.27 (script in scratchpad), Postgres in docker postgres:16 on 55433.
+- **2026-12-18 20:19 · Kinan** — PR body for the person to open (board pr=person; not opened, tag not pushed). Branch pushed: origin/feat/3rc1cc at 64e92989. Title: feat: merge upstream useopendesk/opendesk v0.4.27
+
+## Merge upstream useopendesk/opendesk v0.4.27
+
+Closes #23
+
+Brings the fork to upstream tag v0.4.27 (dd0df8d4, 113 commits since the v0.4.23 merge) so the fork can release its own v0.4.27 tag. `git rev-list --count HEAD..v0.4.27` is 0.
+
+### Migration clash
+
+Upstream's `000787_collab_follow_ups` and the fork's `000787_ticket_reply_alias` shared a version, and the fork's prerelease v0.4.23-beta.3 databases sit at version 787.
+
+- Fork migrations renumbered above upstream's 000810 and made idempotent: `000811_android_clients`, `000812_ticket_reply_alias` (`IF [NOT] EXISTS`).
+- `000813_collab_follow_ups_catch_up` is upstream's 787 body with `IF NOT EXISTS` for databases that skipped it; its down is a no-op.
+- Checked on real Postgres 16: a fresh database and a database built from the v0.4.23-beta.3 migrations (version 787) both reach 813, with `collab_follow_ups`, `collab_follow_up_prefs`, `tickets.reply_alias` present and `sessions_client_check` / `push_devices_platform_check` allowing android. A second run is a no-op.
+- `scripts/check-migrations.sh --against origin/main --against v0.4.27` passes.
+
+### Conflicts and how they were resolved
+
+27 files conflicted. The ones that were a decision:
+
+- **Sign in with Apple.** Upstream shipped its own (#825: `POST /v1/auth/apple/native`, `APPLE_BUNDLE_IDS`, web flow, revocation), overlapping the fork's own (`POST /v1/auth/apple`, `APPLE_SIGNIN_CLIENT_IDS`). Upstream's is kept everywhere (Go, iOS, contracts, Terraform, docs) and the fork's route and variable are gone. The fork keeps `de.swovo.opendesk` as the `apple_bundle_ids` default. iOS builds from the 0.4.23 prereleases call the old route and need the new build.
+- **Fork Android and push.** FCM, Android push mode in `/v1/auth/config` (`android_push`), assetlinks and the Android OAuth `clientState` are kept next to upstream's changes.
+- **Reply alias.** `alias` on `GET /v1/tickets/{id}/variables` is ported into upstream's refactored `ticketVariables`; the composer keeps its alias pick next to upstream's new ticket variables and reply-all changes. `process.go` uses upstream's renamed `unverified` for the alias update.
+- **App Attest.** Upstream's category parsing is kept; the fork's extensions-without-flag parsing and the Apple guide vector test stay.
+- **Lockfiles** regenerated with pnpm (`web`, `desktop`); the desktop overrides stay on the fork's newer `tar` and `cross-spawn`.
+- **New upstream notification type `reply_not_delivered`** is handled in the Android app (title, icon, tone, push strings), as `TestAndroidHasPushStrings` requires.
+
+### Checks
+
+- `gofmt`, `go build`, `go vet` clean; `go test -count=1 -p 1 ./...` against Postgres 16: all packages pass.
+- web and admin `tsc -b`, web eslint and vitest pass.
+- Android `assembleDebug lint testDebugUnitTest` passes.
+- `pnpm qa` on the committed branch: go, migrations, web, admin, site, docs, desktop, qa, realtime, android, terraform and installer checks pass. The iOS `xcodebuild` step could not run on the Linux machine that prepared this; the iOS files were merged by taking upstream's Sign in with Apple files whole, so CI on a Mac runner is the first compile of them.
+
+### Not done
+
+- The fork's `v0.4.27` tag is not pushed; cut it after merge with `task release -- v0.4.27`.
+- Upstream will number its next migrations 000811 and up, which the fork now uses for 811 to 813. The next upstream merge has to renumber again.
