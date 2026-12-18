@@ -28,7 +28,7 @@ commits:
   - 6bd27910
   - "64e92989"
 created-at: 2026-12-18T19:05:12Z
-updated-at: 2026-12-18T23:33:37Z
+updated-at: 2026-12-18T23:33:44Z
 updated-by: Kinan
 claimed-by: DZQ75T-580503
 claimed-at: 2026-12-18T23:21:27Z
@@ -107,6 +107,7 @@ back-count: 1
 - **2026-12-18 20:26 · Kinan** — hunt report: 0 findings, none for the ticket | read whole: the migrations 000811-000813 and the fork code paths of the merge (config.go Apple and FCM fields, process.go reply alias, templates.go ticketVariables, messages.go from_alias, appattest category parsing, Android notification kinds and push strings); read as a combined diff: the other conflict files of the merge 6bd27910, plus 64e92989 | not checked: go and gradle are not installed here and web has no node_modules, so no build, vet or test run; upstream-only files of the 949-file merge were not read beyond the conflict files; the uncommitted AGENTS.md and .orca/ in the main worktree are tool output, not source, and were not hunted
 - **2026-12-18 20:26 · Kinan** — bughunt: done at 64e92989 - 0 findings (0 change, 0 pre-existing) in 8 modules, first hunt; concurrency, error paths, input, permissions checked; files: android/app/src/main/kotlin/de/swovo/opendesk/core/model/Events.kt android/app/src/main/kotlin/de/swovo/opendesk/core/model/SettingsAccount.kt android/app/src/main/kotlin/de/swovo/opendesk/ui/notifications/NotificationsScreen.kt android/app/src/main/kotlin/de/swovo/opendesk/ui/theme/Semantic.kt android/app/src/main/res/values/strings.xml migrations/000811_android_clients.up.sql migrations/000812_ticket_reply_alias.up.sql migrations/000813_collab_follow_ups_catch_up.up.sql internal/config/config.go internal/core/auth.go internal/core/oauth.go internal/domain/load.go internal/email/process.go internal/helpdesk/tickets/templates.go internal/helpdesk/tickets/messages.go internal/appattest/appattest.go web/src/components/tickets/detail/Composer.tsx web/src/lib/api/endpoints.ts web/src/lib/queries.ts
 - **2026-12-18 23:21 · Kinan** — review: re-run on Opus; round 1 review and bughunt ran on Sonnet. Full review, not delta. Fork PR #24 (feat/3rc1cc) is OPEN, not merged.
+- **2026-12-18 23:33 · Kinan** — review: full Opus review of e9bf9694..64e92989 replaces the Sonnet round. Independently reran: beta.3 (787) DB and fresh DB to 813 on Postgres 16 with identical schemas, Go build/vet/tests, web/admin tsc and vitest. Found CI run 50383303223 on 64e92989 green including the iOS simulator builds, which settles DoD 6 in substance. gh without --repo resolves #24 to the upstream repo (a merged Stripe PR), so use --repo kinan9011/opendesk
 
 ## Merge upstream useopendesk/opendesk v0.4.27
 
