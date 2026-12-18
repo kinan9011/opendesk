@@ -28,7 +28,7 @@ commits:
   - 6bd27910
   - "64e92989"
 created-at: 2026-12-18T19:05:12Z
-updated-at: 2026-12-18T20:22:36Z
+updated-at: 2026-12-18T20:22:55Z
 updated-by: Kinan
 claimed-by: DZQ75T-44669
 claimed-at: 2026-12-18T19:05:38Z
@@ -95,6 +95,7 @@ review-verdict-gaps: |-
 - **2026-12-18 20:19 · Kinan** — PR body for the person to open (board pr=person; not opened, tag not pushed). Branch pushed: origin/feat/3rc1cc at 64e92989. Title: feat: merge upstream useopendesk/opendesk v0.4.27
 - **2026-12-18 20:19 · Kinan** — DoD 6 left unticked on purpose: pnpm qa on committed HEAD 64e92989 passed every step except 'ios: xcodebuild', which cannot run on this Linux host (no xcodebuild). First run also failed 'terraform fmt and validate' only because my docker terraform shim had a bad plugin cache dir; rerun of make tf-check passed (fmt + validate for all roots). go/gofmt/terraform/mix/shellcheck ran through docker shims in the scratchpad; pnpm qa ran with them on PATH. Not ticked either: nothing else. Follow-up worth a ticket: next upstream merge must renumber fork migrations 811-813 again (upstream will use 811+). Also iOS Apple files are upstream's, uncompiled here.
 - **2026-12-18 20:22 · Kinan** — review: done at 64e92989
+- **2026-12-18 20:22 · Kinan** — report: merged upstream v0.4.27 into feat/3rc1cc (pushed, 2 commits 6bd27910..64e92989), migrations 811-813, review accept | signoff, context unknown (no cockpit) | open: DoD 6 (iOS xcodebuild needs macOS CI), person signoff, drop local tag v0.4.27 before fork tag, jaira 0.6.13 upgrade not asked
 
 ## Merge upstream useopendesk/opendesk v0.4.27
 
