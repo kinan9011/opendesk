@@ -28,7 +28,7 @@ commits:
   - 6bd27910
   - "64e92989"
 created-at: 2026-12-18T19:05:12Z
-updated-at: 2026-12-18T23:33:35Z
+updated-at: 2026-12-18T23:33:37Z
 updated-by: Kinan
 claimed-by: DZQ75T-580503
 claimed-at: 2026-12-18T23:21:27Z
@@ -46,15 +46,15 @@ review-gaps: |-
 review-verdict: "accept: DoD 1-5, 7 and 8 verified independently (migrations rerun on Postgres 16 from a beta.3 DB and a fresh one, Go build/vet/tests, web/admin tsc and vitest). DoD 6 is met by green CI on 64e92989, iOS simulator builds included, but is not ticked yet. No blocker in the conflict resolutions or in upstream's Apple sign-in code"
 review-round: 2
 review-check: |-
-  1. cd /home/rukawa/projects/.worktrees/opendesk-3RC1CC  2. git rev-list --count HEAD..v0.4.27  -> 0
-  3. scripts/check-migrations.sh --against origin/main --against v0.4.27  -> exit 0, says new ones above 000810
-  4. ls migrations | tail -6  -> 000811, 000812, 000813 pairs; open 000813_collab_follow_ups_catch_up.up.sql and see every CREATE uses IF NOT EXISTS
-  5. git grep -n "auth/apple" -- internal ios  -> only /v1/auth/apple/native, no bare /v1/auth/apple; git grep APPLE_SIGNIN  -> nothing
-  6. git grep -n reply_alias -- internal migrations  -> 000812, domain, email/outbound, tickets/messages, patch, templates
-  7. sed -n 140,160p Taskfile.yml and ls .github/workflows  -> release task, android.yml, ios.yml, upstream-watch.yml present
-  8. cd android && ANDROID_HOME=$HOME/Android/Sdk ./gradlew --offline :app:compileDebugKotlin  -> BUILD SUCCESSFUL
-  9. On GitHub open the Actions run for branch feat/3rc1cc: the iOS job (xcodebuild) and the full CI must be green; this is DoD 6
-  10. Before tagging: git tag -d v0.4.27, then tag the merge commit yourself
+  1. cd /home/rukawa/projects/.worktrees/opendesk-3RC1CC
+  2. git rev-list --count HEAD..v0.4.27  -> 0
+  3. git show --remerge-diff --format= 6bd27910 -- internal/ | less  -> how each conflict was resolved; no <<<<<<< left in the result
+  4. ls migrations | grep -E '00081[1-3]'  -> 000811_android_clients, 000812_ticket_reply_alias, 000813_collab_follow_ups_catch_up (up and down)
+  5. diff <(git show v0.4.27:migrations/000787_collab_follow_ups.up.sql) <(sed 's/IF NOT EXISTS //' migrations/000813_collab_follow_ups_catch_up.up.sql)  -> only the 3 comment lines at the top differ
+  6. git grep -n -E 'APPLE_SIGNIN|apple_sign_in|"/v1/auth/apple"'  -> nothing
+  7. gh run view 50383303223 --repo kinan9011/opendesk  -> every job green, including iOS / Simulator build (Debug) and (Release); then tick DoD 6 with that run as proof
+  8. git tag -d v0.4.27  -> removes the local upstream tag before you run task release -- v0.4.27 after the merge
+  9. scripts/tfvars.sh pull and grep apple_signin_client_ids  -> if it is there, delete the line and scripts/tfvars.sh push
 review-verdict-gaps: |-
   note: edge: DoD 6 is unticked but met in substance: CI run 50383303223 on 64e92989 (fork PR #24) is green in every job, including iOS / Simulator build (Debug) and (Release), the one step pnpm qa could not run on Linux. Tick it with that run as proof, or the move into done is refused
   note: edge: the local tag v0.4.27 is upstream's annotated tag (e8243544, commit dd0df8d4) and is not on origin. task release refuses while it exists (Taskfile.yml:162). Run git tag -d v0.4.27 before tagging the fork release, and never push the local one
