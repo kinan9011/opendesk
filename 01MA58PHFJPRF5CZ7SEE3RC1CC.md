@@ -28,13 +28,36 @@ commits:
   - 6bd27910
   - "64e92989"
 created-at: 2026-12-18T19:05:12Z
-updated-at: 2026-12-18T20:19:22Z
+updated-at: 2026-12-18T20:22:32Z
 updated-by: Kinan
 claimed-by: DZQ75T-44669
 claimed-at: 2026-12-18T19:05:38Z
 outcome-what: "Merged upstream v0.4.27 (dd0df8d4) into feat/3rc1cc: 27 conflicted files resolved (upstream's Sign in with Apple replaces the fork's own; fork Android/FCM/assetlinks, reply alias and de.swovo.opendesk defaults kept; alias ported into upstream's ticketVariables). Fork migrations renumbered to 000811 android_clients and 000812 ticket_reply_alias (idempotent) plus 000813 collab_follow_ups catch-up; lockfiles regenerated; Android handles the new reply_not_delivered notification. Branch pushed, PR body in a note."
 outcome-why: "Upstream is 113 commits ahead and shares migration version 787 with the fork, so the binary would not boot; the fork needs to be at upstream's tag to release its own v0.4.27."
 outcome-resolves: "GitHub issue #23. Checked in the merged tree: 0 commits of v0.4.27 missing; fresh DB and a DB at version 787 (beta.3 shape) both migrate to 813 on Postgres 16; go build/vet/test (all 81 packages) pass; web/admin typecheck, web lint and 2615 vitest tests pass; Android assembleDebug/lint/4202 unit tests pass; pnpm qa passes except the iOS xcodebuild step (no Mac here, DoD 6 left unticked). Four categories: concurrency (migrations are idempotent and re-run clean), error paths (re-running db.Migrate on migrated DBs is a no-op), unusual input (DB already at 787 or 813), permissions (no change to auth rules; upstream Apple checks kept)."
+review-summary: "Full review (round 1) of merge 6bd27910 (fork main e9bf9694 + upstream v0.4.27 dd0df8d4) and follow-up 64e92989. HEAD contains v0.4.27 (rev-list HEAD..v0.4.27 = 0), no conflict markers. Fork migrations moved to 000811 android clients (checks recreated with DROP IF EXISTS), 000812 reply_alias (ADD COLUMN IF NOT EXISTS), 000813 idempotent copy of upstream 000787_collab_follow_ups for DBs the beta fork put at 787; check-migrations.sh passes against origin/main and v0.4.27. Upstream's Sign in with Apple (/v1/auth/apple/native, APPLE_BUNDLE_IDS) replaces the fork's route everywhere; no APPLE_SIGNIN_CLIENT_IDS or old route left; fork bundle id de.swovo.opendesk kept as APNS_TOPIC and apple_bundle_ids defaults. Reply alias ported into upstream's refactored ticketVariables, outbound answerAs, patch.go reset on mailbox change, process.go (authFailed became unverified/held). Fork delta against upstream shows Android clients, FCM, assetlinks, android/ios/release workflows, Taskfile release task, signing pub key and kinan9011 repo/image names all intact. 64e92989 adds the reply_not_delivered title to Android Events.kt."
+review-gaps: |-
+  note: edge: the local tag v0.4.27 is upstream's annotated tag (dd0df8d4) and is not on origin; before tagging the fork release run git tag -d v0.4.27 or the fork tag will clash with it, and never push the local one
+  note: edge: the iOS Swift files taken from upstream (AppleSignIn, AuthFlowView, SignInFlow) and the fork's NotificationStyle.Target.billing switch were never compiled here; ios.yml xcodebuild on the pushed branch must be green before the release tag
+  note: limit: iPhone builds from v0.4.23-beta.x call the removed POST /v1/auth/apple and need a new build; the ticket records this choice
+  note: elsewhere: the next upstream merge must renumber fork migrations 000811-000813 again, upstream will use 811 and up (ticket note already says so, new ticket)
+review-verdict: "accept: DoD 1-5, 7, 8 verified independently; DoD 6 is honestly left unticked because only the macOS xcodebuild step could not run; no blocker found"
+review-round: 1
+review-check: |-
+  1. cd /home/rukawa/projects/.worktrees/opendesk-3RC1CC  2. git rev-list --count HEAD..v0.4.27  -> 0
+  3. scripts/check-migrations.sh --against origin/main --against v0.4.27  -> exit 0, says new ones above 000810
+  4. ls migrations | tail -6  -> 000811, 000812, 000813 pairs; open 000813_collab_follow_ups_catch_up.up.sql and see every CREATE uses IF NOT EXISTS
+  5. git grep -n "auth/apple" -- internal ios  -> only /v1/auth/apple/native, no bare /v1/auth/apple; git grep APPLE_SIGNIN  -> nothing
+  6. git grep -n reply_alias -- internal migrations  -> 000812, domain, email/outbound, tickets/messages, patch, templates
+  7. sed -n 140,160p Taskfile.yml and ls .github/workflows  -> release task, android.yml, ios.yml, upstream-watch.yml present
+  8. cd android && ANDROID_HOME=$HOME/Android/Sdk ./gradlew --offline :app:compileDebugKotlin  -> BUILD SUCCESSFUL
+  9. On GitHub open the Actions run for branch feat/3rc1cc: the iOS job (xcodebuild) and the full CI must be green; this is DoD 6
+  10. Before tagging: git tag -d v0.4.27, then tag the merge commit yourself
+review-verdict-gaps: |-
+  note: edge: the local tag v0.4.27 is upstream's annotated tag (dd0df8d4) and is not on origin; before tagging the fork release run git tag -d v0.4.27 or the fork tag will clash with it, and never push the local one
+  note: edge: the iOS Swift files taken from upstream (AppleSignIn, AuthFlowView, SignInFlow) and the fork's NotificationStyle.Target.billing switch were never compiled here; ios.yml xcodebuild on the pushed branch must be green before the release tag
+  note: limit: iPhone builds from v0.4.23-beta.x call the removed POST /v1/auth/apple and need a new build; the ticket records this choice
+  note: elsewhere: the next upstream merge must renumber fork migrations 000811-000813 again, upstream will use 811 and up (ticket note already says so, new ticket)
 ---
 
 # Merge upstream v0.4.27 into the fork
