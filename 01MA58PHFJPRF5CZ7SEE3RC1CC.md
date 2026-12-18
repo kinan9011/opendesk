@@ -28,10 +28,10 @@ commits:
   - 6bd27910
   - "64e92989"
 created-at: 2026-12-18T19:05:12Z
-updated-at: 2026-12-18T20:26:18Z
+updated-at: 2026-12-18T23:21:27Z
 updated-by: Kinan
-claimed-by: DZQ75T-44669
-claimed-at: 2026-12-18T19:05:38Z
+claimed-by: DZQ75T-580503
+claimed-at: 2026-12-18T23:21:27Z
 outcome-what: "Merged upstream v0.4.27 (dd0df8d4) into feat/3rc1cc: 27 conflicted files resolved (upstream's Sign in with Apple replaces the fork's own; fork Android/FCM/assetlinks, reply alias and de.swovo.opendesk defaults kept; alias ported into upstream's ticketVariables). Fork migrations renumbered to 000811 android_clients and 000812 ticket_reply_alias (idempotent) plus 000813 collab_follow_ups catch-up; lockfiles regenerated; Android handles the new reply_not_delivered notification. Branch pushed, PR body in a note."
 outcome-why: "Upstream is 113 commits ahead and shares migration version 787 with the fork, so the binary would not boot; the fork needs to be at upstream's tag to release its own v0.4.27."
 outcome-resolves: "GitHub issue #23. Checked in the merged tree: 0 commits of v0.4.27 missing; fresh DB and a DB at version 787 (beta.3 shape) both migrate to 813 on Postgres 16; go build/vet/test (all 81 packages) pass; web/admin typecheck, web lint and 2615 vitest tests pass; Android assembleDebug/lint/4202 unit tests pass; pnpm qa passes except the iOS xcodebuild step (no Mac here, DoD 6 left unticked). Four categories: concurrency (migrations are idempotent and re-run clean), error paths (re-running db.Migrate on migrated DBs is a no-op), unusual input (DB already at 787 or 813), permissions (no change to auth rules; upstream Apple checks kept)."
