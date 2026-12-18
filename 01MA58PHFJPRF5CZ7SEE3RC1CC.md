@@ -26,7 +26,7 @@ blocked-by: []
 related: []
 commits: []
 created-at: 2026-12-18T19:05:12Z
-updated-at: 2026-12-18T19:05:45Z
+updated-at: 2026-12-18T19:05:52Z
 updated-by: Kinan
 claimed-by: DZQ75T-44669
 claimed-at: 2026-12-18T19:05:38Z
@@ -55,4 +55,4 @@ claimed-at: 2026-12-18T19:05:38Z
 <Steps, in order — filled in by the pre-process step, or by you.>
 
 ## Progress
-
+- **2026-12-18 19:05 · Kinan** — dispatcher: no Herdr, workers run as subagents; started without --parent. Worktree /home/rukawa/projects/.worktrees/opendesk-3RC1CC branch feat/3rc1cc. Open decisions: none (context names ids, renumber plan, commit style).
