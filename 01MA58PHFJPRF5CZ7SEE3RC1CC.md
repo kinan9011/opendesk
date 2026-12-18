@@ -26,7 +26,7 @@ blocked-by: []
 related: []
 commits: []
 created-at: 2026-12-18T19:05:12Z
-updated-at: 2026-12-18T19:33:28Z
+updated-at: 2026-12-18T19:33:30Z
 updated-by: Kinan
 claimed-by: DZQ75T-44669
 claimed-at: 2026-12-18T19:05:38Z
@@ -42,7 +42,8 @@ claimed-at: 2026-12-18T19:05:38Z
   proof: migrations/000811_android_clients, 000812_ticket_reply_alias (IF [NOT] EXISTS), 000813_collab_follow_ups_catch_up; scripts/check-migrations.sh --against origin/main --against v0.4.27 exits 0
 - [x] A fresh DB and a DB at version 787 (beta.3 shape) both migrate to the top version; collab_follow_ups and tickets.reply_alias exist; sessions_client_check allows android
   proof: Real Postgres 16 (docker): fresh DB and a DB built with v0.4.23-beta.3 migrations (version 787) both reach 813 via db.Migrate (re-run no-op); collab_follow_ups, collab_follow_up_prefs, tickets.reply_alias exist; sessions_client_check and push_devices_platform_check allow android
-- [ ] gofmt clean; go build ./... && go vet ./... pass; go test passes for internal/... and migrations/...
+- [x] gofmt clean; go build ./... && go vet ./... pass; go test passes for internal/... and migrations/...
+  proof: gofmt -l empty; go build ./... and go vet ./... ok; go test -count=1 -p 1 ./... against Postgres: 81 packages ok, 0 failed (incl. internal/..., migrations)
 - [ ] web, admin typecheck and Android build/lint/unit tests pass after the merge
 - [ ] pnpm qa in qa/ is green on the committed HEAD
 - [ ] Fork-only pieces still wired: Android clients (contracts/native.md), reply alias, release task in Taskfile.yml, store publishing workflows
