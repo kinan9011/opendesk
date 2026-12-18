@@ -1,7 +1,7 @@
 ---
 id: 01MA58PHFJPRF5CZ7SEE3RC1CC
 title: Merge upstream v0.4.27 into the fork
-status: review
+status: signoff
 ready: true
 creator: Kinan
 assignee: Kinan
@@ -28,7 +28,7 @@ commits:
   - 6bd27910
   - "64e92989"
 created-at: 2026-12-18T19:05:12Z
-updated-at: 2026-12-18T23:33:46Z
+updated-at: 2026-12-18T23:33:49Z
 updated-by: Kinan
 claimed-by: DZQ75T-580503
 claimed-at: 2026-12-18T23:21:27Z
