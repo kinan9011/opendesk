@@ -26,7 +26,7 @@ blocked-by: []
 related: []
 commits: []
 created-at: 2026-12-18T19:05:12Z
-updated-at: 2026-12-18T20:19:01Z
+updated-at: 2026-12-18T20:19:04Z
 updated-by: Kinan
 claimed-by: DZQ75T-44669
 claimed-at: 2026-12-18T19:05:38Z
@@ -49,7 +49,8 @@ claimed-at: 2026-12-18T19:05:38Z
 - [ ] pnpm qa in qa/ is green on the committed HEAD
 - [x] Fork-only pieces still wired: Android clients (contracts/native.md), reply alias, release task in Taskfile.yml, store publishing workflows
   proof: diff e9bf9694..HEAD removes no Android code or Android contract text; Taskfile.yml release task (line 148) and android.yml play job / ios.yml testflight job unchanged; reply alias: migrations/000812, tickets/templates.go alias param, email/process.go, contracts/api.md reply_alias, Composer fromAlias; fork FCM/android_push/assetlinks kept in config.go and core/auth.go
-- [ ] Branch pushed to origin; PR body text prepared with 'Closes #23' for the person to open
+- [x] Branch pushed to origin; PR body text prepared with 'Closes #23' for the person to open
+  proof: git push -u origin feat/3rc1cc ok (no tags pushed); PR body with 'Closes #23' stored as a jaira note on 3RC1CC
 
 ## Options
 
