@@ -26,7 +26,7 @@ blocked-by: []
 related: []
 commits: []
 created-at: 2026-12-18T19:05:12Z
-updated-at: 2026-12-18T19:14:14Z
+updated-at: 2026-12-18T19:33:24Z
 updated-by: Kinan
 claimed-by: DZQ75T-44669
 claimed-at: 2026-12-18T19:05:38Z
@@ -36,7 +36,8 @@ claimed-at: 2026-12-18T19:05:38Z
 
 ## Definition of Done
 
-- [ ] git rev-list --count HEAD..v0.4.27 is 0 on the ticket branch (upstream tag fetched), fork mods kept, no conflict markers left
+- [x] git rev-list --count HEAD..v0.4.27 is 0 on the ticket branch (upstream tag fetched), fork mods kept, no conflict markers left
+  proof: git rev-list --count HEAD..v0.4.27 = 0 at 6bd27910 (merge of dd0df8d4); git grep finds no conflict markers; fork Android/alias/FCM kept
 - [ ] Migration clash fixed: fork migrations renumbered above 000810 and idempotent, 000813 catch-up for DBs at 787; scripts/check-migrations.sh --against origin/main --against v0.4.27 passes
 - [ ] A fresh DB and a DB at version 787 (beta.3 shape) both migrate to the top version; collab_follow_ups and tickets.reply_alias exist; sessions_client_check allows android
 - [ ] gofmt clean; go build ./... && go vet ./... pass; go test passes for internal/... and migrations/...
