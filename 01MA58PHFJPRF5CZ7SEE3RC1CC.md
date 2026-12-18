@@ -1,7 +1,7 @@
 ---
 id: 01MA58PHFJPRF5CZ7SEE3RC1CC
 title: Merge upstream v0.4.27 into the fork
-status: signoff
+status: review
 ready: true
 creator: Kinan
 assignee: Kinan
@@ -28,7 +28,7 @@ commits:
   - 6bd27910
   - "64e92989"
 created-at: 2026-12-18T19:05:12Z
-updated-at: 2026-12-18T23:21:27Z
+updated-at: 2026-12-18T23:21:29Z
 updated-by: Kinan
 claimed-by: DZQ75T-580503
 claimed-at: 2026-12-18T23:21:27Z
@@ -58,6 +58,10 @@ review-verdict-gaps: |-
   note: edge: the iOS Swift files taken from upstream (AppleSignIn, AuthFlowView, SignInFlow) and the fork's NotificationStyle.Target.billing switch were never compiled here; ios.yml xcodebuild on the pushed branch must be green before the release tag
   note: limit: iPhone builds from v0.4.23-beta.x call the removed POST /v1/auth/apple and need a new build; the ticket records this choice
   note: elsewhere: the next upstream merge must renumber fork migrations 000811-000813 again, upstream will use 811 and up (ticket note already says so, new ticket)
+round: 2
+back-from: signoff
+back-by: person
+back-count: 1
 ---
 
 # Merge upstream v0.4.27 into the fork
