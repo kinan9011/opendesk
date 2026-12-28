@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T17:20:33Z
+updated-at: 2026-12-28T17:20:36Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -58,7 +58,7 @@ back-from: review
 back-by: lane
 back-count: "0"
 review-check: "1. In a checkout of branch feat/waffcx, start the app and sign in.  2. Open Settings, Workspace and check that \"Undo send\" for email is 5 seconds.  3. Open Mail with a connected account and press Compose. Enter your own address as recipient.  4. Attach a file of about 20 MB and wait until the upload ends. The composer then says it is saving.  5. While it says saving, type a sentence, then stop for 3 seconds.  6. While it still says saving, press Send. If it already says Saved, the file was too small or the server too fast: type a word and try again.  7. The composer closes and a countdown appears. Wait 10 seconds.  8. You should see \"Sent\", and the mail arrives. At c4682d4b you see an error that the draft has changed, and the mail stays in Drafts.  9. Migrations: run scripts/check-migrations.sh --against origin/main --against 121b98c2 from the repository root. It should end with exit code 0 and say \"no duplicate versions\"."
-question: ""
+question: "The same 409 draft_changed fault exists at Send's own save, outside the approved wait: subject or recipients edited while that save takes longer than 2 s, Undo send on. 1) (Recommended) Add the same loop after that await, one line plus a test, then gates, bug hunt and review on that head. 2) Leave it, record it as a known limit and put it on EWCJFV; gates, bug hunt and review run on the current commit."
 ---
 
 # Merge upstream main (issue #26) into the fork
