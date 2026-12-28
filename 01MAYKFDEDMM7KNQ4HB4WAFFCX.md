@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T16:26:39Z
+updated-at: 2026-12-28T16:34:07Z
 updated-by: Kinan
 claimed-by: DZQ75T-3057258
 claimed-at: 2026-12-28T16:12:34Z
@@ -153,3 +153,4 @@ Closes kinan9011/opendesk#26
 - **2026-12-28 16:24 · Kinan** — review: done at c4682d4b
 - **2026-12-28 16:24 · Kinan** — review: blocker: MailComposer.tsx treats its own stored save as a foreign change. (1) Undo send 0 + Send with unsaved edits + provider refuses: the server has stored a new draft_version, the composer keeps the old one, shows 'This draft changed' and locks Send. (2) An autosave stored by the server whose answer is lost does the same on the next save. Reproduce in MailComposer.test.tsx with a fake server that keeps the version: in (1) drafts.send bumps it when a body is given and then rejects with 502 send_failed, threads.get returns the bumped version; in (2) drafts.update bumps it and rejects once with a TypeError. Suggested: when the stored draft holds what this composer last submitted, take over its version; keep the conflict for real foreign edits and removed drafts.
 - **2026-12-28 16:26 · Kinan** — Round 2 decision: own saves are recognised by who last wrote the stored draft (sent_by) while a write of this tab is unanswered, not by comparing content: the server sanitizes and refills the HTML, so equality is unreliable. Taking over must also remap kept files, because keep_attachments are positions in the stored revision. Also covers a composer closed and reopened before its closing save answered.
+- **2026-12-28 16:34 · Kinan** — Both review blockers fixed in ff560539, plus a sibling found on the way: a reply closed within 2 s of typing and reopened was blocked as well. 21 composer tests, 8 of them fail on c4682d4b. Limit: a second tab of the same member that saves in the short time after a lost answer counts as an own write, since the server records the member, not the tab. waiting: pnpm qa and bug hunt (opus subagent) since 17:34
