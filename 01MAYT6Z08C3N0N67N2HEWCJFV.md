@@ -21,7 +21,7 @@ related: []
 follows: 01MAYKFDEDMM7KNQ4HB4WAFFCX
 commits: []
 created-at: 2026-12-28T17:12:17Z
-updated-at: 2026-12-28T17:51:39Z
+updated-at: 2026-12-28T18:14:10Z
 updated-by: Kinan
 ---
 
@@ -47,3 +47,4 @@ updated-by: Kinan
 - **2026-12-28 17:23 · Kinan** — Correction: fault 2 of the note before (a draft discarded while Send's own save runs is sent) is fixed in WAFFCX with a test. Fault 1 stays here.
 - **2026-12-28 17:39 · Kinan** — From the hunt on WAFFCX at 9f3b7d1e, MailComposer.tsx: 1) older, on origin/main 6a909f3c too: a file added while Send waits for a save is not in the sent mail, uploads are only checked before the wait. 2) edge from upstream 3aeb5d4d, reproduced by the hunt: From account switched while a save runs; the old draft's removal carries an outdated version and is refused, and the composer stays on the old account's draft.
 - **2026-12-28 17:51 · Kinan** — From the hunt on WAFFCX at 332c0b89, web/src/components/collab/MailComposer.tsx:348 (setKeptFiles in saveNow), older, on origin/main 6a909f3c and a248f902 too: a file removed while a save runs comes back when that save answers, because the answer replaces the file list with everything the save stored. 1) The save answers before the 2 s pause ends: the file chip reappears and the next save keeps the file in the draft. 2) Undo send 0, the file is removed while Send waits for a running save: the file is sent. Reproduced on all four versions tested (origin/main, a248f902, 9f3b7d1e, 332c0b89): ~/ai-tmp/claude-1000/s/122852223774/scratchpad/hunt7/head/web/src/components/collab/Probe.test.tsx, cases R2b and R4 undo 0. The variants that are new at 332c0b89 are a blocker on WAFFCX; one fix that leaves out files removed since the save started may cover both.
+- **2026-12-28 18:14 · Kinan** — Two composer faults with files, MailComposer.tsx saveNow, both on origin/main 6a909f3c too. 1) Kept files are named by their place in the stored draft; a queued save or Send that starts in the moment another save ends still uses the old places: with files a and b, remove a, press Send or type on while that save runs, and b is gone (cases P1, P2, P6 of hunt 6). 2) A file removed while a save runs comes back as a chip when the save ends and the next save keeps it (R2b, and R4 with Undo send off, of hunt 7). Setting latest.current from the save's answer alone (332c0b89, removed again in fc69255e) fixes 1 and breaks more: files removed since the save began were mailed in R1 to R4. A correction that also leaves out what was removed meanwhile passes all of these in a scratch copy: ~/ai-tmp/claude-1000/s/122852223774/scratchpad/files-left.patch, applies on 332c0b89.
