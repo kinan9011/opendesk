@@ -145,7 +145,7 @@ function savedForm(
   return JSON.stringify([accountId, c.to, c.cc ?? [], c.bcc ?? [], c.subject, c.body_html, c.from_email ?? "", keep]);
 }
 
-type Files = { accountId: string; keptFiles: MailAttachment[]; uploads: Upload[]; forwardFiles: boolean };
+type Files = { switched: number; keptFiles: MailAttachment[]; uploads: Upload[]; forwardFiles: boolean };
 
 /**
  * What a save's answer does to the files: it names them anew, and what the member has now decides
@@ -156,7 +156,7 @@ type Files = { accountId: string; keptFiles: MailAttachment[]; uploads: Upload[]
 function filesAfterSave(stored: MailAttachment[], saved: Files, now: Files): { kept: MailAttachment[]; taken: string[] } {
   const sent = saved.uploads.filter((u) => u.attachment).map((u) => u.key);
   // Another account now: the answer is about the old one's draft.
-  if (now.accountId !== saved.accountId) return { kept: stored, taken: sent };
+  if (now.switched !== saved.switched) return { kept: stored, taken: sent };
   // A kept file can turn into an inline image of the text: then no place is certain.
   if (saved.keptFiles.length && stored.length !== saved.keptFiles.length + sent.length) return { kept: stored, taken: sent };
   const taken = sent.every((key) => now.uploads.some((u) => u.key === key)) ? sent : [];
@@ -253,8 +253,9 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
   const lastSaved = useRef<MailMessage | null>(null);
   // What that save holds (savedAs), so Send does not save the same draft, files and all, again.
   const savedAs = useRef<string | null>(null);
-  const latest = useRef({ draft, uploads, keptFiles, forwardFiles, accountId, message, fromEmail });
-  latest.current = { draft, uploads, keptFiles, forwardFiles, accountId, message, fromEmail };
+  const switched = useRef(0);
+  const latest = useRef({ draft, uploads, keptFiles, forwardFiles, accountId, message, fromEmail, switched: 0 });
+  latest.current = { draft, uploads, keptFiles, forwardFiles, accountId, message, fromEmail, switched: switched.current };
   const onDraftIdRef = useRef(onDraftId);
   onDraftIdRef.current = onDraftId;
   // Its conversation: the one replied in, or the stored draft's (a new message's, once saved).
@@ -449,7 +450,7 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
       const mine = latest.current.draft;
       const kept = threadId ? useDrafts.getState()[threadId] : undefined;
       if (threadId && kept && kept.mode === mine.mode && (kept.draftId ?? null) === (mine.draftId ?? null)) {
-        useDrafts.setState({ [threadId]: { ...kept, uploads: finished(latest.current.uploads) } });
+        useDrafts.setState({ [threadId]: { ...kept, kept: latest.current.keptFiles, uploads: finished(latest.current.uploads) } });
       }
       if (timer.current && touched.current && !gone.current) void saveNow();
       else if (timer.current) clearTimeout(timer.current);
@@ -472,6 +473,7 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
   useEffect(() => {
     if (prevAccount.current === accountId) return;
     prevAccount.current = accountId;
+    latest.current = { ...latest.current, switched: ++switched.current };
     // A draft belongs to its account: the one made in the old account goes, the next save makes it in this one.
     const old = draftIdRef.current;
     if (old) {

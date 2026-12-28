@@ -100,13 +100,14 @@ describe("Send after the draft is saved", () => {
     const sendDraft = vi.spyOn(api.collab.drafts, "send").mockResolvedValue(sentMail);
     const onSent = vi.fn();
     const onDiscard = vi.fn();
-    await act(async () => {
+    const show = (accountId = account.id) => act(async () => {
       root.render(
         <QueryClientProvider client={qc}><TooltipProvider><ConfirmProvider>
-          <MailComposer variant="floating" accounts={[account]} accountId={account.id} onSent={onSent} onDiscard={onDiscard} initial={{ mode: "new", to: ["a@x.test"], cc: [], bcc: [], subject: "Quote", html: "<p>Hi</p>", showCc: false, showBcc: false, draftId: "d1", draftVersion: "v1", threadId: "th1" }} />
+          <MailComposer variant="floating" accounts={[account, { ...account, id: "acc2" }]} accountId={accountId} onSent={onSent} onDiscard={onDiscard} initial={{ mode: "new", to: ["a@x.test"], cc: [], bcc: [], subject: "Quote", html: "<p>Hi</p>", showCc: false, showBcc: false, draftId: "d1", draftVersion: "v1", threadId: "th1" }} />
         </ConfirmProvider></TooltipProvider></QueryClientProvider>,
       );
     });
+    await show();
     const type = (text: string) =>
       act(async () => {
         const subject = host.querySelector<HTMLInputElement>('[id^="subject-"]')!;
@@ -124,7 +125,7 @@ describe("Send after the draft is saved", () => {
       await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find((b) => b.textContent === "Discard")!.click());
       return onDiscard.mock.calls[0];
     };
-    return { update, sendDraft, onSent, type, clickSend, discard };
+    return { update, sendDraft, onSent, type, clickSend, discard, show };
   }
 
   it.each(["edited", "removed"])("stops autosave when the open draft is %s live and keeps my text", async (event) => {
@@ -458,6 +459,12 @@ describe("Send after the draft is saved", () => {
           "add c": () => add("c.txt"),
           "add two c": () => add("c.txt", "c.txt"),
           "remove first c": () => remove("c.txt"),
+          // The save under way wins over the removal of the old account's draft (409, as the server answers).
+          "From away and back": async () => {
+            vi.spyOn(api.collab.drafts, "remove").mockRejectedValue(new ApiError({ status: 409, code: "draft_changed" }));
+            await c.show("acc2");
+            await c.show();
+          },
           "switch off": () => act(async () => host.querySelector<HTMLElement>('[role="switch"]')!.click()),
         };
         if (setup === "forward") {
@@ -480,7 +487,7 @@ describe("Send after the draft is saved", () => {
       }
 
       type Setup = "forward" | "logo" | "reply";
-      type Step = "type" | "pause" | "send" | "remove a" | "add c" | "add two c" | "remove first c" | "switch off";
+      type Step = "type" | "pause" | "send" | "remove a" | "add c" | "add two c" | "remove first c" | "switch off" | "From away and back";
       const save: Step[] = ["type", "pause"];
       const cases: [string, Step[], number, string[], Setup?][] = [
         ["removed while a save runs", [...save, "remove a", "send"], Infinity, ["b.txt"]],
@@ -502,6 +509,7 @@ describe("Send after the draft is saved", () => {
         ["forwarded, switched off while Send waits", [...save, "send", "switch off"], Infinity, [], "forward"],
         ["forwarded, switched off while Send waits, and every save fails", [...save, "send", "switch off"], 0, [], "forward"],
         ["forwarded, a new one removed while a save runs", ["add c", "pause", "remove first c", "send"], Infinity, ["secret.pdf"], "forward"],
+        ["kept when From is switched away and back while a save runs", [...save, "From away and back", "send"], Infinity, ["a.txt", "b.txt"]],
         ["shown in the text too, its chip removed while a save runs", [...save, "remove a", "send"], Infinity, ["a.txt", "b.txt"], "logo"],
       ];
       it.each(cases.flatMap(([name, ...rest]) => [0, 5].map((undoSeconds) => ({ name, undoSeconds, rest }))))("sends the files shown (undo window $undoSeconds s): $name", async ({ undoSeconds, rest: [steps, failFrom, expected, setup] }) => {
@@ -586,6 +594,21 @@ describe("Send after the draft is saved", () => {
           expect(c.chips()).toEqual([]);
           await c.steps.send();
           expect(c.sent()).toEqual([]);
+        });
+
+        it.each([0, 5])("keeps a stored file out whose removal could not be saved (undo window %i s)", async (undoSeconds) => {
+          const c = await openFiles(undoSeconds, "reply");
+          for (const step of ["add two c", "pause"] as const) await c.steps[step]();
+          await c.answer();
+          for (const step of ["remove first c", "pause"] as const) await c.steps[step]();
+          await c.answer(0);
+          await c.steps.leave();
+          await c.steps.back();
+          expect(c.chips()).toEqual(["c.txt"]);
+          await c.steps.send();
+          await c.answer();
+          await release();
+          expect(c.sent()).toEqual(["c.txt"]);
         });
 
         it("forgets it when the reply is discarded", async () => {
