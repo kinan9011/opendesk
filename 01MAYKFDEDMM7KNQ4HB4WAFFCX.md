@@ -27,7 +27,7 @@ related: []
 follows: 01MA58PHFJPRF5CZ7SEE3RC1CC
 commits: []
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T16:11:49Z
+updated-at: 2026-12-28T16:11:52Z
 updated-by: Kinan
 claimed-by: DZQ75T-2761139
 claimed-at: 2026-12-28T15:14:52Z
@@ -50,7 +50,7 @@ claimed-at: 2026-12-28T15:14:52Z
 - [x] web and admin typecheck, lint and tests pass; Android assembleDebug, lint and testDebugUnitTest pass; realtime tests pass
   proof: web typecheck, lint, vitest 2659 passed at c4682d4b; admin 124, android assembleDebug lint testDebugUnitTest 4202 tests 0 failed at a248f902 (admin and android unchanged since); mix test 153 passed
 - [x] pnpm qa in qa/ passes on the committed HEAD, except steps this Linux host cannot run, each named in a note
-  proof: pnpm qa on committed HEAD a248f902: 20 steps ok (go test 2501 passed, web vitest 1869, terraform, installer, site, docs, realtime); only ios xcodebuild failed, spawnSync xcodebuild ENOENT, no Xcode on Linux
+  proof: pnpm qa at c4682d4b: all steps ok except ios xcodebuild (no Xcode on Linux), named in a note
 - [ ] Branch pushed to origin (kinan9011/opendesk), PR title and body in a note; no tag pushed, no pull request opened by the worker
 
 ## Options
