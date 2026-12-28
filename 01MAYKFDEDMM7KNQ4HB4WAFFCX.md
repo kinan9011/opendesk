@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T17:31:26Z
+updated-at: 2026-12-28T17:31:39Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -246,3 +246,4 @@ Closes kinan9011/opendesk#26
 - **2026-12-28 17:31 · Kinan** — bughunt: pre-existing: web/src/components/collab/MailComposer.tsx:576-588 (sendNow) - class: uploads are checked in submit only, before the wait for a running save, so a file added during that wait is left out of the mail; with an undo window the send also skips the window, because saveNow returns without saving while a file uploads and that is taken as a failed save. Example: Send while an autosave runs, then drop a file that takes 3 s to upload: the mail goes out at once without the file, undo 5 s included. Same on origin/main 6a909f3c; since 28b6380f the wait can be one save longer. Near fault 1 on EWCJFV, which names text only. blame: 011730577 (before the ticket). ran: vitest run Probe.test.tsx -t P4 (scratch copy ~/ai-tmp/claude-1000/s/122852223774/scratchpad/hunt6/head/web/src/components/collab/Probe.test.tsx; fails for undo 0 and 5 at HEAD and on origin/main)
 - **2026-12-28 17:31 · Kinan** — hunt report: 4 findings (2 change, 1 of them a blocker; 2 pre-existing), as notes on WAFFCX | read as a diff since c4682d4b: MailComposer.tsx with its whole save, send, discard and account-switch path, and MailComposer.test.tsx; no file new to the change, no module read whole | not checked: a real browser, a real provider and the Go API end to end (the server side is read, the fake server stands in for it); no Go tests were run
 - **2026-12-28 17:31 · Kinan** — bughunt: done at 9f3b7d1e - 4 findings (2 change, 2 pre-existing) in 1 modules, follow-up hunt; concurrency, error paths, input, permissions checked; files: web/src/components/collab/MailComposer.test.tsx web/src/components/collab/MailComposer.tsx
+- **2026-12-28 17:31 · Kinan** — Correction to the kept-files finding of the bug hunt at 9f3b7d1e (MailComposer.tsx:335, :641): 8a8a80463 is not on origin/main, it came with the merge and only added the asSaved case to line 641. The mark stays pre-existing: origin/main 6a909f3c has the same keep_attachments expression in both places and fails the same tests.
