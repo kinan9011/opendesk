@@ -42,7 +42,7 @@ commits:
   - 497de5da
   - 67e6aeb8
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T22:17:47Z
+updated-at: 2026-12-28T22:17:49Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -57,13 +57,13 @@ review-gaps: |-
   note: limit: origin/feat/waffcx and draft pull request 27 still stand at c4682d4b; 67e6aeb8 has to be pushed and the pull request text brought up to date
   note: limit: ios/ - the iPhone code is not compiled on this Linux host, the fork CI is the first to build it
   note: limit: android/ - the Android app does not offer the new key scopes or Hebrew yet
-review-verdict: "send-back: with the default Undo send, a mail sent while a slow save runs and another is queued is refused after the composer closed and does not go out (MailComposer.tsx:575); before this merge it was sent. The merge, migrations and the rest hold"
-review-round: 2
+review-verdict: "accept: no blocker found. The merge, the migrations and the fork's own changes hold, and in the composer no file or mail goes wrong through our own commits where origin/main is right. 67e6aeb8 is not pushed yet"
+review-round: 3
 review-verdict-gaps: |-
-  blocker: web/src/components/collab/MailComposer.tsx:575 (sendNow, with saveNow's queue at 310-313 and 363-369, and holdSend at 596) - with Undo send at its default of 5 seconds, a mail the person sent does not go out. When a save takes longer than 2 seconds (a large file, a slow mail server) and the person types on, a second save is queued. Send waits for the first save only, takes the version of the second, and a third save of the same text then replaces that version. The composer has closed, and when the 5 seconds end the server refuses the held send with 409 draft_changed. The draft stays, with an error toast; if the page is left during the 5 seconds, no message is shown at all. With Undo send off the same order locks Send. Not covered by the decision of 17:12: Send was accepted here, no request failed and nothing was reopened. origin/main sends the mail. Reproduced in the composer test setup at c4682d4b (undo 5, undo 0, page left). Waiting until no save is running (while instead of if in line 575) made all three pass in a scratch copy, with the 24 existing tests of MailComposer and ThreadView
-  note: limit: web/src/components/collab/MailComposer.tsx:541-548 - with Undo send off, a send the mail provider refuses after the server stored the edits locks Send as changed by somebody else (decision 2026-12-28 17:12, own ticket)
-  note: limit: web/src/components/collab/MailComposer.tsx:355-361 - a save the server stored but whose answer is lost locks the next save and Send (same decision)
-  note: limit: web/src/components/collab/MailComposer.tsx:175-181 and 414-420 - a reply or stored draft closed within 2 seconds of typing and opened again before that save is answered starts from the old version and locks (same decision)
+  note: elsewhere: web/src/components/collab/MailComposer.tsx:645-672 - with Undo send on, a file removed or forwarded files switched off after Send was pressed, while Send's own save runs, are still mailed. The same on origin/main, so not a blocker by the composer rule; on EWCJFV. Two definition-of-done items read wider than this ("the files a member sees are the files that are sent", "switched off while Send waits for one"): they hold for a save that was already running, not for the save Send starts itself
+  note: elsewhere: web/src/components/collab/MailComposer.tsx:289-316 and 375-396 - a reply left or opened again near a save, a lost answer, or From switched during a save can still lock Send with "This draft changed". It came with upstream 3aeb5d4d and is the same at a248f902; on EWCJFV
+  note: limit: web/src/components/collab/MailComposer.tsx:72 - an upload remembered with an open reply for more than 24 hours is purged by the server; saving and Send are refused until its chip is removed (decision Kinan 2026-12-28)
+  note: limit: origin/feat/waffcx and draft pull request 27 still stand at c4682d4b; 67e6aeb8 has to be pushed and the pull request text brought up to date
   note: limit: ios/ - the iPhone code is not compiled on this Linux host, the fork CI is the first to build it
   note: limit: android/ - the Android app does not offer the new key scopes or Hebrew yet
 round: 3
