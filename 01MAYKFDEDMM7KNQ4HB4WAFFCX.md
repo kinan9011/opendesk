@@ -29,13 +29,14 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T16:12:34Z
+updated-at: 2026-12-28T16:24:36Z
 updated-by: Kinan
 claimed-by: DZQ75T-3057258
 claimed-at: 2026-12-28T16:12:34Z
 outcome-what: "Merged upstream main b6b41ce8 (24 commits) with two parents; renumbered fork migrations to 816-818, added 819 catch-up with a test; notes-only keys cannot pass from_alias; fixed a false draft conflict in the floating mail composer"
 outcome-why: "The fork lacked upstream's work, and both sides had migrations 811 and 813, so a plain merge would not boot and released databases would skip upstream's two"
 outcome-resolves: "All 8 items proven, see each proof. Checked concurrency (draft check against a running save, native refresh), error paths (unreachable server), input (seeded ticket histories), permissions (tickets:notes with from_alias)"
+review-summary: "The branch is a real two-parent merge of upstream main b6b41ce8 into the fork, plus one follow-up commit. The three fork migrations that clashed with upstream's numbers moved to 816-818, and a new 819 gives databases from the fork's v0.4.27 the two upstream migrations they skipped. The fork's text and code stayed: my own line comparison finds only the POST messages row in contracts/api.md and the corrected migration comments changed. API keys that may only write notes cannot set the fork's from_alias. The follow-up commit makes the mail composer ask the server before it says somebody else changed a draft. Checked by me: fresh, 813 and 787 databases reach 819 with identical schemas; go build, vet and the whole Go suite (82 packages, -p 1, fresh database), web typecheck and 2659 tests, realtime 153, Lambda 11 all pass. Read: core sessions/members/keys, collab server code, ARC, SES relay and Terraform, ticket triggers and reports, composer and thread view, iOS core. Skimmed or not read: docs, translations, lockfiles, most iOS views. Not run: Android, admin, pnpm qa, iOS build. I saw the implementer's notes before the end of the review; the two blockers come from the code and my own reproductions."
 ---
 
 # Merge upstream main (issue #26) into the fork
