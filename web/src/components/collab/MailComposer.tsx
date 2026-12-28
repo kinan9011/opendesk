@@ -343,8 +343,6 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
         const kept = m.attachments.filter((a) => !a.inline);
         savedAs.current = savedForm(s.accountId, content, kept.map((a) => a.id));
         thread.current = threadId ?? m.thread_id;
-        // At once, not with the next render: a queued save or Send can read the files before that.
-        latest.current = { ...latest.current, keptFiles: kept, uploads: latest.current.uploads.filter((x) => !savedUploads.includes(x.key)) };
         setKeptFiles(kept);
         setUploads((u) => u.filter((x) => !savedUploads.includes(x.key)));
         setDraftState((d) => {
