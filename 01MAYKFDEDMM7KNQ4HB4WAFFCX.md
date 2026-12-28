@@ -42,7 +42,7 @@ commits:
   - 497de5da
   - 67e6aeb8
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T22:17:49Z
+updated-at: 2026-12-28T22:17:51Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -70,7 +70,17 @@ round: 3
 back-from: review
 back-by: lane
 back-count: "0"
-review-check: "1. In a checkout of branch feat/waffcx, start the app and sign in.  2. Open Settings, Workspace and check that \"Undo send\" for email is 5 seconds.  3. Open Mail with a connected account and press Compose. Enter your own address as recipient.  4. Attach a file of about 20 MB and wait until the upload ends. The composer then says it is saving.  5. While it says saving, type a sentence, then stop for 3 seconds.  6. While it still says saving, press Send. If it already says Saved, the file was too small or the server too fast: type a word and try again.  7. The composer closes and a countdown appears. Wait 10 seconds.  8. You should see \"Sent\", and the mail arrives. At c4682d4b you see an error that the draft has changed, and the mail stays in Drafts.  9. Migrations: run scripts/check-migrations.sh --against origin/main --against 121b98c2 from the repository root. It should end with exit code 0 and say \"no duplicate versions\"."
+review-check: |-
+  1. In a checkout of feat/waffcx at 67e6aeb8, start the app and sign in.
+  2. Open Settings, Workspace. Check that "Undo send" for email is 5 seconds.
+  3. Open Mail with a connected account and press Compose. Enter your own address.
+  4. Attach a file of about 20 MB. Wait until its upload ends and the composer says it is saving.
+  5. While it says saving, type a sentence and wait 3 seconds. Then press Send while it still says saving.
+  6. The composer closes and a countdown appears. After it you should see "Sent", and the mail arrives with your sentence and the file.
+  7. Press Compose again. Attach two small files and type a word. Wait until it says Saved.
+  8. Remove one file, wait 3 seconds, press Send. The mail that arrives should hold only the file you kept.
+  9. Open a conversation and press Reply. Attach a small file and type a word. Open another conversation, come back, press Reply. The file should still be listed.
+  10. In the repository root run: scripts/check-migrations.sh --against 6a909f3c --against 121b98c2. It should say "no duplicate versions".
 question: ""
 ---
 
