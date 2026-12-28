@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T17:40:26Z
+updated-at: 2026-12-28T17:43:07Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -252,3 +252,4 @@ Closes kinan9011/opendesk#26
 - **2026-12-28 17:39 · Kinan** — Gates at 9f3b7d1e: pnpm qa passes all but ios: xcodebuild (no Xcode on Linux), go 2501 passed, 0 failed, 4 skipped; full web suite 2670 passed. Not pushed: hunt 6 found a blocker. Worker reproduced it (P3b, P3d undo 0 fail here, pass on origin/main; P3d undo 5 fails on both): sendNow builds keep_attachments from the keptFiles of the click, so after a failed queued save a file stored by an earlier save is left out. latest.current.keptFiles instead fixes all three in a scratch copy. Hunt finding 3 (older, P1 and P2 fail on origin/main too) needs one more line: the save updates latest.current with the files it stored. With both, the 15 scratch file cases run and the 23 composer tests pass. Branch unchanged since 9f3b7d1e.
 - **2026-12-28 17:40 · Kinan** — report: both queued-save waits fixed and tested at 9f3b7d1e, not pushed | in-progress, cache warm 60 min after the last answer | open: the question on this ticket, then gates, opus bug hunt, fresh opus review, push
 - **2026-12-28 17:40 · Kinan** — decision (teamlead 2026-12-28): option 1. Fix both missing-file faults in MailComposer.tsx (same cause, two lines, tests). Stopping rule for this merge: after this, only a fault that our own commits after a248f902 introduce, or one that loses or wrongly sends a mail and is absent on origin/main, still blocks. Every other composer finding goes to EWCJFV as a note and counts as limit or elsewhere.
+- **2026-12-28 17:43 · Kinan** — Both missing-file faults fixed with 4 tests, all failing at 9f3b7d1e; 27 composer tests pass, typecheck and lint clean. Hunt 6 findings 2 and 4 are on EWCJFV. waiting: pnpm qa and bug hunt (opus subagent)
