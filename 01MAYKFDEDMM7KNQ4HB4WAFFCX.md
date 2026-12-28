@@ -27,7 +27,7 @@ related: []
 follows: 01MA58PHFJPRF5CZ7SEE3RC1CC
 commits: []
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T15:46:33Z
+updated-at: 2026-12-28T15:52:02Z
 updated-by: Kinan
 claimed-by: DZQ75T-2761139
 claimed-at: 2026-12-28T15:14:52Z
@@ -71,3 +71,4 @@ claimed-at: 2026-12-28T15:14:52Z
 - **2026-12-28 15:29 · Kinan** — waiting: pnpm qa on the committed HEAD (background shell) since 16:29
 - **2026-12-28 15:46 · Kinan** — pnpm qa steps this host cannot run: 'ios: xcodebuild (Debug, simulator)' (no xcodebuild). qa itself does not check workflows and cloudflare; shellcheck of the CI script list and the inbound Lambda tests were run apart and pass. The android area is not in the branch's diff, so qa skips it; gradle was run by hand. iOS: the upstream Swift changes are first compiled by the fork's CI.
 - **2026-12-28 15:46 · Kinan** — waiting: bug hunt on a248f902 (opus subagent) since 16:46
+- **2026-12-28 15:52 · Kinan** — bughunt: change: blocker: web/src/components/collab/MailComposer.tsx:248-268 - class: the floating composer treats any cached draft_version that differs from its own as somebody else's edit, although the cached copy can simply be older than the composer's; the conflict state is never re-checked, so it stays after the fresh copy arrives; example 1 (Undo send): open a new-mail draft in the floating composer, change it, press Send, wait for the save's own collab.changed event, press Undo within the undo window: the composer reopens with version v2 while the cached conversation still holds v1 (its query was inactive while the composer was closed), and it shows 'This draft changed or was removed' at once, with autosave and Send off; nobody else touched the draft, and only 'Discard my edits' is offered. contracts/collab.md says Undo opens the draft again where it was written; example 2 (slow refetch): a conversation refetch that read v2 and arrives after the next save returned v3 gives the same false conflict while typing; ran: npx vitest run src/components/collab/hunt.test.tsx in a scratch copy of web (~/ai-tmp/claude-1000/s/122852223774/scratchpad/repro/web), both cases fail with the banner shown while server and composer hold the same version. The lines come from upstream 3aeb5d4d, which this ticket's merge brought in.
