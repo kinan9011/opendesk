@@ -152,6 +152,8 @@ function filesAfterSave(stored: MailAttachment[], saved: Files, now: Files): { k
   const sent = saved.uploads.filter((u) => u.attachment).map((u) => u.key);
   // Another account now: the answer is about the old one's draft.
   if (now.accountId !== saved.accountId) return { kept: stored, taken: sent };
+  // A kept file can turn into an inline image of the text: then no place is certain.
+  if (saved.keptFiles.length && stored.length !== saved.keptFiles.length + sent.length) return { kept: stored, taken: sent };
   const taken = sent.every((key) => now.uploads.some((u) => u.key === key)) ? sent : [];
   const first = saved.keptFiles.length;
   const kept = stored.filter((_, i) => {

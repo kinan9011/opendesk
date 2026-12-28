@@ -377,17 +377,20 @@ describe("Send after the draft is saved", () => {
     describe("the files of the draft", () => {
       /**
        * A server that stores one draft's files, names them by their place, and answers a save when told
-       * to. The draft holds a.txt and b.txt, or it is a new forward of a mail with secret.pdf.
+       * to. The draft holds a.txt and b.txt, or it is a new forward of a mail with secret.pdf. "logo":
+       * its text shows a.txt as well, so the next save stores that one as an inline image.
        */
-      async function openFiles(undoSeconds: number, forward = false) {
+      async function openFiles(undoSeconds: number, setup?: Setup) {
         const c = await open(undoSeconds);
         let version = 2;
         let files: string[] = [];
+        let inline: string | undefined;
         let sent: string[] | undefined;
         const saves: ((fails: boolean) => void)[] = [];
-        const message = () => ({ ...savedDraft, draft_version: `v${version}`, attachments: files.map((f, i) => ({ id: String(i), filename: f.split("#")[0], size: 1, content_type: "text/plain", inline: false, content_id: "", url: "" })) }) as unknown as MailMessage;
+        const message = () => ({ ...savedDraft, draft_version: `v${version}`, attachments: files.map((f, i) => ({ id: String(i), filename: f.split("#")[0], size: 1, content_type: "text/plain", inline: f === inline, content_id: "", url: "" })) }) as unknown as MailMessage;
         const store = (b: CollabDraftBody & { forward_attachments?: boolean }) => {
-          files = [...(b.keep_attachments ?? []).map((i) => files[Number(i)]), ...[...(b.attachment_ids ?? [])].reverse(), ...(b.forward_attachments ? ["secret.pdf"] : [])];
+          if (setup === "logo" && files.length) inline = "a.txt";
+          files = [...files.filter((f, i) => f === inline || b.keep_attachments?.includes(String(i))), ...[...(b.attachment_ids ?? [])].reverse(), ...(b.forward_attachments ? ["secret.pdf"] : [])];
           version++;
         };
         const save = (body: Parameters<typeof store>[0]) => new Promise<MailMessage>((resolve, reject) => {
@@ -445,7 +448,7 @@ describe("Send after the draft is saved", () => {
           "remove first c": () => remove("c.txt"),
           "switch off": () => act(async () => host.querySelector<HTMLElement>('[role="switch"]')!.click()),
         };
-        if (forward) {
+        if (setup === "forward") {
           const original = { id: "m0", thread_id: "th0", subject: "Quote", from: { email: "z@x.test", name: "" }, to: [], cc: [], bcc: [], sent_at: "2026-12-16T10:00:00Z", body_html: "", body_text: "", attachments: [{ id: "0", filename: "secret.pdf", size: 1, inline: false }] } as unknown as MailMessage;
           await act(async () => root.render(
             <QueryClientProvider client={qc}><TooltipProvider><ConfirmProvider>
@@ -461,9 +464,10 @@ describe("Send after the draft is saved", () => {
         return { steps, answer, stored: () => files, sent: () => sent };
       }
 
+      type Setup = "forward" | "logo";
       type Step = "type" | "pause" | "send" | "remove a" | "add c" | "add two c" | "remove first c" | "switch off";
       const save: Step[] = ["type", "pause"];
-      const cases: [string, Step[], number, string[], boolean?][] = [
+      const cases: [string, Step[], number, string[], Setup?][] = [
         ["removed while a save runs", [...save, "remove a", "send"], Infinity, ["b.txt"]],
         ["removed while Send waits", [...save, "send", "remove a"], Infinity, ["b.txt"]],
         ["removed with a second save queued", [...save, ...save, "remove a", "send"], Infinity, ["b.txt"]],
@@ -478,25 +482,26 @@ describe("Send after the draft is saved", () => {
         ["one of two alike removed while their save runs", ["add two c", "pause", "remove first c", "send"], Infinity, ["a.txt", "b.txt", "c.txt#2"]],
         ["one of two alike removed while Send waits", ["add two c", "pause", "send", "remove first c"], Infinity, ["a.txt", "b.txt", "c.txt#2"]],
         ["one of two alike removed, and the save after it fails", ["add two c", "pause", "remove first c", "send"], 1, ["a.txt", "b.txt", "c.txt#2"]],
-        ["forwarded", [...save, "send"], Infinity, ["secret.pdf"], true],
-        ["forwarded, switched off while a save runs", [...save, "switch off", "send"], Infinity, [], true],
-        ["forwarded, switched off while Send waits", [...save, "send", "switch off"], Infinity, [], true],
-        ["forwarded, switched off while Send waits, and every save fails", [...save, "send", "switch off"], 0, [], true],
-        ["forwarded, a new one removed while a save runs", ["add c", "pause", "remove first c", "send"], Infinity, ["secret.pdf"], true],
+        ["forwarded", [...save, "send"], Infinity, ["secret.pdf"], "forward"],
+        ["forwarded, switched off while a save runs", [...save, "switch off", "send"], Infinity, [], "forward"],
+        ["forwarded, switched off while Send waits", [...save, "send", "switch off"], Infinity, [], "forward"],
+        ["forwarded, switched off while Send waits, and every save fails", [...save, "send", "switch off"], 0, [], "forward"],
+        ["forwarded, a new one removed while a save runs", ["add c", "pause", "remove first c", "send"], Infinity, ["secret.pdf"], "forward"],
+        ["shown in the text too, its chip removed while a save runs", [...save, "remove a", "send"], Infinity, ["a.txt", "b.txt"], "logo"],
       ];
-      it.each(cases.flatMap(([name, ...rest]) => [0, 5].map((undoSeconds) => ({ name, undoSeconds, rest }))))("sends the files shown (undo window $undoSeconds s): $name", async ({ undoSeconds, rest: [steps, failFrom, expected, forward] }) => {
-        const c = await openFiles(undoSeconds, forward);
+      it.each(cases.flatMap(([name, ...rest]) => [0, 5].map((undoSeconds) => ({ name, undoSeconds, rest }))))("sends the files shown (undo window $undoSeconds s): $name", async ({ undoSeconds, rest: [steps, failFrom, expected, setup] }) => {
+        const c = await openFiles(undoSeconds, setup);
         for (const step of steps) await c.steps[step]();
         await c.answer(failFrom);
         await act(async () => void (await releaseSend("d1")));
         expect(c.sent()).toEqual(expected);
       });
 
-      it.each<[string, Step[], string[], string[], boolean?]>([
+      it.each<[string, Step[], string[], string[], Setup?]>([
         ["one of two alike removed", ["add two c", "pause", "remove first c"], ["a.txt", "b.txt", "c.txt#2"], ["a.txt", "b.txt", "c.txt"]],
-        ["forwarded, switched off", [...save, "switch off"], [], [], true],
-      ])("saves the files shown when they change while a save runs: %s", async (_name, steps, expected, chips, forward) => {
-        const c = await openFiles(0, forward);
+        ["forwarded, switched off", [...save, "switch off"], [], [], "forward"],
+      ])("saves the files shown when they change while a save runs: %s", async (_name, steps, expected, chips, setup) => {
+        const c = await openFiles(0, setup);
         for (const step of steps) await c.steps[step]();
         await c.answer();
         await c.steps.pause();
