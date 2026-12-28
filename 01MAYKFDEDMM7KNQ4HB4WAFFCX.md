@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T18:43:22Z
+updated-at: 2026-12-28T18:43:26Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -83,6 +83,7 @@ question: ""
   proof: origin/feat/waffcx = c4682d4b; note 'PR title: ...'; origin tags unchanged, no pull request for the branch
 - [ ] Send in the mail composer waits for all queued saves, so a slow save followed by a queued one does not make the server refuse the mail with 409 draft_changed; covered by a test that fails at c4682d4b (decision teamlead 2026-12-28)
 - [ ] The files a member sees in the composer are the files that are sent: all 12 R and 15 file cases of the hunts pass, removed files stay out and kept files stay in, also when a queued save fails after Send; covered by tests (decision teamlead 2026-12-28)
+- [ ] Forwarded files switched off while a save runs, or while Send waits for one, are not sent; of two new files with the same name and size the removed one stays out and the kept one is sent; at Undo send 0 and 5 s, covered by tests (decision Kinan 2026-12-28)
 
 ## Options
 
