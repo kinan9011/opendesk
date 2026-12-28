@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T16:24:44Z
+updated-at: 2026-12-28T16:24:47Z
 updated-by: Kinan
 claimed-by: DZQ75T-3057258
 claimed-at: 2026-12-28T16:12:34Z
@@ -146,3 +146,4 @@ Upstream `main` has 24 commits this fork lacks (the 21 in #26 plus three depende
 Closes kinan9011/opendesk#26
 - **2026-12-28 16:12 · Kinan** — waiting: fresh review (opus subagent) since 17:12
 - **2026-12-28 16:24 · Kinan** — review: done at c4682d4b
+- **2026-12-28 16:24 · Kinan** — review: blocker: MailComposer.tsx treats its own stored save as a foreign change. (1) Undo send 0 + Send with unsaved edits + provider refuses: the server has stored a new draft_version, the composer keeps the old one, shows 'This draft changed' and locks Send. (2) An autosave stored by the server whose answer is lost does the same on the next save. Reproduce in MailComposer.test.tsx with a fake server that keeps the version: in (1) drafts.send bumps it when a body is given and then rejects with 502 send_failed, threads.get returns the bumped version; in (2) drafts.update bumps it and rejects once with a TypeError. Suggested: when the stored draft holds what this composer last submitted, take over its version; keep the conflict for real foreign edits and removed drafts.
