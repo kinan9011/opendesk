@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T20:30:05Z
+updated-at: 2026-12-28T20:30:07Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -324,3 +324,4 @@ Previews: an object URL is never remembered, so none is used after it was revoke
   - Send stays off with "This draft changed or was removed" after a send the provider refuses while Undo send is off, after a save whose answer is lost, when a reply is closed within two seconds of typing and opened again, and when switching From removes the old draft before a running save reaches the server. The text stays on screen to copy.
   - A reply left open for more than 24 hours with an upload no save has stored: saving and Send are refused until that file is removed.
 - Older composer faults this branch does not change are in the same ticket, among them text typed or a file still uploading while Send is saving, and files lost when the From account is switched.
+- **2026-12-28 20:30 · Kinan** — report: stopped at 1ddfdfbb, gates green, hunt 11 found a fault of the last fix | in-progress, cache warm 60 min after the last answer | open: the question on this ticket, then opus bug hunt if code changes, fresh opus review, push
