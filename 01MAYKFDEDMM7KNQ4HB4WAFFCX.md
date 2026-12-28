@@ -1,7 +1,7 @@
 ---
 id: 01MAYKFDEDMM7KNQ4HB4WAFFCX
 title: "Merge upstream main (issue #26) into the fork"
-status: review
+status: in-progress
 ready: true
 creator: Kinan
 assignee: Kinan
@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T17:15:52Z
+updated-at: 2026-12-28T17:15:53Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -53,10 +53,10 @@ review-verdict-gaps: |-
   note: limit: web/src/components/collab/MailComposer.tsx:175-181 and 414-420 - a reply or stored draft closed within 2 seconds of typing and opened again before that save is answered starts from the old version and locks (same decision)
   note: limit: ios/ - the iPhone code is not compiled on this Linux host, the fork CI is the first to build it
   note: limit: android/ - the Android app does not offer the new key scopes or Hebrew yet
-round: 2
+round: 3
 back-from: review
 back-by: lane
-back-count: "0"
+back-count: 1
 review-check: "1. In a checkout of branch feat/waffcx, start the app and sign in.  2. Open Settings, Workspace and check that \"Undo send\" for email is 5 seconds.  3. Open Mail with a connected account and press Compose. Enter your own address as recipient.  4. Attach a file of about 20 MB and wait until the upload ends. The composer then says it is saving.  5. While it says saving, type a sentence, then stop for 3 seconds.  6. While it still says saving, press Send. If it already says Saved, the file was too small or the server too fast: type a word and try again.  7. The composer closes and a countdown appears. Wait 10 seconds.  8. You should see \"Sent\", and the mail arrives. At c4682d4b you see an error that the draft has changed, and the mail stays in Drafts.  9. Migrations: run scripts/check-migrations.sh --against origin/main --against 121b98c2 from the repository root. It should end with exit code 0 and say \"no duplicate versions\"."
 question: ""
 ---
