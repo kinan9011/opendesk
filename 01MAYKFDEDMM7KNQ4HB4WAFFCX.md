@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T20:06:52Z
+updated-at: 2026-12-28T20:09:33Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -307,3 +307,4 @@ Previews: an object URL is never remembered, so none is used after it was revoke
 - **2026-12-28 20:05 · Kinan** — Gates at cfda3bd8: go 2501 passed, 0 failed, 4 skipped; full web suite 2720 passed; pnpm qa all but ios: xcodebuild. Hunt 10: no wrong or lost mail caused by 0c229989 or cfda3bd8. For decision: (1) A1, From account switched away and back while a save runs, Send mails without the draft's files; from aa7ce5d7, origin/main sends them. (2) N8, N12: a stored file removed, that save fails, reply left and opened again: the removed file is mailed; not from our commits, same at a248f902; origin/main mails neither file. (3) An upload remembered over 24 h is purged by the server, saves and Send are refused until its chip is removed; from cfda3bd8, read only; before, the file was silently missing. Taking cfda3bd8 out removes (3) alone. Scratch, not on the branch: ~/ai-tmp/claude-1000/s/122852223774/scratchpad/two-fixes.patch fixes (1) by comparing the number of From switches instead of the account, and (2) by remembering kept as shown when the reply closes; A1, N8 and N12 pass, 73 composer tests pass, no other hunt case changes.
 - **2026-12-28 20:05 · Kinan** — report: stopped at cfda3bd8, gates green, three composer cases for decision | in-progress, cache warm 60 min after the last answer | open: the question on this ticket, then opus bug hunt if code changes, fresh opus review, push
 - **2026-12-28 20:06 · Kinan** — decision (Kinan 2026-12-28, asked by the teamlead): fix cases 1 (From account switched away and back during a save loses the files) and 2 (removed file comes back after a failed save and a reopened reply) with the scratch patch. Case 3 (upload kept over 24 hours with an open reply, Save and Send refused until it is removed) is accepted as a known limit: PR text and EWCJFV, note: limit: in the review.
+- **2026-12-28 20:09 · Kinan** — Cases 1 and 2 fixed in one commit with the tested patch; 4 new tests fail without it, 77 composer tests pass. Case 3 is on EWCJFV. Case 1 on the real Go API with Postgres (fake mail provider, scratch test, not committed): removal sent while the save runs: save 200, removal 409 draft_changed, send with the save's version 200, one mail sent. Removal reaching the server before the save: removal 204, save 404, send 404: Send locks, the accepted limit. waiting: pnpm qa and bug hunt (opus subagent)
