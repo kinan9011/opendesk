@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T20:30:48Z
+updated-at: 2026-12-28T20:32:45Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -326,3 +326,4 @@ Previews: an object URL is never remembered, so none is used after it was revoke
 - Older composer faults this branch does not change are in the same ticket, among them text typed or a file still uploading while Send is saving, and files lost when the From account is switched.
 - **2026-12-28 20:30 · Kinan** — report: stopped at 1ddfdfbb, gates green, hunt 11 found a fault of the last fix | in-progress, cache warm 60 min after the last answer | open: the question on this ticket, then opus bug hunt if code changes, fresh opus review, push
 - **2026-12-28 20:30 · Kinan** — decision (Kinan 2026-12-28, asked by the teamlead): take emptied.patch for K1 to K5 and K6 as a new commit with tests. Offered and not chosen: lock From during a save, merge at c4682d4b without our Send fixes.
+- **2026-12-28 20:32 · Kinan** — emptied.patch committed with K1, K1b, K2, K4, K5 and K6 in the tests, each at Undo send 0 and 5 s; all 12 fail at 1ddfdfbb, 89 composer tests pass. waiting: pnpm qa and bug hunt (opus subagent)
