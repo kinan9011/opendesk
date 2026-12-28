@@ -140,6 +140,24 @@ function savedForm(
   return JSON.stringify([accountId, c.to, c.cc ?? [], c.bcc ?? [], c.subject, c.body_html, c.from_email ?? "", keep]);
 }
 
+type Files = { accountId: string; keptFiles: MailAttachment[]; uploads: Upload[] };
+
+/**
+ * The files a save stored, without those taken out while it ran. The kept ones come first, in
+ * their order; new ones follow in the order their uploads ended, so they are found by name and size.
+ */
+function filesLeft(stored: MailAttachment[], saved: Files, now: Files): MailAttachment[] {
+  if (now.accountId !== saved.accountId) return stored;
+  const out = new Set(stored.filter((_, i) => i < saved.keptFiles.length && !now.keptFiles.some((a) => a.id === saved.keptFiles[i].id)));
+  for (const { key, attachment } of saved.uploads) {
+    if (!attachment || now.uploads.some((u) => u.key === key)) continue;
+    const added = stored.slice(saved.keptFiles.length).filter((a) => !out.has(a) && a.size === attachment.size_bytes);
+    const file = added.find((a) => a.filename === attachment.filename) ?? added[0];
+    if (file) out.add(file);
+  }
+  return stored.filter((a) => !out.has(a));
+}
+
 /** An account the composer sends from, with its addresses. */
 export type ComposerAccount = Pick<MailAccount, "id" | "email" | "name" | "color" | "signature_html" | "display_name"> &
   Partial<Pick<MailAccount, "visibility" | "handling_enabled">> & { identities?: MailIdentity[]; default_from?: string };
@@ -340,9 +358,12 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
         version.current = m.draft_version;
         if (gone.current) return;
         lastSaved.current = m;
-        const kept = m.attachments.filter((a) => !a.inline);
-        savedAs.current = savedForm(s.accountId, content, kept.map((a) => a.id));
+        const stored = m.attachments.filter((a) => !a.inline);
+        savedAs.current = savedForm(s.accountId, content, stored.map((a) => a.id));
+        const kept = filesLeft(stored, s, latest.current);
         thread.current = threadId ?? m.thread_id;
+        // At once, not with the next render: a queued save or Send can read the files before that.
+        latest.current = { ...latest.current, keptFiles: kept, uploads: latest.current.uploads.filter((x) => !savedUploads.includes(x.key)) };
         setKeptFiles(kept);
         setUploads((u) => u.filter((x) => !savedUploads.includes(x.key)));
         setDraftState((d) => {

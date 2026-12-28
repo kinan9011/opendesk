@@ -6,7 +6,7 @@ import { ConfirmProvider } from "@/components/ui/confirm";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { i18n } from "@/i18n";
 import { ApiError, setWorkspaceId } from "@/lib/api/client";
-import { api } from "@/lib/api/endpoints";
+import { api, type CollabDraftBody } from "@/lib/api/endpoints";
 import type { MailMessage } from "@/lib/api/types";
 import { compose, useCompose } from "@/lib/collab/compose";
 import { qk } from "@/lib/queries";
@@ -375,35 +375,97 @@ describe("Send after the draft is saved", () => {
     });
 
     describe("the files of the draft", () => {
-      const file = (id: string, filename: string) => ({ id, filename, size: 1, content_type: "text/plain", inline: false, content_id: "", url: "" });
-      const withFiles = (draft_version: string, ...names: string[]) => ({ ...savedDraft, draft_version, attachments: names.map((n, i) => file(String(i), n)) }) as unknown as MailMessage;
-      const down = new ApiError({ status: 503, code: "unavailable" });
-
-      /** The saves answer in order, each when told to. */
-      async function openWith(undoSeconds: number) {
+      /** A server that stores one draft's files, names them by their place, and answers a save when told to. */
+      async function openFiles(undoSeconds: number) {
         const c = await open(undoSeconds);
-        const answers: { ok: (m: MailMessage) => void; fail: (e: unknown) => void }[] = [];
-        c.update.mockImplementation(() => new Promise<MailMessage>((ok, fail) => answers.push({ ok, fail })));
-        const settle = (run: () => void) => act(async () => {
-          run();
-          await vi.advanceTimersByTimeAsync(5);
+        let version = 2;
+        let files: string[] = [];
+        let sent: string[] | undefined;
+        const saves: ((fails: boolean) => void)[] = [];
+        const message = () => ({ ...savedDraft, draft_version: `v${version}`, attachments: files.map((filename, i) => ({ id: String(i), filename, size: 1, content_type: "text/plain", inline: false, content_id: "", url: "" })) }) as unknown as MailMessage;
+        const store = (b: CollabDraftBody) => {
+          files = [...(b.keep_attachments ?? []).map((i) => files[Number(i)]), ...[...(b.attachment_ids ?? [])].reverse()];
+          version++;
+        };
+        c.update.mockImplementation((_id, body) => new Promise<MailMessage>((resolve, reject) => {
+          saves.push((fails) => {
+            if (fails) return reject(new ApiError({ status: 503, code: "unavailable" }));
+            store(body);
+            resolve(message());
+          });
+        }));
+        c.sendDraft.mockImplementation(async (_id, body) => {
+          if (body) store(body);
+          sent = files;
+          return sentMail;
         });
-        const pause = () => act(async () => vi.advanceTimersByTime(2_000));
-        return { ...c, answers, settle, pause };
+        vi.spyOn(api.attachments, "upload").mockImplementation(async (f) => ({ id: f.name, filename: f.name, size_bytes: 1 }) as never);
+        const pause = () => act(async () => vi.advanceTimersByTimeAsync(2_000));
+        const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+        /** Answers every save; from the given one on they fail. As in a browser, what waits goes on before React renders. */
+        const answer = async (failFrom = Infinity) => {
+          for (let i = 0; saves.length; i++) {
+            env.IS_REACT_ACT_ENVIRONMENT = false;
+            saves.shift()!(i >= failFrom);
+            for (let n = 0; n < 20; n++) await Promise.resolve();
+            env.IS_REACT_ACT_ENVIRONMENT = true;
+            await act(async () => vi.advanceTimersByTimeAsync(5));
+          }
+        };
+        const steps = {
+          type: () => c.type(`Edit ${Math.random()}`),
+          pause,
+          send: c.clickSend,
+          remove: (name = "a.txt") => act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="Remove ${name}"]`)!.click()),
+          add: (...names: string[]) => act(async () => {
+            const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+            Object.defineProperty(input, "files", { configurable: true, value: names.map((n) => new File(["x"], n)) });
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+            await vi.advanceTimersByTimeAsync(5);
+          }),
+        };
+        await steps.add("b.txt", "a.txt");
+        await pause();
+        await answer();
+        expect(files).toEqual(["a.txt", "b.txt"]);
+        return { ...steps, answer, stored: () => files, sent: () => sent };
       }
 
-      it.each([0, 5])("sends a file stored by an earlier save when the queued save fails (undo window %i s)", async (undoSeconds) => {
-        const { sendDraft, answers, settle, pause, type, clickSend } = await openWith(undoSeconds);
-        await type("One");
-        await pause();
-        await type("Two");
-        await pause();
-        await clickSend();
-        await settle(() => answers[0].ok(withFiles("v3", "a.txt")));
-        await settle(() => answers[1].fail(down));
-        if (undoSeconds) await settle(() => answers[2].fail(down));
-        expect(sendDraft).toHaveBeenCalledTimes(1);
-        expect(sendDraft).toHaveBeenCalledWith("d1", expect.objectContaining({ subject: "Two", keep_attachments: ["0"] }), { query: { draft_version: "v3" } });
+      type Step = "type" | "pause" | "send" | "remove" | "add";
+      const save: Step[] = ["type", "pause"];
+      it.each<[string, Step[], number, string[]]>([
+        ["removed while a save runs", [...save, "remove", "send"], Infinity, ["b.txt"]],
+        ["removed while Send waits", [...save, "send", "remove"], Infinity, ["b.txt"]],
+        ["removed with a second save queued", [...save, ...save, "remove", "send"], Infinity, ["b.txt"]],
+        ["removed with a second save queued, which fails", [...save, ...save, "remove", "send"], 1, ["b.txt"]],
+        ["removed, and Send waits for that save", ["remove", "pause", "send"], Infinity, ["b.txt"]],
+        ["removed, and a save is queued behind that one", ["remove", "pause", ...save, "send"], Infinity, ["b.txt"]],
+        ["removed, and edited while Send saves", ["remove", "send", ...save], Infinity, ["b.txt"]],
+        ["added, and the save after it fails", ["add", "pause", ...save, "send"], 1, ["a.txt", "b.txt", "c.txt"]],
+        ["added, edited while Send saves, and the save after it fails", ["add", "send", ...save], 1, ["a.txt", "b.txt", "c.txt"]],
+      ])("sends the files shown: %s", async (_name, steps, failFrom, expected) => {
+        for (const undoSeconds of [0, 5]) {
+          const c = await openFiles(undoSeconds);
+          for (const step of steps) await (step === "add" ? c.add("c.txt") : c[step]());
+          await c.answer(failFrom);
+          await act(async () => void (await releaseSend("d1")));
+          expect(c.sent(), `undo window ${undoSeconds} s`).toEqual(expected);
+          await act(async () => root.render(<></>));
+          vi.restoreAllMocks();
+        }
+      });
+
+      it("keeps a new file removed while its save runs out of the draft", async () => {
+        const c = await openFiles(0);
+        await c.add("c.txt", "d.txt");
+        await c.pause();
+        await c.remove("c.txt");
+        await c.answer();
+        expect(c.stored()).toEqual(["a.txt", "b.txt", "d.txt", "c.txt"]);
+        expect(host.querySelector('[aria-label="Remove c.txt"]')).toBeNull();
+        await c.pause();
+        await c.answer();
+        expect(c.stored()).toEqual(["a.txt", "b.txt", "d.txt"]);
       });
     });
   });
