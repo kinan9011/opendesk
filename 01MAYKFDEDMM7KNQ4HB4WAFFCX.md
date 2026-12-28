@@ -1,0 +1,56 @@
+---
+id: 01MAYKFDEDMM7KNQ4HB4WAFFCX
+title: "Merge upstream main (issue #26) into the fork"
+status: backlog
+ready: false
+creator: Kinan
+assignee: Kinan
+goal: "The fork contains everything on upstream main up to b6b41ce8, with every fork modification and contract/spec text kept, on a pushed branch ready for a pull request to kinan9011/opendesk main."
+context: |-
+  GitHub issue #26 (kinan9011/opendesk): upstream main has commits the fork lacks.
+  The issue lists 21 commits up to 8f83d77c. Upstream has moved on: 3 dependency bumps more, 24 in total. Target is upstream/main pinned at b6b41ce8caff1c4fa11c750c58f6e5d476ada447.
+  Base is origin/main 6a909f3c498aaca0472424dadfbbc964951fa1cb. Last merged upstream commit: dd0df8d4 (v0.4.27). Local main is behind origin/main: branch from origin/main.
+  The person asked to keep OUR changes and specs: on a conflict the fork's behaviour and contract text stay, and upstream's additions go in beside them.
+  A trial merge (git merge-tree) shows ONE text conflict: contracts/api.md. The silent clashes matter more.
+  MIGRATION CLASH, git does not report it: fork has 000811_android_clients, 000812_ticket_reply_alias, 000813_collab_follow_ups_catch_up. Upstream added 000811_ticket_resolution, 000813_session_rotation_access, 000814_automation_notes, 000815_invitation_setup. Two files with one version: the binary will not boot.
+  The fork RELEASED 811-813 in its own v0.4.27, so those databases stand at 813 and skip upstream's 811 and 813.
+  Planned fix, same as in 3RC1CC: rename the fork's three to 000816, 000817, 000818 (they are already written to run twice; correct the numbers in their comments, add the v0.4.27 release to them). Add 000819 catch-up: upstream's 811 and 813 bodies made idempotent (ADD COLUMN / CREATE INDEX IF NOT EXISTS, CREATE OR REPLACE FUNCTION, DROP TRIGGER IF EXISTS before CREATE TRIGGER), down a no-op. Upstream's own files stay byte for byte.
+  Checked: upstream 814 and 815 touch other tables and do not need 811 or 813.
+  Tag trap: the fork's v0.4.27 (121b98c2) is not upstream's v0.4.27 (dd0df8d4). Use commit ids, never the tag name. Fetch upstream with --no-tags. Push no tag.
+  gh trap: gh without --repo can resolve to the upstream repo. Always pass --repo kinan9011/opendesk.
+  Host: Go is not installed, use docker golang (version from go.mod) and docker postgres:16. No xcodebuild: iOS is proven by the fork's CI only.
+  Lockfiles: regenerate, do not hand-merge. Commit: 'feat(<ID>): merge upstream useopendesk/opendesk main b6b41ce8', as a real merge commit with two parents.
+definition-of-done: "git rev-list --count HEAD..b6b41ce8caff1c4fa11c750c58f6e5d476ada447 is 0 on the ticket branch, the merge is a two-parent merge commit, no conflict markers left"
+tags: []
+blocked-by: []
+related: []
+follows: 01MA58PHFJPRF5CZ7SEE3RC1CC
+commits: []
+created-at: 2026-12-28T15:14:34Z
+updated-at: 2026-12-28T15:14:34Z
+---
+
+# Merge upstream main (issue #26) into the fork
+
+## Definition of Done
+
+- [ ] git rev-list --count HEAD..b6b41ce8caff1c4fa11c750c58f6e5d476ada447 is 0 on the ticket branch, the merge is a two-parent merge commit, no conflict markers left
+- [ ] Migration clash fixed: fork migrations renumbered to 816-818, 819 catch-up covers upstream 811 and 813, upstream migration files unchanged; scripts/check-migrations.sh --against origin/main --against 121b98c2 passes
+- [ ] On real Postgres a fresh DB, a DB built with the fork's v0.4.27 migrations (121b98c2, version 813, with solved and reopened tickets in it) and one at the v0.4.23-beta.3 shape (787) all migrate to 819 with identical schemas; tickets.first_solved_at, its trigger, sessions.rotation_access_id, tickets.reply_alias exist and sessions_client_check allows android
+- [ ] Fork changes and specs kept: every line the fork added over upstream (git diff dd0df8d4 origin/main) that the merge result lacks is listed in a note with its reason; Android app, FCM/assetlinks, reply alias, release task, store publishing workflows and fork text in contracts/, docs/ and AGENTS.md are still there
+- [ ] gofmt clean, go build ./..., go vet ./... and go test ./... against Postgres pass
+- [ ] web and admin typecheck, lint and tests pass; Android assembleDebug, lint and testDebugUnitTest pass; realtime tests pass
+- [ ] pnpm qa in qa/ passes on the committed HEAD, except steps this Linux host cannot run, each named in a note
+- [ ] Branch pushed to origin (kinan9011/opendesk), PR title and body in a note; no tag pushed, no pull request opened by the worker
+
+## Options
+
+- [ ] brainstorm
+- [ ] planning
+
+## Plan
+
+<Steps, in order — filled in by the pre-process step, or by you.>
+
+## Progress
+
