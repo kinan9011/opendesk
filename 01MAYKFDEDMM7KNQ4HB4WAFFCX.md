@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T19:00:16Z
+updated-at: 2026-12-28T19:10:52Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -277,3 +277,4 @@ RULE: the answer changes only how files are named, never which files the mail ha
 5) From account switched: the answer belongs to the old account's draft and is taken as before, older, stays on EWCJFV: it needs its own handling of the draft, not of its files.
 Send reads the current files and the current switch in all its bodies.
 - **2026-12-28 19:00 · Kinan** — One rule for the files committed (filesAfterSave in MailComposer.tsx), the match by name and size is gone, so the limit named at aa7ce5d7 is gone too. 63 composer tests pass: 19 cases, each at Undo send 0 and 5 s, F1, F2, S1 included, plus S2 and the forwarded files saved without Send; 14 of them fail at aa7ce5d7. Scratch: all R cases, F and S cases and all file cases pass, except P4, W1 and W2, which fail on origin/main too and are on EWCJFV. waiting: pnpm qa and bug hunt (opus subagent)
+- **2026-12-28 19:10 · Kinan** — bughunt: change: blocker: web/src/components/collab/MailComposer.tsx:155 (filesAfterSave, taken = []) with :366-376 - class: files the draft already holds are turned back into uploads, and uploads live only in the open composer while the remembered inline draft (useDrafts) keeps only kept; example: inline reply, attach c1 and c2, remove c1 while their first save runs, the save answers (remembered kept = []), the next save fails (503 or offline), open another conversation, come back and press Reply: c2 has no chip, Send saves with keep_attachments [] and the mail goes out without c2, also with an undo window of 5 s. New in d00a8eac: aa7ce5d7 sends c2, a248f902 sends c1 and c2 (the removed one too); origin/main 6a909f3c loses both files here, so this is a blocker by rule (a) only. ran: vitest ~/ai-tmp/claude-1000/s/122852223774/scratchpad/hunt9/head/web/src/components/collab/Probe9.test.tsx -t 'L1|L2|Z2' (L1 fails, L2, Z2 fail on HEAD), logs ~/ai-tmp/claude-1000/s/122852223774/scratchpad/hunt9/headL.log ~/ai-tmp/claude-1000/s/122852223774/scratchpad/hunt9/head-Z.log, same tests in main, a24, aa7 beside it
