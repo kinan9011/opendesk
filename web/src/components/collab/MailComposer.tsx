@@ -572,8 +572,9 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
     // A save on its way finishes first, so the draft it makes is the one sent.
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
-    if (inflight.current) await inflight.current;
-    if (conflicted.current) {
+    // A change made during it queues another, which would replace the version sent.
+    while (inflight.current) await inflight.current;
+    if (gone.current || conflicted.current) {
       holding.current = false;
       return;
     }

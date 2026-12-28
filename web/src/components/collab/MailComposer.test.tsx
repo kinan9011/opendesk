@@ -246,4 +246,71 @@ describe("Send after the draft is saved", () => {
     expect(sendDraft).toHaveBeenCalledWith("d1", undefined, { query: { draft_version: "v2" } });
     expect(onSent).toHaveBeenCalledWith(sentMail);
   });
+
+  describe("with a second save queued behind a slow one", () => {
+    /** Send is pressed while the save of "One" runs and the one of "Two" waits behind it. */
+    async function sendWhileQueued(undoSeconds: number) {
+      const c = await open(undoSeconds);
+      let version = 2;
+      const answers: { ok: () => void; fail: (e: unknown) => void }[] = [];
+      c.update.mockImplementation(() => new Promise<MailMessage>((resolve, reject) => {
+        answers.push({ ok: () => resolve({ ...savedDraft, draft_version: `v${++version}` }), fail: reject });
+      }));
+      const answer = (i: number, error?: unknown) => act(async () => {
+        if (error) answers[i].fail(error);
+        else answers[i].ok();
+        await vi.advanceTimersByTimeAsync(5);
+      });
+      for (const text of ["One", "Two"]) {
+        await c.type(text);
+        await act(async () => vi.advanceTimersByTime(2_000));
+      }
+      expect(answers).toHaveLength(1);
+      await c.clickSend();
+      return { ...c, answers, answer };
+    }
+
+    it.each([0, 5])("sends the version of the last save (undo window %i s)", async (undoSeconds) => {
+      const { update, sendDraft, answers, answer } = await sendWhileQueued(undoSeconds);
+      await answer(0);
+      expect(sendDraft).not.toHaveBeenCalled();
+      expect(useHeldSends.getState()).toEqual({});
+      await answer(1);
+      expect(answers).toHaveLength(2);
+      expect(update.mock.calls[2][1]).toMatchObject({ subject: "Two" });
+      if (undoSeconds) await act(async () => void (await releaseSend("d1")));
+      expect(sendDraft).toHaveBeenCalledTimes(1);
+      expect(sendDraft).toHaveBeenCalledWith("d1", undefined, expect.objectContaining({ query: { draft_version: "v4" } }));
+    });
+
+    it("stops waiting when every save fails and sends what is shown", async () => {
+      const { sendDraft, answers, answer } = await sendWhileQueued(0);
+      const down = new ApiError({ status: 503, code: "unavailable" });
+      await answer(0, down);
+      await answer(1, down);
+      expect(answers).toHaveLength(2);
+      expect(sendDraft).toHaveBeenCalledTimes(1);
+      expect(sendDraft).toHaveBeenCalledWith("d1", expect.objectContaining({ subject: "Two" }), { query: { draft_version: "v2" } });
+    });
+
+    it.each([0, 5])("sends nothing when the draft is discarded meanwhile (undo window %i s)", async (undoSeconds) => {
+      const { sendDraft, answers, answer, discard } = await sendWhileQueued(undoSeconds);
+      vi.spyOn(api.collab.drafts, "remove").mockResolvedValue(undefined);
+      await discard();
+      await answer(0);
+      expect(answers).toHaveLength(1);
+      expect(sendDraft).not.toHaveBeenCalled();
+      expect(useHeldSends.getState()).toEqual({});
+    });
+
+    it.each([0, 5])("sends nothing when the queued save meets a teammate's change (undo window %i s)", async (undoSeconds) => {
+      const { sendDraft, answers, answer } = await sendWhileQueued(undoSeconds);
+      await answer(0);
+      await answer(1, new ApiError({ status: 409, code: "draft_changed" }));
+      expect(answers).toHaveLength(2);
+      expect(sendDraft).not.toHaveBeenCalled();
+      expect(useHeldSends.getState()).toEqual({});
+      expect(host.textContent).toContain("This draft changed");
+    });
+  });
 });
