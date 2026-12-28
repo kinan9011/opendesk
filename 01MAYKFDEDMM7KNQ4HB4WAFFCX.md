@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T17:15:45Z
+updated-at: 2026-12-28T17:15:47Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -231,3 +231,4 @@ Closes kinan9011/opendesk#26
 - **2026-12-28 17:11 · Kinan** — report: merged upstream main b6b41ce8 with all fork changes kept, fork migrations renumbered to 816-818 plus catch-up 819, and one composer fix (c4682d4b), pushed to origin/feat/waffcx; no pull request, no tag | in-progress, context 142k of 1000k, cache warm 60 min after the last answer | open: the question on this ticket (composer locks Send on its own save in 3 cases), then a fresh review; iOS is not compiled here (no Xcode on Linux)
 - **2026-12-28 17:12 · Kinan** — decision (teamlead 2026-12-28): option 1. Accept c4682d4b. The composer locking Send on its own save (refused send with Undo send off, lost save answer, reply closed within 2 s and reopened) is a defect of upstream 3aeb5d4d: nothing is lost or sent wrongly, and three client-side fixes each introduced worse faults. It is a known limit of this merge, written in the PR body, and gets its own ticket. The review counts it as note: limit:, not blocker:.
 - **2026-12-28 17:12 · Kinan** — PR opened by the teamlead on the person's instruction: https://github.com/kinan9011/opendesk/pull/27 at c4682d4b
+- **2026-12-28 17:15 · Kinan** — review: done at c4682d4b
