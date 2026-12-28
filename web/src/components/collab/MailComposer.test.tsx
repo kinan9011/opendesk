@@ -107,9 +107,9 @@ describe("Send after the draft is saved", () => {
         </ConfirmProvider></TooltipProvider></QueryClientProvider>,
       );
     });
-    const subject = host.querySelector<HTMLInputElement>("#subject-new")!;
     const type = (text: string) =>
       act(async () => {
+        const subject = host.querySelector<HTMLInputElement>("#subject-new")!;
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(subject, text);
         subject.dispatchEvent(new Event("input", { bubbles: true }));
       });
@@ -375,31 +375,47 @@ describe("Send after the draft is saved", () => {
     });
 
     describe("the files of the draft", () => {
-      /** A server that stores one draft's files, names them by their place, and answers a save when told to. */
-      async function openFiles(undoSeconds: number) {
+      /**
+       * A server that stores one draft's files, names them by their place, and answers a save when told
+       * to. The draft holds a.txt and b.txt, or it is a new forward of a mail with secret.pdf.
+       */
+      async function openFiles(undoSeconds: number, forward = false) {
         const c = await open(undoSeconds);
         let version = 2;
         let files: string[] = [];
         let sent: string[] | undefined;
         const saves: ((fails: boolean) => void)[] = [];
-        const message = () => ({ ...savedDraft, draft_version: `v${version}`, attachments: files.map((filename, i) => ({ id: String(i), filename, size: 1, content_type: "text/plain", inline: false, content_id: "", url: "" })) }) as unknown as MailMessage;
-        const store = (b: CollabDraftBody) => {
-          files = [...(b.keep_attachments ?? []).map((i) => files[Number(i)]), ...[...(b.attachment_ids ?? [])].reverse()];
+        const message = () => ({ ...savedDraft, draft_version: `v${version}`, attachments: files.map((f, i) => ({ id: String(i), filename: f.split("#")[0], size: 1, content_type: "text/plain", inline: false, content_id: "", url: "" })) }) as unknown as MailMessage;
+        const store = (b: CollabDraftBody & { forward_attachments?: boolean }) => {
+          files = [...(b.keep_attachments ?? []).map((i) => files[Number(i)]), ...[...(b.attachment_ids ?? [])].reverse(), ...(b.forward_attachments ? ["secret.pdf"] : [])];
           version++;
         };
-        c.update.mockImplementation((_id, body) => new Promise<MailMessage>((resolve, reject) => {
+        const save = (body: Parameters<typeof store>[0]) => new Promise<MailMessage>((resolve, reject) => {
           saves.push((fails) => {
             if (fails) return reject(new ApiError({ status: 503, code: "unavailable" }));
             store(body);
             resolve(message());
           });
-        }));
+        });
+        c.update.mockImplementation((_id, body) => save(body));
+        vi.spyOn(api.collab.drafts, "create").mockImplementation(save);
+        vi.spyOn(api.collab, "send").mockImplementation(async (body) => {
+          store(body);
+          sent = files;
+          return sentMail;
+        });
         c.sendDraft.mockImplementation(async (_id, body) => {
           if (body) store(body);
           sent = files;
           return sentMail;
         });
-        vi.spyOn(api.attachments, "upload").mockImplementation(async (f) => ({ id: f.name, filename: f.name, size_bytes: 1 }) as never);
+        // A second file of the same name is told apart by its id alone: c.txt, c.txt#2.
+        const names: string[] = [];
+        vi.spyOn(api.attachments, "upload").mockImplementation(async (f) => {
+          names.push(f.name);
+          const n = names.filter((x) => x === f.name).length;
+          return { id: n > 1 ? `${f.name}#${n}` : f.name, filename: f.name, size_bytes: 1 } as never;
+        });
         const pause = () => act(async () => vi.advanceTimersByTimeAsync(2_000));
         const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
         /** Answers every save; from the given one on they fail. As in a browser, what waits goes on before React renders. */
@@ -412,60 +428,81 @@ describe("Send after the draft is saved", () => {
             await act(async () => vi.advanceTimersByTimeAsync(5));
           }
         };
+        const add = (...names: string[]) => act(async () => {
+          const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+          Object.defineProperty(input, "files", { configurable: true, value: names.map((n) => new File(["x"], n)) });
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+          await vi.advanceTimersByTimeAsync(5);
+        });
+        const remove = (name: string) => act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="Remove ${name}"]`)!.click());
         const steps = {
           type: () => c.type(`Edit ${Math.random()}`),
           pause,
           send: c.clickSend,
-          remove: (name = "a.txt") => act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="Remove ${name}"]`)!.click()),
-          add: (...names: string[]) => act(async () => {
-            const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
-            Object.defineProperty(input, "files", { configurable: true, value: names.map((n) => new File(["x"], n)) });
-            input.dispatchEvent(new Event("change", { bubbles: true }));
-            await vi.advanceTimersByTimeAsync(5);
-          }),
+          "remove a": () => remove("a.txt"),
+          "add c": () => add("c.txt"),
+          "add two c": () => add("c.txt", "c.txt"),
+          "remove first c": () => remove("c.txt"),
+          "switch off": () => act(async () => host.querySelector<HTMLElement>('[role="switch"]')!.click()),
         };
-        await steps.add("b.txt", "a.txt");
-        await pause();
-        await answer();
-        expect(files).toEqual(["a.txt", "b.txt"]);
-        return { ...steps, answer, stored: () => files, sent: () => sent };
+        if (forward) {
+          const original = { id: "m0", thread_id: "th0", subject: "Quote", from: { email: "z@x.test", name: "" }, to: [], cc: [], bcc: [], sent_at: "2026-12-16T10:00:00Z", body_html: "", body_text: "", attachments: [{ id: "0", filename: "secret.pdf", size: 1, inline: false }] } as unknown as MailMessage;
+          await act(async () => root.render(
+            <QueryClientProvider client={qc}><TooltipProvider><ConfirmProvider>
+              <MailComposer key="forward" variant="floating" accounts={[account]} accountId={account.id} message={original} initial={{ mode: "forward", to: ["a@x.test"], cc: [], bcc: [], subject: "Quote", html: "<p>Hi</p>", showCc: false, showBcc: false }} />
+            </ConfirmProvider></TooltipProvider></QueryClientProvider>,
+          ));
+        } else {
+          await add("b.txt", "a.txt");
+          await pause();
+          await answer();
+          expect(files).toEqual(["a.txt", "b.txt"]);
+        }
+        return { steps, answer, stored: () => files, sent: () => sent };
       }
 
-      type Step = "type" | "pause" | "send" | "remove" | "add";
+      type Step = "type" | "pause" | "send" | "remove a" | "add c" | "add two c" | "remove first c" | "switch off";
       const save: Step[] = ["type", "pause"];
-      it.each<[string, Step[], number, string[]]>([
-        ["removed while a save runs", [...save, "remove", "send"], Infinity, ["b.txt"]],
-        ["removed while Send waits", [...save, "send", "remove"], Infinity, ["b.txt"]],
-        ["removed with a second save queued", [...save, ...save, "remove", "send"], Infinity, ["b.txt"]],
-        ["removed with a second save queued, which fails", [...save, ...save, "remove", "send"], 1, ["b.txt"]],
-        ["removed, and Send waits for that save", ["remove", "pause", "send"], Infinity, ["b.txt"]],
-        ["removed, and a save is queued behind that one", ["remove", "pause", ...save, "send"], Infinity, ["b.txt"]],
-        ["removed, and edited while Send saves", ["remove", "send", ...save], Infinity, ["b.txt"]],
-        ["added, and the save after it fails", ["add", "pause", ...save, "send"], 1, ["a.txt", "b.txt", "c.txt"]],
-        ["added, edited while Send saves, and the save after it fails", ["add", "send", ...save], 1, ["a.txt", "b.txt", "c.txt"]],
-      ])("sends the files shown: %s", async (_name, steps, failFrom, expected) => {
-        for (const undoSeconds of [0, 5]) {
-          const c = await openFiles(undoSeconds);
-          for (const step of steps) await (step === "add" ? c.add("c.txt") : c[step]());
-          await c.answer(failFrom);
-          await act(async () => void (await releaseSend("d1")));
-          expect(c.sent(), `undo window ${undoSeconds} s`).toEqual(expected);
-          await act(async () => root.render(<></>));
-          vi.restoreAllMocks();
-        }
+      const cases: [string, Step[], number, string[], boolean?][] = [
+        ["removed while a save runs", [...save, "remove a", "send"], Infinity, ["b.txt"]],
+        ["removed while Send waits", [...save, "send", "remove a"], Infinity, ["b.txt"]],
+        ["removed with a second save queued", [...save, ...save, "remove a", "send"], Infinity, ["b.txt"]],
+        ["removed with a second save queued, which fails", [...save, ...save, "remove a", "send"], 1, ["b.txt"]],
+        ["removed, and Send waits for that save", ["remove a", "pause", "send"], Infinity, ["b.txt"]],
+        ["removed, and a save is queued behind that one", ["remove a", "pause", ...save, "send"], Infinity, ["b.txt"]],
+        ["removed, and edited while Send saves", ["remove a", "send", ...save], Infinity, ["b.txt"]],
+        ["added, and the save after it fails", ["add c", "pause", ...save, "send"], 1, ["a.txt", "b.txt", "c.txt"]],
+        ["added, edited while Send saves, and the save after it fails", ["add c", "send", ...save], 1, ["a.txt", "b.txt", "c.txt"]],
+        ["added while a save runs", [...save, "add c", "send"], Infinity, ["a.txt", "b.txt", "c.txt"]],
+        ["added while Send waits", [...save, "send", "add c"], Infinity, ["a.txt", "b.txt", "c.txt"]],
+        ["one of two alike removed while their save runs", ["add two c", "pause", "remove first c", "send"], Infinity, ["a.txt", "b.txt", "c.txt#2"]],
+        ["one of two alike removed while Send waits", ["add two c", "pause", "send", "remove first c"], Infinity, ["a.txt", "b.txt", "c.txt#2"]],
+        ["one of two alike removed, and the save after it fails", ["add two c", "pause", "remove first c", "send"], 1, ["a.txt", "b.txt", "c.txt#2"]],
+        ["forwarded", [...save, "send"], Infinity, ["secret.pdf"], true],
+        ["forwarded, switched off while a save runs", [...save, "switch off", "send"], Infinity, [], true],
+        ["forwarded, switched off while Send waits", [...save, "send", "switch off"], Infinity, [], true],
+        ["forwarded, switched off while Send waits, and every save fails", [...save, "send", "switch off"], 0, [], true],
+        ["forwarded, a new one removed while a save runs", ["add c", "pause", "remove first c", "send"], Infinity, ["secret.pdf"], true],
+      ];
+      it.each(cases.flatMap(([name, ...rest]) => [0, 5].map((undoSeconds) => ({ name, undoSeconds, rest }))))("sends the files shown (undo window $undoSeconds s): $name", async ({ undoSeconds, rest: [steps, failFrom, expected, forward] }) => {
+        const c = await openFiles(undoSeconds, forward);
+        for (const step of steps) await c.steps[step]();
+        await c.answer(failFrom);
+        await act(async () => void (await releaseSend("d1")));
+        expect(c.sent()).toEqual(expected);
       });
 
-      it("keeps a new file removed while its save runs out of the draft", async () => {
-        const c = await openFiles(0);
-        await c.add("c.txt", "d.txt");
-        await c.pause();
-        await c.remove("c.txt");
+      it.each<[string, Step[], string[], string[], boolean?]>([
+        ["one of two alike removed", ["add two c", "pause", "remove first c"], ["a.txt", "b.txt", "c.txt#2"], ["a.txt", "b.txt", "c.txt"]],
+        ["forwarded, switched off", [...save, "switch off"], [], [], true],
+      ])("saves the files shown when they change while a save runs: %s", async (_name, steps, expected, chips, forward) => {
+        const c = await openFiles(0, forward);
+        for (const step of steps) await c.steps[step]();
         await c.answer();
-        expect(c.stored()).toEqual(["a.txt", "b.txt", "d.txt", "c.txt"]);
-        expect(host.querySelector('[aria-label="Remove c.txt"]')).toBeNull();
-        await c.pause();
+        await c.steps.pause();
         await c.answer();
-        expect(c.stored()).toEqual(["a.txt", "b.txt", "d.txt"]);
+        expect(c.stored()).toEqual(expected);
+        expect([...host.querySelectorAll('[aria-label^="Remove "]')].map((e) => e.getAttribute("aria-label")!.slice(7)).filter((n) => !n.includes("@"))).toEqual(chips);
       });
     });
   });

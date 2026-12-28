@@ -140,22 +140,25 @@ function savedForm(
   return JSON.stringify([accountId, c.to, c.cc ?? [], c.bcc ?? [], c.subject, c.body_html, c.from_email ?? "", keep]);
 }
 
-type Files = { accountId: string; keptFiles: MailAttachment[]; uploads: Upload[] };
+type Files = { accountId: string; keptFiles: MailAttachment[]; uploads: Upload[]; forwardFiles: boolean };
 
 /**
- * The files a save stored, without those taken out while it ran. The kept ones come first, in
- * their order; new ones follow in the order their uploads ended, so they are found by name and size.
+ * What a save's answer does to the files: it names them anew, and what the member has now decides
+ * which stay. The server stores the kept files, then the uploads, then the forwarded mail's. The
+ * uploads' own order is not known here, so when one was removed meanwhile none is taken over: the
+ * rest stay uploads and the next save attaches them again.
  */
-function filesLeft(stored: MailAttachment[], saved: Files, now: Files): MailAttachment[] {
-  if (now.accountId !== saved.accountId) return stored;
-  const out = new Set(stored.filter((_, i) => i < saved.keptFiles.length && !now.keptFiles.some((a) => a.id === saved.keptFiles[i].id)));
-  for (const { key, attachment } of saved.uploads) {
-    if (!attachment || now.uploads.some((u) => u.key === key)) continue;
-    const added = stored.slice(saved.keptFiles.length).filter((a) => !out.has(a) && a.size === attachment.size_bytes);
-    const file = added.find((a) => a.filename === attachment.filename) ?? added[0];
-    if (file) out.add(file);
-  }
-  return stored.filter((a) => !out.has(a));
+function filesAfterSave(stored: MailAttachment[], saved: Files, now: Files): { kept: MailAttachment[]; taken: string[] } {
+  const sent = saved.uploads.filter((u) => u.attachment).map((u) => u.key);
+  // Another account now: the answer is about the old one's draft.
+  if (now.accountId !== saved.accountId) return { kept: stored, taken: sent };
+  const taken = sent.every((key) => now.uploads.some((u) => u.key === key)) ? sent : [];
+  const first = saved.keptFiles.length;
+  const kept = stored.filter((_, i) => {
+    if (i < first) return now.keptFiles.some((a) => a.id === saved.keptFiles[i].id);
+    return i < first + sent.length ? taken.length > 0 : now.forwardFiles || !saved.forwardFiles;
+  });
+  return { kept, taken };
 }
 
 /** An account the composer sends from, with its addresses. */
@@ -335,7 +338,6 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
       return Promise.resolve();
     }
     const content = contentOf(s);
-    const savedUploads = s.uploads.filter((u) => u.attachment).map((u) => u.key);
     const create = () =>
       api.collab.drafts.create({
         account_id: s.accountId,
@@ -360,12 +362,13 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
         lastSaved.current = m;
         const stored = m.attachments.filter((a) => !a.inline);
         savedAs.current = savedForm(s.accountId, content, stored.map((a) => a.id));
-        const kept = filesLeft(stored, s, latest.current);
+        const { kept, taken } = filesAfterSave(stored, s, latest.current);
+        const left = (u: Upload[]) => u.filter((x) => !taken.includes(x.key));
         thread.current = threadId ?? m.thread_id;
         // At once, not with the next render: a queued save or Send can read the files before that.
-        latest.current = { ...latest.current, keptFiles: kept, uploads: latest.current.uploads.filter((x) => !savedUploads.includes(x.key)) };
+        latest.current = { ...latest.current, keptFiles: kept, uploads: left(latest.current.uploads) };
         setKeptFiles(kept);
-        setUploads((u) => u.filter((x) => !savedUploads.includes(x.key)));
+        setUploads(left);
         setDraftState((d) => {
           const next = { ...d, draftId: m.id, draftVersion: m.draft_version, threadId: m.thread_id, kept };
           if (threadId) useDrafts.setState({ [threadId]: next });
@@ -657,7 +660,7 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
         mode: draft.mode,
         message_id: draft.mode === "new" ? undefined : (draft.messageId ?? message?.id),
         ...content,
-        forward_attachments: draft.mode === "forward" ? forwardFiles : undefined,
+        forward_attachments: draft.mode === "forward" ? latest.current.forwardFiles : undefined,
       },
       draftBody: asSaved ? undefined : { ...content, keep_attachments: latest.current.keptFiles.map((a) => a.id) },
     });
