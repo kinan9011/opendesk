@@ -21,7 +21,8 @@ related: []
 follows: 01MAYKFDEDMM7KNQ4HB4WAFFCX
 commits: []
 created-at: 2026-12-28T17:12:17Z
-updated-at: 2026-12-28T17:12:17Z
+updated-at: 2026-12-28T17:12:17.001Z
+updated-by: Kinan
 ---
 
 # Mail composer locks Send on its own save
