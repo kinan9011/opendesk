@@ -129,7 +129,9 @@ describe("Send after the draft is saved", () => {
 
   it.each(["edited", "removed"])("stops autosave when the open draft is %s live and keeps my text", async (event) => {
     const { update, sendDraft, type, clickSend } = await open(0);
+    const get = vi.spyOn(api.collab.threads, "get");
     const refresh = (messages: MailMessage[]) => act(async () => {
+      get.mockResolvedValue({ messages } as never);
       qc.setQueryData(qk.mailThread("th1"), { messages });
       await vi.advanceTimersByTimeAsync(5);
     });
@@ -144,6 +146,24 @@ describe("Send after the draft is saved", () => {
     await clickSend();
     expect(update).toHaveBeenCalledTimes(1);
     expect(sendDraft).not.toHaveBeenCalled();
+  });
+
+  // Reopened by Undo, or a slow refetch: the cached conversation is behind the composer, nobody else wrote.
+  it.each(["stored draft is mine", "server cannot be reached"])("keeps saving when the cached conversation is older than the draft (%s)", async (server) => {
+    const { update, type } = await open(0);
+    const mine = { ...savedDraft, draft: true };
+    const get = vi.spyOn(api.collab.threads, "get");
+    if (server === "stored draft is mine") get.mockResolvedValue({ messages: [mine] } as never);
+    else get.mockRejectedValue(new ApiError({ status: 503, code: "unavailable" }));
+    await act(async () => {
+      qc.setQueryData(qk.mailThread("th1"), { messages: [{ ...mine, draft_version: "v1" }] });
+      await vi.advanceTimersByTimeAsync(5);
+    });
+    expect(get).toHaveBeenCalled();
+    expect(host.textContent).not.toContain("This draft changed");
+    await type("Quote v3");
+    await act(async () => vi.advanceTimersByTime(2_000));
+    expect(update.mock.calls[1][2]).toBe("v2");
   });
 
   it("recognizes its own live update arriving before the save response", async () => {

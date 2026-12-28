@@ -258,13 +258,24 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
     if (liveVersion === version.current) return;
     // Our own change can be delivered before the save response.
     let cancelled = false;
-    const check = () => {
-      if (!cancelled && !gone.current && draftIdRef.current === watchedId && liveVersion !== version.current) markConflict();
+    const check = async () => {
+      await inflight.current;
+      const own = version.current;
+      const settled = () => cancelled || gone.current || draftIdRef.current !== watchedId || version.current !== own;
+      if (!watchedThread || settled() || liveVersion === own) return;
+      // The cached conversation can be older than this draft (reopened by Undo, a slow refetch):
+      // only the stored draft tells whether somebody else changed it.
+      const stored = await api.collab.threads.get(watchedThread).then(
+        (detail) => detail.messages.find((m) => m.draft && m.id === watchedId)?.draft_version ?? null,
+        (e) => (isApiError(e, "not_found") ? null : undefined),
+      );
+      // A save that ran meanwhile carried this version, so the server has answered for it.
+      if (stored === undefined || inflight.current || settled()) return;
+      if (stored !== own) markConflict();
     };
-    if (inflight.current) void inflight.current.then(check);
-    else check();
+    void check();
     return () => { cancelled = true; };
-  }, [liveVersion, watchedId, markConflict]);
+  }, [liveVersion, watchedId, watchedThread, markConflict]);
 
   const contentOf = (s: typeof latest.current) => {
     const html = editor.current?.editor?.getHTML() ?? s.draft.html;
