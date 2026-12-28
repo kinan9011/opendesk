@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T19:24:34Z
+updated-at: 2026-12-28T19:24:37Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -58,7 +58,7 @@ back-from: review
 back-by: lane
 back-count: "0"
 review-check: "1. In a checkout of branch feat/waffcx, start the app and sign in.  2. Open Settings, Workspace and check that \"Undo send\" for email is 5 seconds.  3. Open Mail with a connected account and press Compose. Enter your own address as recipient.  4. Attach a file of about 20 MB and wait until the upload ends. The composer then says it is saving.  5. While it says saving, type a sentence, then stop for 3 seconds.  6. While it still says saving, press Send. If it already says Saved, the file was too small or the server too fast: type a word and try again.  7. The composer closes and a countdown appears. Wait 10 seconds.  8. You should see \"Sent\", and the mail arrives. At c4682d4b you see an error that the draft has changed, and the mail stays in Drafts.  9. Migrations: run scripts/check-migrations.sh --against origin/main --against 121b98c2 from the repository root. It should end with exit code 0 and say \"no duplicate versions\"."
-question: ""
+question: "Hunt 9 found two faults of the one-rule fix (d00a8eac). A: after a failed save, leaving a reply and coming back loses a new file whose sibling was removed; origin/main loses both files there. B: in a draft from another mail program with a logo shown in its text, removing the logo during the first save also drops the next file; origin/main does not. 1) (Recommended) Fix B with the tested guard plus a test, accept A as a known limit on EWCJFV. 2) Fix both: also remember unsaved uploads with a kept reply; not written or tested, a new part of the composer. 3) Accept both as known limits and go on with d00a8eac."
 ---
 
 # Merge upstream main (issue #26) into the fork
