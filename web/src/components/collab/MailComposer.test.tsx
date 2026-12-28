@@ -248,8 +248,8 @@ describe("Send after the draft is saved", () => {
   });
 
   describe("with a second save queued behind a slow one", () => {
-    /** Send is pressed while the save of "One" runs and the one of "Two" waits behind it. */
-    async function sendWhileQueued(undoSeconds: number) {
+    /** Saves answer only when told to, each with the next version. */
+    async function openSlow(undoSeconds: number) {
       const c = await open(undoSeconds);
       let version = 2;
       const answers: { ok: () => void; fail: (e: unknown) => void }[] = [];
@@ -261,13 +261,31 @@ describe("Send after the draft is saved", () => {
         else answers[i].ok();
         await vi.advanceTimersByTimeAsync(5);
       });
-      for (const text of ["One", "Two"]) {
+      const typeAndSave = async (text: string) => {
         await c.type(text);
         await act(async () => vi.advanceTimersByTime(2_000));
-      }
-      expect(answers).toHaveLength(1);
+      };
+      return { ...c, answers, answer, typeAndSave };
+    }
+
+    /** Send is pressed while the save of "One" runs and the one of "Two" waits behind it. */
+    async function sendWhileQueued(undoSeconds: number) {
+      const c = await openSlow(undoSeconds);
+      await c.typeAndSave("One");
+      await c.typeAndSave("Two");
+      expect(c.answers).toHaveLength(1);
       await c.clickSend();
-      return { ...c, answers, answer };
+      return c;
+    }
+
+    /** Send saves "One" itself, and the subject is edited to "Two" while that save runs. */
+    async function editWhileSendSaves() {
+      const c = await openSlow(5);
+      await c.type("One");
+      await c.clickSend();
+      await c.typeAndSave("Two");
+      expect(c.answers).toHaveLength(1);
+      return c;
     }
 
     it.each([0, 5])("sends the version of the last save (undo window %i s)", async (undoSeconds) => {
@@ -295,10 +313,11 @@ describe("Send after the draft is saved", () => {
 
     it.each([0, 5])("sends nothing when the draft is discarded meanwhile (undo window %i s)", async (undoSeconds) => {
       const { sendDraft, answers, answer, discard } = await sendWhileQueued(undoSeconds);
-      vi.spyOn(api.collab.drafts, "remove").mockResolvedValue(undefined);
+      const remove = vi.spyOn(api.collab.drafts, "remove").mockResolvedValue(undefined);
       await discard();
       await answer(0);
       expect(answers).toHaveLength(1);
+      expect(remove).toHaveBeenCalledWith("d1", "v3");
       expect(sendDraft).not.toHaveBeenCalled();
       expect(useHeldSends.getState()).toEqual({});
     });
@@ -311,6 +330,48 @@ describe("Send after the draft is saved", () => {
       expect(sendDraft).not.toHaveBeenCalled();
       expect(useHeldSends.getState()).toEqual({});
       expect(host.textContent).toContain("This draft changed");
+    });
+
+    it("holds the version of a save queued behind Send's own", async () => {
+      const { update, sendDraft, answers, answer } = await editWhileSendSaves();
+      await answer(0);
+      expect(useHeldSends.getState()).toEqual({});
+      await answer(1);
+      expect(answers).toHaveLength(2);
+      expect(update.mock.calls[2][1]).toMatchObject({ subject: "Two" });
+      expect(useHeldSends.getState()).toEqual({ d1: true });
+      await act(async () => void (await releaseSend("d1")));
+      expect(sendDraft).toHaveBeenCalledWith("d1", undefined, expect.objectContaining({ query: { draft_version: "v4" } }));
+    });
+
+    it("sends what is shown, not the older save, when the save behind Send's own fails", async () => {
+      const { sendDraft, answers, answer } = await editWhileSendSaves();
+      await answer(0);
+      await answer(1, new ApiError({ status: 503, code: "unavailable" }));
+      expect(answers).toHaveLength(2);
+      expect(useHeldSends.getState()).toEqual({});
+      expect(sendDraft).toHaveBeenCalledTimes(1);
+      expect(sendDraft).toHaveBeenCalledWith("d1", expect.objectContaining({ subject: "Two" }), { query: { draft_version: "v3" } });
+    });
+
+    it("sends nothing when the save behind Send's own meets a teammate's change", async () => {
+      const { sendDraft, answer } = await editWhileSendSaves();
+      await answer(0);
+      await answer(1, new ApiError({ status: 409, code: "draft_changed" }));
+      expect(sendDraft).not.toHaveBeenCalled();
+      expect(useHeldSends.getState()).toEqual({});
+      expect(host.textContent).toContain("This draft changed");
+    });
+
+    it("sends nothing when the draft is discarded while Send saves it", async () => {
+      const { sendDraft, answers, answer, discard } = await editWhileSendSaves();
+      const remove = vi.spyOn(api.collab.drafts, "remove").mockResolvedValue(undefined);
+      await discard();
+      await answer(0);
+      expect(answers).toHaveLength(1);
+      expect(remove).toHaveBeenCalledWith("d1", "v3");
+      expect(sendDraft).not.toHaveBeenCalled();
+      expect(useHeldSends.getState()).toEqual({});
     });
   });
 });

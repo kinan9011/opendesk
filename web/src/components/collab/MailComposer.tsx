@@ -589,6 +589,16 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
         setSaving(true);
         lastSaved.current = null;
         await saveNow();
+        // The version held is the last save's: one queued meanwhile counts, and none if it failed.
+        while (inflight.current) {
+          lastSaved.current = null;
+          await inflight.current;
+        }
+        if (gone.current || conflicted.current) {
+          setSaving(false);
+          holding.current = false;
+          return;
+        }
       }
       const saved = lastSaved.current as MailMessage | null;
       if (saved && draftIdRef.current === saved.id) {
@@ -606,10 +616,6 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
         return;
       }
       setSaving(false);
-      if (conflicted.current) {
-        holding.current = false;
-        return;
-      }
       if (snoozeUntil) {
         holding.current = false;
         toast.error(t("composer.saveFailed"));
