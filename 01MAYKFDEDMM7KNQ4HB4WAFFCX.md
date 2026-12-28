@@ -27,7 +27,7 @@ related: []
 follows: 01MA58PHFJPRF5CZ7SEE3RC1CC
 commits: []
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T15:29:50Z
+updated-at: 2026-12-28T15:29:58Z
 updated-by: Kinan
 claimed-by: DZQ75T-2761139
 claimed-at: 2026-12-28T15:14:52Z
@@ -45,7 +45,8 @@ claimed-at: 2026-12-28T15:14:52Z
   proof: postgres:16: fresh, 813 (121b98c2, seeded solved/reopened tickets) and 787 (e9bf9694) all reach 819, second run no-op, sorted pg_dump -s identical; columns, trigger and android check present; TestTicketResolutionCatchUp
 - [x] Fork changes and specs kept: every line the fork added over upstream (git diff dd0df8d4 origin/main) that the merge result lacks is listed in a note with its reason; Android app, FCM/assetlinks, reply alias, release task, store publishing workflows and fork text in contracts/, docs/ and AGENTS.md are still there
   proof: note 'Fork lines the result lacks': 923 fork files compared, 6 lines changed, no file missing
-- [ ] gofmt clean, go build ./..., go vet ./... and go test ./... against Postgres pass
+- [x] gofmt clean, go build ./..., go vet ./... and go test ./... against Postgres pass
+  proof: gofmt -l empty on changed files; go build ./... and go vet ./... exit 0; go test -count=1 -p 1 ./... on postgres:16 exit 0, 82 packages ok (a248f902)
 - [ ] web and admin typecheck, lint and tests pass; Android assembleDebug, lint and testDebugUnitTest pass; realtime tests pass
 - [ ] pnpm qa in qa/ passes on the committed HEAD, except steps this Linux host cannot run, each named in a note
 - [ ] Branch pushed to origin (kinan9011/opendesk), PR title and body in a note; no tag pushed, no pull request opened by the worker
