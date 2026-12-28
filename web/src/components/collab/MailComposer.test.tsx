@@ -442,15 +442,18 @@ describe("Send after the draft is saved", () => {
         const remove = (name: string) => act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="Remove ${name}"]`)!.click());
         // Closes once sent or discarded, as the conversation does.
         const close = () => root.render(<></>);
-        const show = () => act(async () => root.render(
+        const show = (accountId = account.id, key = "reply") => act(async () => root.render(
           <QueryClientProvider client={qc}><TooltipProvider><ConfirmProvider>
-            <MailComposer key="reply" variant="inline" threadId="th1" accounts={[account]} accountId={account.id} onSent={close} onDiscard={close} initial={{ mode: "new", to: ["a@x.test"], cc: [], bcc: [], subject: "Quote", html: "<p>Hi</p>", showCc: false, showBcc: false }} />
+            <MailComposer key={key} variant="inline" threadId="th1" accounts={[account, { ...account, id: "acc2" }]} accountId={accountId} onSent={close} onDiscard={close} initial={{ mode: "new", to: ["a@x.test"], cc: [], bcc: [], subject: "Quote", html: "<p>Hi</p>", showCc: false, showBcc: false }} />
           </ConfirmProvider></TooltipProvider></QueryClientProvider>,
         ));
         const leave = () => act(async () => close());
         const steps = {
           leave,
-          back: show,
+          back: () => show(),
+          // Reply chosen again while the reply is open: a new composer takes its place.
+          "reply again": () => show(account.id, "again"),
+          "saves answer": () => answer(),
           discard: c.discard,
           type: () => c.type(`Edit ${Math.random()}`),
           pause,
@@ -462,8 +465,9 @@ describe("Send after the draft is saved", () => {
           // The save under way wins over the removal of the old account's draft (409, as the server answers).
           "From away and back": async () => {
             vi.spyOn(api.collab.drafts, "remove").mockRejectedValue(new ApiError({ status: 409, code: "draft_changed" }));
-            await c.show("acc2");
-            await c.show();
+            const from = setup === "reply" ? show : c.show;
+            await from("acc2");
+            await from();
           },
           "switch off": () => act(async () => host.querySelector<HTMLElement>('[role="switch"]')!.click()),
         };
@@ -487,7 +491,7 @@ describe("Send after the draft is saved", () => {
       }
 
       type Setup = "forward" | "logo" | "reply";
-      type Step = "type" | "pause" | "send" | "remove a" | "add c" | "add two c" | "remove first c" | "switch off" | "From away and back";
+      type Step = "type" | "pause" | "send" | "remove a" | "add c" | "add two c" | "remove first c" | "switch off" | "From away and back" | "saves answer";
       const save: Step[] = ["type", "pause"];
       const cases: [string, Step[], number, string[], Setup?][] = [
         ["removed while a save runs", [...save, "remove a", "send"], Infinity, ["b.txt"]],
@@ -510,8 +514,14 @@ describe("Send after the draft is saved", () => {
         ["forwarded, switched off while Send waits, and every save fails", [...save, "send", "switch off"], 0, [], "forward"],
         ["forwarded, a new one removed while a save runs", ["add c", "pause", "remove first c", "send"], Infinity, ["secret.pdf"], "forward"],
         ["kept when From is switched away and back while a save runs", [...save, "From away and back", "send"], Infinity, ["a.txt", "b.txt"]],
+        ["removed, then From switched away and back while a save runs", [...save, "remove a", "From away and back", "send"], Infinity, ["b.txt"]],
+        ["one of two alike removed after From was switched away and back", ["add two c", "pause", "From away and back", "remove first c", "send"], Infinity, ["a.txt", "b.txt", "c.txt#2"]],
+        ["new mail, one of two alike removed after From was switched away and back", ["add two c", "pause", "From away and back", "remove first c", "send"], Infinity, ["c.txt#2"], "reply"],
+        ["new mail, one of two alike removed before From was switched away and back", ["add two c", "pause", "remove first c", "From away and back", "send"], Infinity, ["c.txt#2"], "reply"],
+        ["new mail, the same, sent once the save has answered", ["add two c", "pause", "From away and back", "remove first c", "saves answer", "send"], Infinity, ["c.txt#2"], "reply"],
         ["shown in the text too, its chip removed while a save runs", [...save, "remove a", "send"], Infinity, ["a.txt", "b.txt"], "logo"],
       ];
+      afterEach(() => stopComposers(new Set(["th1"])));
       it.each(cases.flatMap(([name, ...rest]) => [0, 5].map((undoSeconds) => ({ name, undoSeconds, rest }))))("sends the files shown (undo window $undoSeconds s): $name", async ({ undoSeconds, rest: [steps, failFrom, expected, setup] }) => {
         const c = await openFiles(undoSeconds, setup);
         for (const step of steps) await c.steps[step]();
@@ -534,8 +544,6 @@ describe("Send after the draft is saved", () => {
       });
 
       describe("of a reply left and opened again", () => {
-        afterEach(() => stopComposers(new Set(["th1"])));
-
         /** Two alike added, the first removed while their save runs, and the save after it fails. */
         async function leftWithOne(undoSeconds: number) {
           const c = await openFiles(undoSeconds, "reply");
@@ -596,14 +604,17 @@ describe("Send after the draft is saved", () => {
           expect(c.sent()).toEqual([]);
         });
 
-        it.each([0, 5])("keeps a stored file out whose removal could not be saved (undo window %i s)", async (undoSeconds) => {
+        it.each(([0, 5] as const).flatMap((undoSeconds) => (["left and opened", "Reply chosen"] as const).map((how) => ({ undoSeconds, how }))))("keeps a stored file out whose removal could not be saved, $how again (undo window $undoSeconds s)", async ({ undoSeconds, how }) => {
           const c = await openFiles(undoSeconds, "reply");
           for (const step of ["add two c", "pause"] as const) await c.steps[step]();
           await c.answer();
           for (const step of ["remove first c", "pause"] as const) await c.steps[step]();
           await c.answer(0);
-          await c.steps.leave();
-          await c.steps.back();
+          if (how === "Reply chosen") await c.steps["reply again"]();
+          else {
+            await c.steps.leave();
+            await c.steps.back();
+          }
           expect(c.chips()).toEqual(["c.txt"]);
           await c.steps.send();
           await c.answer();

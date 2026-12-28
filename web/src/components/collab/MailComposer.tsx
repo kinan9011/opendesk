@@ -145,7 +145,7 @@ function savedForm(
   return JSON.stringify([accountId, c.to, c.cc ?? [], c.bcc ?? [], c.subject, c.body_html, c.from_email ?? "", keep]);
 }
 
-type Files = { switched: number; keptFiles: MailAttachment[]; uploads: Upload[]; forwardFiles: boolean };
+type Files = { keptFiles: MailAttachment[]; uploads: Upload[]; forwardFiles: boolean };
 
 /**
  * What a save's answer does to the files: it names them anew, and what the member has now decides
@@ -155,8 +155,6 @@ type Files = { switched: number; keptFiles: MailAttachment[]; uploads: Upload[];
  */
 function filesAfterSave(stored: MailAttachment[], saved: Files, now: Files): { kept: MailAttachment[]; taken: string[] } {
   const sent = saved.uploads.filter((u) => u.attachment).map((u) => u.key);
-  // Another account now: the answer is about the old one's draft.
-  if (now.switched !== saved.switched) return { kept: stored, taken: sent };
   // A kept file can turn into an inline image of the text: then no place is certain.
   if (saved.keptFiles.length && stored.length !== saved.keptFiles.length + sent.length) return { kept: stored, taken: sent };
   const taken = sent.every((key) => now.uploads.some((u) => u.key === key)) ? sent : [];
@@ -253,9 +251,10 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
   const lastSaved = useRef<MailMessage | null>(null);
   // What that save holds (savedAs), so Send does not save the same draft, files and all, again.
   const savedAs = useRef<string | null>(null);
-  const switched = useRef(0);
-  const latest = useRef({ draft, uploads, keptFiles, forwardFiles, accountId, message, fromEmail, switched: 0 });
-  latest.current = { draft, uploads, keptFiles, forwardFiles, accountId, message, fromEmail, switched: switched.current };
+  // The files shown when a From switch emptied the list during a save: its answer still goes by them.
+  const emptied = useRef<MailAttachment[]>([]);
+  const latest = useRef({ draft, uploads, keptFiles, forwardFiles, accountId, message, fromEmail });
+  latest.current = { draft, uploads, keptFiles, forwardFiles, accountId, message, fromEmail };
   const onDraftIdRef = useRef(onDraftId);
   onDraftIdRef.current = onDraftId;
   // Its conversation: the one replied in, or the stored draft's (a new message's, once saved).
@@ -370,7 +369,7 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
         lastSaved.current = m;
         const stored = m.attachments.filter((a) => !a.inline);
         savedAs.current = savedForm(s.accountId, content, stored.map((a) => a.id));
-        const { kept, taken } = filesAfterSave(stored, s, latest.current);
+        const { kept, taken } = filesAfterSave(stored, s, { ...latest.current, keptFiles: [...latest.current.keptFiles, ...emptied.current] });
         const left = (u: Upload[]) => u.filter((x) => !taken.includes(x.key));
         thread.current = threadId ?? m.thread_id;
         // At once, not with the next render: a queued save or Send can read the files before that.
@@ -394,6 +393,7 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
     };
     inflight.current = run().finally(() => {
       inflight.current = null;
+      emptied.current = [];
       if (again.current) {
         again.current = false;
         void saveNow();
@@ -473,11 +473,11 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
   useEffect(() => {
     if (prevAccount.current === accountId) return;
     prevAccount.current = accountId;
-    latest.current = { ...latest.current, switched: ++switched.current };
     // A draft belongs to its account: the one made in the old account goes, the next save makes it in this one.
     const old = draftIdRef.current;
     if (old) {
       draftIdRef.current = null;
+      if (inflight.current) emptied.current = latest.current.keptFiles;
       setKeptFiles([]);
       setDraftState((d) => ({ ...d, draftId: null, draftVersion: undefined }));
       onDraftIdRef.current?.(null);
@@ -964,7 +964,9 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
                 type="button"
                 aria-label={t("composer.remove", { name: a.filename })}
                 onClick={() => {
-                  setKeptFiles((x) => x.filter((y) => y.id !== a.id));
+                  const left = keptFiles.filter((y) => y.id !== a.id);
+                  setKeptFiles(left);
+                  setDraft({ kept: left });
                   changed();
                 }}
                 className="flex size-5 shrink-0 items-center justify-center rounded-sm text-fg-4 hover:bg-hover hover:text-fg"
