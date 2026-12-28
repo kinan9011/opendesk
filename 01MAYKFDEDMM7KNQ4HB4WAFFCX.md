@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T19:27:20Z
+updated-at: 2026-12-28T19:28:37Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -287,3 +287,14 @@ Send reads the current files and the current switch in all its bodies.
 - **2026-12-28 19:24 · Kinan** — Gates at d00a8eac: pnpm qa passes all but ios: xcodebuild (no Xcode on Linux), go 2501 passed, 0 failed, 4 skipped; full web suite 2710 passed. Not pushed. Hunt 9 findings 1 and 2 reproduced by the worker. Finding 1 (L1 fails, L2, Z2): the reply loses the file left over when the save after it fails and the member leaves the conversation; origin/main loses both files there, aa7ce5d7 loses none. L1 with a working save locks Send: that is the accepted case of a reply closed within 2 s and reopened, same at a248f902. Finding 2 (C1): a guard of one condition in filesAfterSave (take the stored list as it is when its length does not fit) fixes it in a scratch copy; 63 composer tests and all earlier R, P, F and S cases stay as they were. Guard: ~/ai-tmp/claude-1000/s/122852223774/scratchpad/hunt9/guard/web/src/components/collab/MailComposer.tsx
 - **2026-12-28 19:24 · Kinan** — report: stopped at d00a8eac, gates green, hunt 9 found two faults of our own fix | in-progress, cache warm 60 min after the last answer | open: the question on this ticket, then opus bug hunt if code changes, fresh opus review, push
 - **2026-12-28 19:27 · Kinan** — decision (Kinan 2026-12-28, asked by the teamlead): fix both faults of the hunt at d00a8eac in this ticket. A: a new file kept in a reply is lost when a save fails and the member leaves the reply and comes back. B: removing a kept file that the body also shows drops the next file. Offered and not chosen: fix B and accept A as a known limit, accept both.
+- **2026-12-28 19:28 · Kinan** — Remembered replies and their files (useDrafts in MailComposer.tsx, one entry per conversation, memory only). Today an entry holds the text and kept (files of the stored draft), written with each edit and each save's answer; uploads live in the composer alone and go when it closes.
+CHANGE: an entry also holds uploads, the finished ones only, in the composer's own Upload form without preview. Written at one point, when the composer closes, and only into an entry that is there and is this composer's (same mode, same draft); a save's answer writes kept and uploads together. No entry is made for uploads alone.
+Leave and return:
+- last save stored: uploads were taken over, the entry has kept and no uploads.
+- last save failed: kept and the uploads left come back, Send or the next save attaches them.
+- save still running, or started by leaving: the entry can keep the older version, Send then stops with 'This draft changed' (accepted case 3); uploads are shown, nothing is sent twice.
+- upload still in progress or failed: not remembered, as today; goes to EWCJFV.
+- file removed before leaving: closing writes the list anew, so it stays out.
+Discard, Send, Undo send and drafts discarded from the list delete the whole entry before the composer closes, so there is nothing to write into. Undo opens the stored draft, which never reads the entry. Send under way when leaving: the entry stays until the answer, deleted when sent, with its files when refused.
+From switch: uploads stay with the composer as today; once the new account's draft is saved the entry is this composer's again. Before that the entry is still the old account's draft, as today (EWCJFV).
+Previews: an object URL is never remembered, so none is used after it was revoked; the chip shows the paper clip.
