@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T20:06:47Z
+updated-at: 2026-12-28T20:06:49Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -85,6 +85,7 @@ question: "Hunt 10 left three composer cases: (1) From switched away and back du
 - [ ] The files a member sees in the composer are the files that are sent: all 12 R and 15 file cases of the hunts pass, removed files stay out and kept files stay in, also when a queued save fails after Send; covered by tests (decision teamlead 2026-12-28)
 - [ ] Forwarded files switched off while a save runs, or while Send waits for one, are not sent; of two new files with the same name and size the removed one stays out and the kept one is sent; at Undo send 0 and 5 s, covered by tests (decision Kinan 2026-12-28)
 - [ ] A reply that is left and opened again still has every new file the member kept, also when the last save failed; removing a kept file that the body also shows drops no other file; at Undo send 0 and 5 s, covered by tests (decision Kinan 2026-12-28)
+- [ ] Switching the From account away and back during a save keeps the draft's files in the sent mail; a removed file stays out after a failed save and a reopened reply; covered by tests (decision Kinan 2026-12-28)
 
 ## Options
 
