@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T18:14:20Z
+updated-at: 2026-12-28T18:14:45Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -260,3 +260,4 @@ Closes kinan9011/opendesk#26
 - **2026-12-28 17:54 · Kinan** — decision (teamlead 2026-12-28), replaces option 1 of 17:40: go back to option 2. Remove the line in saveNow that writes latest.current after a save (332c0b89). It was there for a fault origin/main has too, and it brings removed files back into the mail. Keep the one-word change in sendNow (latest.current.keptFiles) for the fault our own waits opened. The older fault (removing one kept file while a save runs drops another) goes to EWCJFV with its tests' description and both findings. The stopping rule stays.
 - **2026-12-28 18:14 · Kinan** — Back to option 2 in fc69255e: only latest.current.keptFiles in sendNow is left, 25 composer tests pass, its 2 fail at 9f3b7d1e. It does not hold. Case R6: draft with files a and b; an autosave runs longer than 2 s; type on, so a second save is queued; remove a; press Send; the first save succeeds, the queued one fails: the mail goes out with a and b (Undo send 0 and 5 s). origin/main sends only b. All other cases that pass on origin/main pass here (R1 to R5, 15 file cases). Cause: when the first save answers, saveNow puts the removed file back into the list Send now reads. 9f3b7d1e is no way back: P3b, P3d (stored file lost) and R5 with Undo send 0 (b lost) fail there. Scratch, not on the branch: 332c0b89 plus files-left.patch passes all 12 R and 15 file cases, also the 7 that fail on origin/main, and 30 composer tests. Logs: ~/ai-tmp/claude-1000/s/122852223774/scratchpad/cmp7-*.log, cmp6-*.log. No gates on fc69255e, nothing pushed.
 - **2026-12-28 18:14 · Kinan** — report: stopped at fc69255e, one-word change fails case R6 against origin/main | in-progress, cache warm 60 min after the last answer | open: the question on this ticket, then gates, opus bug hunt, fresh opus review, push
+- **2026-12-28 18:14 · Kinan** — decision (teamlead 2026-12-28), replaces option 2 of 17:54: take the full correction (332c0b89 plus files-left.patch): a save's answer leaves out files removed since it began, and Send and queued saves read that list. It is the only version that passes all 12 R and 15 file cases, the 7 that fail on origin/main included. This is the last composer design in this ticket: if the hunt or the review finds a fault this correction introduces, nobody patches further, and the teamlead takes the choice to the person.
