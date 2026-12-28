@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T17:43:07Z
+updated-at: 2026-12-28T17:51:36Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -253,3 +253,4 @@ Closes kinan9011/opendesk#26
 - **2026-12-28 17:40 · Kinan** — report: both queued-save waits fixed and tested at 9f3b7d1e, not pushed | in-progress, cache warm 60 min after the last answer | open: the question on this ticket, then gates, opus bug hunt, fresh opus review, push
 - **2026-12-28 17:40 · Kinan** — decision (teamlead 2026-12-28): option 1. Fix both missing-file faults in MailComposer.tsx (same cause, two lines, tests). Stopping rule for this merge: after this, only a fault that our own commits after a248f902 introduce, or one that loses or wrongly sends a mail and is absent on origin/main, still blocks. Every other composer finding goes to EWCJFV as a note and counts as limit or elsewhere.
 - **2026-12-28 17:43 · Kinan** — Both missing-file faults fixed with 4 tests, all failing at 9f3b7d1e; 27 composer tests pass, typecheck and lint clean. Hunt 6 findings 2 and 4 are on EWCJFV. waiting: pnpm qa and bug hunt (opus subagent)
+- **2026-12-28 17:51 · Kinan** — bughunt: change: blocker: web/src/components/collab/MailComposer.tsx:347 (saveNow), read by :303 (savedAsShown), :335 (queued save) and :643 (sendNow) - class: a file the member removes while a save that still holds it is running comes back when that save answers, and is mailed. The answer now overwrites latest.current.keptFiles at once with everything the save stored, without leaving out what was removed since the save started; Send and the queued save then read that list. Example 1 (undo 0 and 5 s): files a and b, autosave runs, remove a, press Send: a is sent. Example 2 (undo 0 and 5 s): the autosave of a new upload A runs, remove its chip, press Send: A is sent. Example 3: autosave longer than 2 s, remove a, the queued save keeps a in the stored draft. Example 4 (undo 5 s): remove a while Send waits for the save: a is sent. Not in origin/main 6a909f3c, a248f902 or 9f3b7d1e: all these cases pass there; introduced by 332c0b89, so it meets both (a) and (b) of the decision of 2026-12-28 17:40. ran: npx vitest run src/components/collab/Probe.test.tsx -t 'R1|R2 |R3|R4' with real timers, no act(), and a fake server that keeps files by position, in scratch copies of four versions (~/ai-tmp/claude-1000/s/122852223774/scratchpad/hunt7/head, n9f, a24, main; logs ~/ai-tmp/claude-1000/s/122852223774/scratchpad/hunt7/*.log): 7 of these 8 variants' failures are new at 332c0b89, R4 with undo 0 is older and is on EWCJFV
