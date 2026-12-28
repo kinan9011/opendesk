@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T17:10:47Z
+updated-at: 2026-12-28T17:10:49Z
 updated-by: Kinan
 claimed-by: DZQ75T-3057258
 claimed-at: 2026-12-28T16:12:34Z
@@ -223,3 +223,4 @@ Upstream `main` has 24 commits this fork lacks (the 21 in #26 plus three depende
 - [x] The [security invariants](https://docs.opendesk.sh/security/) still hold
 
 Closes kinan9011/opendesk#26
+- **2026-12-28 17:10 · Kinan** — Stopped on the composer after four returns. My view: the definition of done is right, all 8 items hold; the loop has no end because the client cannot know which stored version is its own. Third and fourth round findings are in the bughunt notes above. Branch is back at c4682d4b (= origin, gates green, hunt 0 findings); the three unpushed attempts ff560539, 1a666cef, 201d8093 are kept on the local branch waffcx-composer-attempts, do not merge them. After the answer: clear the question, note the decision, then a new fresh review.
