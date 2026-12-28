@@ -27,7 +27,7 @@ related: []
 follows: 01MA58PHFJPRF5CZ7SEE3RC1CC
 commits: []
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T15:29:40Z
+updated-at: 2026-12-28T15:29:43Z
 updated-by: Kinan
 claimed-by: DZQ75T-2761139
 claimed-at: 2026-12-28T15:14:52Z
@@ -37,7 +37,8 @@ claimed-at: 2026-12-28T15:14:52Z
 
 ## Definition of Done
 
-- [ ] git rev-list --count HEAD..b6b41ce8caff1c4fa11c750c58f6e5d476ada447 is 0 on the ticket branch, the merge is a two-parent merge commit, no conflict markers left
+- [x] git rev-list --count HEAD..b6b41ce8caff1c4fa11c750c58f6e5d476ada447 is 0 on the ticket branch, the merge is a two-parent merge commit, no conflict markers left
+  proof: git rev-list --count HEAD..b6b41ce8 = 0; a248f902 has parents 6a909f3c and b6b41ce8; git grep finds no conflict markers
 - [ ] Migration clash fixed: fork migrations renumbered to 816-818, 819 catch-up covers upstream 811 and 813, upstream migration files unchanged; scripts/check-migrations.sh --against origin/main --against 121b98c2 passes
 - [ ] On real Postgres a fresh DB, a DB built with the fork's v0.4.27 migrations (121b98c2, version 813, with solved and reopened tickets in it) and one at the v0.4.23-beta.3 shape (787) all migrate to 819 with identical schemas; tickets.first_solved_at, its trigger, sessions.rotation_access_id, tickets.reply_alias exist and sessions_client_check allows android
 - [ ] Fork changes and specs kept: every line the fork added over upstream (git diff dd0df8d4 origin/main) that the merge result lacks is listed in a note with its reason; Android app, FCM/assetlinks, reply alias, release task, store publishing workflows and fork text in contracts/, docs/ and AGENTS.md are still there
