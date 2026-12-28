@@ -66,6 +66,8 @@ export type ComposerDraft = {
   kept?: MailAttachment[];
   /** Uploads no save has stored yet, while the composer is closed. */
   uploads?: Upload[];
+  /** Whether a forwarded mail's files go along; unset: they do. */
+  forwardFiles?: boolean;
   /** The account's address it goes out from; the account's default when not set. */
   from?: string;
   /** Follow up this many hours after it goes out when nobody has written since; 0 or unset: no follow-up. */
@@ -215,9 +217,8 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
     if (replyThread && lastTyped.current) void api.collab.threads.typing(replyThread, false).catch(() => undefined);
     lastTyped.current = 0;
   }, [replyThread]);
-  const [uploads, setUploads] = useState<Upload[]>(() => draft.uploads ?? []);
-  const [forwardFiles, setForwardFiles] = useState(true);
-  const [keptFiles, setKeptFiles] = useState<MailAttachment[]>(() => draft.kept ?? []);
+  const [files, showFiles] = useState<Files>(() => ({ keptFiles: (draft.draftId && draft.kept) || [], uploads: draft.uploads ?? [], forwardFiles: draft.forwardFiles ?? true }));
+  const { keptFiles, uploads, forwardFiles } = files;
   const [saveState, setSaveState] = useState<SaveState>(draft.draftId ? "saved" : "idle");
   const editor = useRef<RichEditorHandle>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -231,19 +232,20 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
   // Filled for you: a shared address's signature carries the name and details of whoever writes.
   const signature = identity ? identitySignature(identity) : (account?.signature_html ?? "");
 
-  const setDraft = (patch: Partial<ComposerDraft>) =>
+  const gone = useRef(false); // sent or discarded: nothing more is saved
+  const setDraft = useCallback((patch: Partial<ComposerDraft>) =>
     setDraftState((d) => {
       const next = { ...d, ...patch };
-      if (threadId) useDrafts.setState({ [threadId]: next });
+      // One sent or discarded is no longer remembered, and stays so.
+      if (threadId && (!gone.current || useDrafts.getState()[threadId])) useDrafts.setState({ [threadId]: next });
       return next;
-    });
+    }), [threadId]);
 
   // ── The draft at the provider ───────────────────────────────────────────
   // Saves run one at a time from refs (a save can finish after the composer closed);
   // a change made while one runs saves again after it.
   const draftIdRef = useRef<string | null>(draft.draftId ?? null);
   const touched = useRef(false);
-  const gone = useRef(false); // sent or discarded: nothing more is saved
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inflight = useRef<Promise<void> | null>(null);
   const again = useRef(false);
@@ -251,10 +253,18 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
   const lastSaved = useRef<MailMessage | null>(null);
   // What that save holds (savedAs), so Send does not save the same draft, files and all, again.
   const savedAs = useRef<string | null>(null);
-  // The files shown when a From switch emptied the list during a save: its answer still goes by them.
-  const emptied = useRef<MailAttachment[]>([]);
-  const latest = useRef({ draft, uploads, keptFiles, forwardFiles, accountId, message, fromEmail });
-  latest.current = { draft, uploads, keptFiles, forwardFiles, accountId, message, fromEmail };
+  const latest = useRef({ draft, accountId, message, fromEmail, ...files });
+  latest.current = { ...latest.current, draft, accountId, message, fromEmail };
+  /**
+   * The only way the files change: what the next save or Send reads, what is shown and what a closed
+   * reply keeps, together. The change starts from the files as they are now, not as last rendered.
+   */
+  const setFiles = useCallback((change: (now: Files) => Partial<Files>, patch?: Partial<ComposerDraft>) => {
+    const { keptFiles, uploads, forwardFiles } = { ...latest.current, ...change(latest.current) };
+    latest.current = { ...latest.current, keptFiles, uploads, forwardFiles };
+    showFiles({ keptFiles, uploads, forwardFiles });
+    setDraft({ ...patch, kept: keptFiles, uploads: finished(uploads), forwardFiles });
+  }, [setDraft]);
   const onDraftIdRef = useRef(onDraftId);
   onDraftIdRef.current = onDraftId;
   // Its conversation: the one replied in, or the stored draft's (a new message's, once saved).
@@ -369,18 +379,9 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
         lastSaved.current = m;
         const stored = m.attachments.filter((a) => !a.inline);
         savedAs.current = savedForm(s.accountId, content, stored.map((a) => a.id));
-        const { kept, taken } = filesAfterSave(stored, s, { ...latest.current, keptFiles: [...latest.current.keptFiles, ...emptied.current] });
-        const left = (u: Upload[]) => u.filter((x) => !taken.includes(x.key));
+        const { kept, taken } = filesAfterSave(stored, s, latest.current);
         thread.current = threadId ?? m.thread_id;
-        // At once, not with the next render: a queued save or Send can read the files before that.
-        latest.current = { ...latest.current, keptFiles: kept, uploads: left(latest.current.uploads) };
-        setKeptFiles(kept);
-        setUploads(left);
-        setDraftState((d) => {
-          const next = { ...d, draftId: m.id, draftVersion: m.draft_version, threadId: m.thread_id, kept, uploads: finished(latest.current.uploads) };
-          if (threadId) useDrafts.setState({ [threadId]: next });
-          return next;
-        });
+        setFiles((now) => ({ keptFiles: kept, uploads: now.uploads.filter((u) => !taken.includes(u.key)) }), { draftId: m.id, draftVersion: m.draft_version, threadId: m.thread_id });
         setSaveState("saved");
         if (m.id !== before) onDraftIdRef.current?.(m.id);
       } catch (e) {
@@ -393,14 +394,15 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
     };
     inflight.current = run().finally(() => {
       inflight.current = null;
-      emptied.current = [];
+      // From switched during it, and no draft came of it: kept files are a stored draft's.
+      if (!draftIdRef.current && latest.current.keptFiles.length) setFiles(() => ({ keptFiles: [] }));
       if (again.current) {
         again.current = false;
         void saveNow();
       }
     });
     return inflight.current;
-  }, [qc, threadId, markConflict]);
+  }, [qc, threadId, markConflict, setFiles]);
 
   /** A change by the member: the draft is saved once typing stops. */
   const changed = useCallback(() => {
@@ -443,19 +445,13 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
     return () => void live.delete(c);
   }, [variant]);
 
-  // Closing (or moving to another conversation) saves what is not saved yet. A reply kept in memory
-  // keeps its uploads too; one sent or discarded is gone from there already.
+  // Closing (or moving to another conversation) saves what is not saved yet.
   useEffect(
     () => () => {
-      const mine = latest.current.draft;
-      const kept = threadId ? useDrafts.getState()[threadId] : undefined;
-      if (threadId && kept && kept.mode === mine.mode && (kept.draftId ?? null) === (mine.draftId ?? null)) {
-        useDrafts.setState({ [threadId]: { ...kept, kept: latest.current.keptFiles, uploads: finished(latest.current.uploads) } });
-      }
       if (timer.current && touched.current && !gone.current) void saveNow();
       else if (timer.current) clearTimeout(timer.current);
     },
-    [saveNow, threadId],
+    [saveNow],
   );
 
   // ProseMirror restores the draft selection when returning from an internal comment.
@@ -477,9 +473,8 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
     const old = draftIdRef.current;
     if (old) {
       draftIdRef.current = null;
-      if (inflight.current) emptied.current = latest.current.keptFiles;
-      setKeptFiles([]);
-      setDraftState((d) => ({ ...d, draftId: null, draftVersion: undefined }));
+      // A save under way still goes by the files shown.
+      setFiles((now) => ({ keptFiles: inflight.current ? now.keptFiles : [] }), { draftId: null, draftVersion: undefined });
       onDraftIdRef.current?.(null);
       if (!conflicted.current) void api.collab.drafts.remove(old, version.current).catch(() => undefined);
       version.current = undefined;
@@ -487,7 +482,7 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
       setConflict(false);
       if (touched.current) changed();
     }
-  }, [accountId, changed]);
+  }, [accountId, changed, setFiles]);
 
   // A saved draft whose signature takes variables carries the filled one of whoever wrote it
   // (a teammate, on a shared account): opened here, its block takes yours, as the From name does.
@@ -511,19 +506,26 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
     });
   }, [signature]);
 
-  const upload = (files: FileList | File[]) => {
-    for (const file of Array.from(files)) {
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => void (closed.current = true);
+  }, []);
+  const upload = (picked: FileList | File[]) => {
+    for (const file of Array.from(picked)) {
       const key = `${file.name}-${file.size}-${Math.random().toString(36).slice(2)}`;
       const preview = file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined;
-      setUploads((u) => [...u, { key, file, status: "uploading", preview }]);
+      // Ending after the composer closed, it is no longer a file of it.
+      const settle = (patch: Partial<Upload>) => !closed.current && setFiles((now) => ({ uploads: now.uploads.map((x) => (x.key === key ? { ...x, ...patch } : x)) }));
+      setFiles((now) => ({ uploads: [...now.uploads, { key, file, status: "uploading", preview }] }));
       api.attachments
         .upload(file)
         .then((attachment) => {
-          setUploads((u) => u.map((x) => (x.key === key ? { ...x, status: "done", attachment } : x)));
+          settle({ status: "done", attachment });
           changed();
         })
         .catch((e) => {
-          setUploads((u) => u.map((x) => (x.key === key ? { ...x, status: "error" } : x)));
+          settle({ status: "error" });
           toast.error(e, t("composer.uploadFailed", { name: file.name }));
         });
     }
@@ -573,7 +575,7 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
         return next;
       }, true);
       uploads.forEach((u) => u.preview && URL.revokeObjectURL(u.preview));
-      setUploads([]);
+      setFiles(() => ({ uploads: [] }));
       toast.success(t("toast.sent", { email: m.from.email || fromEmail || account?.email || "" }));
       onSent?.(m);
     },
@@ -650,7 +652,7 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
           return next;
         }, true);
         uploads.forEach((u) => u.preview && URL.revokeObjectURL(u.preview));
-        setUploads([]);
+        setFiles(() => ({ uploads: [] }));
         onSent?.(saved);
         return;
       }
@@ -943,7 +945,7 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
               <Switch
                 checked={forwardFiles}
                 onCheckedChange={(v) => {
-                  setForwardFiles(v);
+                  setFiles(() => ({ forwardFiles: v }));
                   changed();
                 }}
                 aria-label={t("composer.forwardAttachments")}
@@ -964,9 +966,7 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
                 type="button"
                 aria-label={t("composer.remove", { name: a.filename })}
                 onClick={() => {
-                  const left = keptFiles.filter((y) => y.id !== a.id);
-                  setKeptFiles(left);
-                  setDraft({ kept: left });
+                  setFiles((now) => ({ keptFiles: now.keptFiles.filter((y) => y.id !== a.id) }));
                   changed();
                 }}
                 className="flex size-5 shrink-0 items-center justify-center rounded-sm text-fg-4 hover:bg-hover hover:text-fg"
@@ -995,7 +995,7 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
                   type="button"
                   aria-label={t("composer.remove", { name: u.file.name })}
                   onClick={() => {
-                    setUploads((x) => x.filter((y) => y.key !== u.key));
+                    setFiles((now) => ({ uploads: now.uploads.filter((y) => y.key !== u.key) }));
                     changed();
                   }}
                   className="flex size-5 shrink-0 items-center justify-center rounded-sm text-fg-4 hover:bg-hover hover:text-fg"

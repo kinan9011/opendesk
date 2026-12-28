@@ -380,7 +380,7 @@ describe("Send after the draft is saved", () => {
        * A server that stores one draft's files, names them by their place, and answers a save when told
        * to. The draft holds a.txt and b.txt, or it is a new forward of a mail with secret.pdf. "logo":
        * its text shows a.txt as well, so the next save stores that one as an inline image. "reply": a new
-       * reply in its conversation, which can be left and opened again.
+       * reply in its conversation, which can be left and opened again. "reply forward": the forward there.
        */
       async function openFiles(undoSeconds: number, setup?: Setup) {
         const c = await open(undoSeconds);
@@ -416,9 +416,11 @@ describe("Send after the draft is saved", () => {
         });
         // A second file of the same name is told apart by its id alone: c.txt, c.txt#2.
         const names: string[] = [];
+        const uploading = { until: Promise.resolve() };
         vi.spyOn(api.attachments, "upload").mockImplementation(async (f) => {
           names.push(f.name);
           const n = names.filter((x) => x === f.name).length;
+          await uploading.until;
           return { id: n > 1 ? `${f.name}#${n}` : f.name, filename: f.name, size_bytes: 1 } as never;
         });
         const pause = () => act(async () => vi.advanceTimersByTimeAsync(2_000));
@@ -433,18 +435,29 @@ describe("Send after the draft is saved", () => {
             await act(async () => vi.advanceTimersByTimeAsync(5));
           }
         };
+        /** Clicks after the first save answered and before React renders that. */
+        const atAnswer = async (click: () => void) => {
+          env.IS_REACT_ACT_ENVIRONMENT = false;
+          saves.shift()!(false);
+          for (let n = 0; n < 20; n++) await Promise.resolve();
+          click();
+          env.IS_REACT_ACT_ENVIRONMENT = true;
+          await act(async () => vi.advanceTimersByTimeAsync(5));
+        };
         const add = (...added: (string | File)[]) => act(async () => {
           const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
           Object.defineProperty(input, "files", { configurable: true, value: added.map((f) => (typeof f === "string" ? new File(["x"], f) : f)) });
           input.dispatchEvent(new Event("change", { bubbles: true }));
           await vi.advanceTimersByTimeAsync(5);
         });
-        const remove = (name: string) => act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="Remove ${name}"]`)!.click());
+        const clickRemove = (name: string) => host.querySelector<HTMLButtonElement>(`[aria-label="Remove ${name}"]`)!.click();
+        const remove = (name: string) => act(async () => clickRemove(name));
+        const original = { id: "m0", thread_id: "th0", subject: "Quote", from: { email: "z@x.test", name: "" }, to: [], cc: [], bcc: [], sent_at: "2026-12-16T10:00:00Z", body_html: "", body_text: "", attachments: [{ id: "0", filename: "secret.pdf", size: 1, inline: false }] } as unknown as MailMessage;
         // Closes once sent or discarded, as the conversation does.
         const close = () => root.render(<></>);
         const show = (accountId = account.id, key = "reply") => act(async () => root.render(
           <QueryClientProvider client={qc}><TooltipProvider><ConfirmProvider>
-            <MailComposer key={key} variant="inline" threadId="th1" accounts={[account, { ...account, id: "acc2" }]} accountId={accountId} onSent={close} onDiscard={close} initial={{ mode: "new", to: ["a@x.test"], cc: [], bcc: [], subject: "Quote", html: "<p>Hi</p>", showCc: false, showBcc: false }} />
+            <MailComposer key={key} variant="inline" threadId="th1" accounts={[account, { ...account, id: "acc2" }]} accountId={accountId} onSent={close} onDiscard={close} message={setup === "reply forward" ? original : undefined} initial={{ mode: setup === "reply forward" ? "forward" : "new", to: ["a@x.test"], cc: [], bcc: [], subject: "Quote", html: "<p>Hi</p>", showCc: false, showBcc: false }} />
           </ConfirmProvider></TooltipProvider></QueryClientProvider>,
         ));
         const leave = () => act(async () => close());
@@ -454,6 +467,8 @@ describe("Send after the draft is saved", () => {
           // Reply chosen again while the reply is open: a new composer takes its place.
           "reply again": () => show(account.id, "again"),
           "saves answer": () => answer(),
+          "saves fail": () => answer(0),
+          "remove a as the save answers": () => atAnswer(() => clickRemove("a.txt")),
           discard: c.discard,
           type: () => c.type(`Edit ${Math.random()}`),
           pause,
@@ -469,16 +484,19 @@ describe("Send after the draft is saved", () => {
             await from("acc2");
             await from();
           },
+          "From switched": async () => {
+            vi.spyOn(api.collab.drafts, "remove").mockRejectedValue(new ApiError({ status: 409, code: "draft_changed" }));
+            await c.show("acc2");
+          },
           "switch off": () => act(async () => host.querySelector<HTMLElement>('[role="switch"]')!.click()),
         };
         if (setup === "forward") {
-          const original = { id: "m0", thread_id: "th0", subject: "Quote", from: { email: "z@x.test", name: "" }, to: [], cc: [], bcc: [], sent_at: "2026-12-16T10:00:00Z", body_html: "", body_text: "", attachments: [{ id: "0", filename: "secret.pdf", size: 1, inline: false }] } as unknown as MailMessage;
           await act(async () => root.render(
             <QueryClientProvider client={qc}><TooltipProvider><ConfirmProvider>
               <MailComposer key="forward" variant="floating" accounts={[account]} accountId={account.id} message={original} initial={{ mode: "forward", to: ["a@x.test"], cc: [], bcc: [], subject: "Quote", html: "<p>Hi</p>", showCc: false, showBcc: false }} />
             </ConfirmProvider></TooltipProvider></QueryClientProvider>,
           ));
-        } else if (setup === "reply") {
+        } else if (setup === "reply" || setup === "reply forward") {
           await show();
         } else {
           await add("b.txt", "a.txt");
@@ -487,11 +505,11 @@ describe("Send after the draft is saved", () => {
           expect(files).toEqual(["a.txt", "b.txt"]);
         }
         const chips = () => [...host.querySelectorAll('[aria-label^="Remove "]')].map((e) => e.getAttribute("aria-label")!.slice(7)).filter((n) => !n.includes("@"));
-        return { steps, add, chips, answer, stored: () => files, sent: () => sent };
+        return { steps, add, uploading, chips, answer, stored: () => files, sent: () => sent };
       }
 
-      type Setup = "forward" | "logo" | "reply";
-      type Step = "type" | "pause" | "send" | "remove a" | "add c" | "add two c" | "remove first c" | "switch off" | "From away and back" | "saves answer";
+      type Setup = "forward" | "logo" | "reply" | "reply forward";
+      type Step = "type" | "pause" | "send" | "remove a" | "add c" | "add two c" | "remove first c" | "switch off" | "From away and back" | "From switched" | "saves answer" | "saves fail" | "remove a as the save answers" | "leave" | "back" | "reply again";
       const save: Step[] = ["type", "pause"];
       const cases: [string, Step[], number, string[], Setup?][] = [
         ["removed while a save runs", [...save, "remove a", "send"], Infinity, ["b.txt"]],
@@ -519,6 +537,14 @@ describe("Send after the draft is saved", () => {
         ["new mail, one of two alike removed after From was switched away and back", ["add two c", "pause", "From away and back", "remove first c", "send"], Infinity, ["c.txt#2"], "reply"],
         ["new mail, one of two alike removed before From was switched away and back", ["add two c", "pause", "remove first c", "From away and back", "send"], Infinity, ["c.txt#2"], "reply"],
         ["new mail, the same, sent once the save has answered", ["add two c", "pause", "From away and back", "remove first c", "saves answer", "send"], Infinity, ["c.txt#2"], "reply"],
+        ["removed as the save of a new one answers", ["add c", "pause", "remove a as the save answers", "send"], Infinity, ["b.txt", "c.txt"]],
+        ["a new one, From switched during its save, which fails", ["add c", "pause", "From switched", "saves fail", "send"], Infinity, ["c.txt"]],
+        ["a new one, From switched during its save", ["add c", "pause", "From switched", "saves answer", "send"], Infinity, ["a.txt", "b.txt", "c.txt"]],
+        ["reply, no save worked, opened again, the file removed, Reply chosen again", ["type", "add c", "pause", "saves fail", "leave", "back", "remove first c", "reply again", "send"], Infinity, [], "reply"],
+        ["reply, two removed, the second in a save that fails, Reply chosen again", ["type", "add two c", "pause", "remove first c", "saves answer", "remove first c", "pause", "saves fail", "reply again", "send"], Infinity, [], "reply"],
+        ["reply with only a file, left at once and opened again", ["add c", "leave", "back", "send"], Infinity, ["c.txt"], "reply"],
+        ["reply, left during a save, a second one added after coming back", ["type", "add c", "pause", "leave", "back", "add c", "saves answer", "send"], Infinity, ["c.txt#2", "c.txt"], "reply"],
+        ["reply forwarding, switched off, left at once and opened again", ["switch off", "leave", "back", "send"], Infinity, [], "reply forward"],
         ["shown in the text too, its chip removed while a save runs", [...save, "remove a", "send"], Infinity, ["a.txt", "b.txt"], "logo"],
       ];
       afterEach(() => stopComposers(new Set(["th1"])));
@@ -579,6 +605,36 @@ describe("Send after the draft is saved", () => {
           await c.answer();
           await release();
           expect(c.sent()).toEqual(["c.txt"]);
+        });
+
+        it.each([0, 5])("shows and sends the same files after From was switched during a save (undo window %i s)", async (undoSeconds) => {
+          const c = await openFiles(undoSeconds, "reply");
+          for (const step of ["type", "add c", "pause", "saves answer", "add c", "pause", "From away and back", "leave", "saves answer", "back"] as const) await c.steps[step]();
+          expect(c.chips()).toEqual(["c.txt"]);
+          await c.steps.send();
+          await c.answer();
+          await release();
+          expect(c.sent()).toEqual(["c.txt#2"]);
+        });
+
+        it("keeps what was written since when an upload from before ends", async () => {
+          const c = await openFiles(0, "reply");
+          const subject = () => host.querySelector<HTMLInputElement>("#subject-th1")!.value;
+          let end = () => {};
+          c.uploading.until = new Promise((resolve) => (end = resolve));
+          for (const step of ["type", "add c", "leave", "back", "type"] as const) await c.steps[step]();
+          const written = subject();
+          await act(async () => end());
+          for (const step of ["leave", "back"] as const) await c.steps[step]();
+          expect(subject()).toBe(written);
+        });
+
+        it("starts anew once sent", async () => {
+          const c = await openFiles(0, "reply");
+          for (const step of ["type", "add c", "send", "back"] as const) await c.steps[step]();
+          expect(c.sent()).toEqual(["c.txt"]);
+          expect(c.chips()).toEqual([]);
+          expect(host.querySelector<HTMLInputElement>("#subject-th1")!.value).toBe("Quote");
         });
 
         it("lists an upload once when a save stored it before", async () => {
