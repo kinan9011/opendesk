@@ -27,7 +27,7 @@ related: []
 follows: 01MA58PHFJPRF5CZ7SEE3RC1CC
 commits: []
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T15:28:02Z
+updated-at: 2026-12-28T15:29:40Z
 updated-by: Kinan
 claimed-by: DZQ75T-2761139
 claimed-at: 2026-12-28T15:14:52Z
@@ -61,3 +61,4 @@ claimed-at: 2026-12-28T15:14:52Z
 - **2026-12-28 15:20 · Kinan** — Fork lines the result lacks (all 923 files of git diff dd0df8d4 origin/main compared line by line): contracts/api.md POST messages row (same text, body_html became optional and body_markdown was added by upstream #904); 5 comment lines in the three renumbered migrations (numbers and the v0.4.27 release corrected). No other line, no file missing.
 - **2026-12-28 15:23 · Kinan** — waiting: go test, web and admin suites (background shell) since 16:23
 - **2026-12-28 15:28 · Kinan** — waiting: go test and Android gradle (background shells) since 16:28. First go run failed only because OPENDESK_TEST_DATABASE_URL was unset in that shell; source env vars before any go test.
+- **2026-12-28 15:29 · Kinan** — waiting: pnpm qa on the committed HEAD (background shell) since 16:29
