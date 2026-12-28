@@ -42,7 +42,7 @@ commits:
   - 497de5da
   - 67e6aeb8
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T22:17:56Z
+updated-at: 2026-12-28T22:18:32Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -97,7 +97,7 @@ question: ""
 - [x] Fork changes and specs kept: every line the fork added over upstream (git diff dd0df8d4 origin/main) that the merge result lacks is listed in a note with its reason; Android app, FCM/assetlinks, reply alias, release task, store publishing workflows and fork text in contracts/, docs/ and AGENTS.md are still there
   proof: note 'Fork lines the result lacks': 923 fork files compared, 6 lines changed, no file missing
 - [x] gofmt clean, go build ./..., go vet ./... and go test ./... against Postgres pass
-  proof: at c4682d4b: gofmt, go vet, go build ok; go test ./... on postgres:16 2501 passed, 0 failed, 4 skipped (pnpm qa)
+  proof: at 67e6aeb8: gofmt, go vet, go build ok; go test ./... on postgres:16 2501 passed, 0 failed, 4 skipped (pnpm qa)
 - [x] web and admin typecheck, lint and tests pass; Android assembleDebug, lint and testDebugUnitTest pass; realtime tests pass
   proof: web typecheck, lint, vitest 2659 passed at c4682d4b; admin 124, android assembleDebug lint testDebugUnitTest 4202 tests 0 failed at a248f902 (admin and android unchanged since); mix test 153 passed
 - [x] pnpm qa in qa/ passes on the committed HEAD, except steps this Linux host cannot run, each named in a note
