@@ -45,6 +45,10 @@ func TestReplyFromAlias(t *testing.T) {
 	reply(map[string]any{"kind": "note", "from_alias": "sales@acme.test"}).Want(t, 422)
 	reply(map[string]any{"from_alias": "sales@acme.test", "from_account": map[string]any{"account_id": tk.ID.String()}}).Want(t, 422)
 
+	// A key that may only write notes has no say in the reply address.
+	notes := hdtest.Auth{Bearer: e.APIKey(ws, "tickets:notes")}
+	e.Do("POST", msgs, notes, map[string]any{"kind": "note", "body_html": "Hi", "from_alias": "sales@acme.test"}).Want(t, 403)
+
 	// Another reply address drops the choice.
 	reply(map[string]any{"from_alias": "sales@acme.test"}).Want(t, 201)
 	e.Do("PATCH", "/v1/tickets/"+tk.ID.String(), ws.Agent.As(ws), map[string]any{"mailbox_id": other.String()}).Want(t, 200)

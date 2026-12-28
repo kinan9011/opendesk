@@ -1,6 +1,7 @@
 -- Catch-up for databases that came from the 0.4.23 prereleases: they applied the fork's own
 -- 000787 and so skipped upstream's 000787_collab_follow_ups. This is that migration, written to
--- run on a database that has it (a fresh one, or one that already ran 000787) and on one that lacks it.
+-- run on a database that has it (a fresh one, one that already ran 000787, or one that ran this as
+-- 000813 in v0.4.27) and on one that lacks it.
 -- Follow-ups (contracts/collab.md "Follow-ups"): a member's own follow-up texts, and the
 -- follow-ups their sends scheduled. A follow-up replies in the conversation when nobody has
 -- written in it since the message it follows; any later message stops it.
