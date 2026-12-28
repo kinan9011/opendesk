@@ -42,7 +42,7 @@ commits:
   - 497de5da
   - 67e6aeb8
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T22:19:08Z
+updated-at: 2026-12-28T22:19:11Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -427,3 +427,4 @@ Upstream `main` has 24 commits this fork lacks (the 21 in #26 plus three depende
 - [x] The [security invariants](https://docs.opendesk.sh/security/) still hold
 
 Closes kinan9011/opendesk#26
+- **2026-12-28 22:19 · Kinan** — report: in signoff at 67e6aeb8, pushed to origin/feat/waffcx without tags. Built: the file list has one writer (setFiles), with tests for U1, U2, S1 and 8 new cases. Gates: pnpm qa ok but ios xcodebuild; go 2501, web 2756. Hunt 13: 0 blockers. Fresh review: accept. New in 67e6aeb8 and not a blocker: after a From switch during a save, the old draft's files stay listed until that save ends, and Send in that time mails without them, as origin/main does. A file removed while the save Send itself starts is still mailed, as on origin/main. Not checked: a real browser, a real mail server, iOS compile (CI). For the teamlead: PR #27 still carries the c4682d4b text; the final text is the newest PR note.
