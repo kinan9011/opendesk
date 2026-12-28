@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T19:28:37Z
+updated-at: 2026-12-28T19:37:03Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -298,3 +298,4 @@ Leave and return:
 Discard, Send, Undo send and drafts discarded from the list delete the whole entry before the composer closes, so there is nothing to write into. Undo opens the stored draft, which never reads the entry. Send under way when leaving: the entry stays until the answer, deleted when sent, with its files when refused.
 From switch: uploads stay with the composer as today; once the new account's draft is saved the entry is this composer's again. Before that the entry is still the old account's draft, as today (EWCJFV).
 Previews: an object URL is never remembered, so none is used after it was revoked; the chip shows the paper clip.
+- **2026-12-28 19:37 · Kinan** — Two commits: 0c229989 (B, one condition, its 2 tests fail at d00a8eac) and cfda3bd8 (A, finished uploads remembered with an open reply, 7 of its 8 tests fail without it). A can be taken out alone. 73 composer tests, typecheck and lint pass. waiting: pnpm qa and bug hunt (opus subagent), and the scratch cases of all hunts
