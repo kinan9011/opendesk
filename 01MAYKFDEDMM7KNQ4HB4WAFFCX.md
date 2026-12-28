@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T18:44:42Z
+updated-at: 2026-12-28T19:00:16Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -276,3 +276,4 @@ RULE: the answer changes only how files are named, never which files the mail ha
 4) Forwarded files switched off: the third run is not taken over, so the next save or Send drops it. Switched on: the running save made the draft without them and an update cannot add them (no such field), older, goes to EWCJFV.
 5) From account switched: the answer belongs to the old account's draft and is taken as before, older, stays on EWCJFV: it needs its own handling of the draft, not of its files.
 Send reads the current files and the current switch in all its bodies.
+- **2026-12-28 19:00 · Kinan** — One rule for the files committed (filesAfterSave in MailComposer.tsx), the match by name and size is gone, so the limit named at aa7ce5d7 is gone too. 63 composer tests pass: 19 cases, each at Undo send 0 and 5 s, F1, F2, S1 included, plus S2 and the forwarded files saved without Send; 14 of them fail at aa7ce5d7. Scratch: all R cases, F and S cases and all file cases pass, except P4, W1 and W2, which fail on origin/main too and are on EWCJFV. waiting: pnpm qa and bug hunt (opus subagent)
