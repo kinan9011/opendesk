@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T16:24:50Z
+updated-at: 2026-12-28T16:24:57Z
 updated-by: Kinan
 claimed-by: DZQ75T-3057258
 claimed-at: 2026-12-28T16:12:34Z
@@ -53,6 +53,7 @@ round: 2
 back-from: review
 back-by: lane
 back-count: 1
+review-check: "1. In a checkout of branch feat/waffcx, start the app and sign in as an admin.  2. Open Settings, Workspace, set \"Undo send\" for email to off (0 seconds) and save.  3. Open Mail with a connected SMTP/IMAP account and press Compose.  4. Enter a recipient the mail server refuses, write a line and wait until it says Saved.  5. Type one more word and press Send at once, within two seconds.  6. You should see an error that sending failed, and NO red line \"This draft changed or was removed\". At c4682d4b the red line appears and Send is greyed out.  7. Correct the recipient and press Send again. The mail should go out.  8. The lost-answer case has no easy hand check: run cd web && npx vitest run src/components/collab/MailComposer.test.tsx and look for a test of it that passes.  9. Migrations: run scripts/check-migrations.sh --against origin/main --against 121b98c2 from the repository root. It should end with exit code 0 and say \"no duplicate versions\"."
 ---
 
 # Merge upstream main (issue #26) into the fork
