@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T17:20:57Z
+updated-at: 2026-12-28T17:23:09Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -239,3 +239,4 @@ Closes kinan9011/opendesk#26
 - **2026-12-28 17:17 · Kinan** — decision (teamlead 2026-12-28): option 1. Send waits for every queued save (MailComposer.tsx:575, if to while) with a test, in this ticket: a mail the member sent must not stay behind as a draft, and origin/main does not have this fault. PR #27 is a draft until the fix is pushed and reviewed.
 - **2026-12-28 17:20 · Kinan** — Queued-save wait fixed with its tests: while instead of if in sendNow, and nothing is sent when the draft was discarded or in conflict meanwhile. 6 of the 7 new cases fail at c4682d4b, all pass now; the seventh proves the wait ends when every save fails. Not pushed, gates not run yet. Found next to it, not changed: Send's own save (await saveNow() a few lines below, Undo send on) has the same fault when the subject or a recipient is edited while that save takes longer than 2 s: refused with 409 draft_changed after the composer closed. Passes on origin/main. The same loop after that await fixes it in a scratch copy.
 - **2026-12-28 17:20 · Kinan** — decision (teamlead 2026-12-28): option 1. Send's own save gets the same loop, with a test. It is the same fault as definition-of-done item 9 (a sent mail left behind as a draft with 409 draft_changed), which covers every save Send waits for.
+- **2026-12-28 17:23 · Kinan** — Send's own save waits for the saves queued behind it, with 4 tests that fail at 28b6380f. Paths read for the same fault: Undo send 0 (the first wait, fixed before; no save of its own), a failed save and Send and snooze (they follow the same two waits; a queued save that fails no longer leaves the older version to be held, so Send sends what is shown and snooze stops with its error), discard (one wait is enough: gone is set first, so nothing queued starts; asserted). waiting: pnpm qa and bug hunt (opus subagent)
