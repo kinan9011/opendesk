@@ -42,7 +42,7 @@ commits:
   - 497de5da
   - 67e6aeb8
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T22:18:34Z
+updated-at: 2026-12-28T22:18:37Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -101,7 +101,7 @@ question: ""
 - [x] web and admin typecheck, lint and tests pass; Android assembleDebug, lint and testDebugUnitTest pass; realtime tests pass
   proof: web typecheck, lint, vitest 2756 passed and mix test passed at 67e6aeb8; admin 124 passed at 67e6aeb8 (review); android assembleDebug lint testDebugUnitTest 4202 tests 0 failed at a248f902 (android unchanged since)
 - [x] pnpm qa in qa/ passes on the committed HEAD, except steps this Linux host cannot run, each named in a note
-  proof: pnpm qa at c4682d4b: all steps ok except ios xcodebuild (no Xcode on Linux), named in a note
+  proof: pnpm qa at 67e6aeb8: all steps ok except ios xcodebuild (no Xcode on Linux), named in a note
 - [x] Branch pushed to origin (kinan9011/opendesk), PR title and body in a note; no tag pushed, no pull request opened by the worker
   proof: origin/feat/waffcx = c4682d4b; note 'PR title: ...'; origin tags unchanged, no pull request for the branch
 - [ ] Send in the mail composer waits for all queued saves, so a slow save followed by a queued one does not make the server refuse the mail with 409 draft_changed; covered by a test that fails at c4682d4b (decision teamlead 2026-12-28)
