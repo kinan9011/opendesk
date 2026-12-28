@@ -373,5 +373,61 @@ describe("Send after the draft is saved", () => {
       expect(sendDraft).not.toHaveBeenCalled();
       expect(useHeldSends.getState()).toEqual({});
     });
+
+    describe("the files of the draft", () => {
+      const file = (id: string, filename: string) => ({ id, filename, size: 1, content_type: "text/plain", inline: false, content_id: "", url: "" });
+      const withFiles = (draft_version: string, ...names: string[]) => ({ ...savedDraft, draft_version, attachments: names.map((n, i) => file(String(i), n)) }) as unknown as MailMessage;
+      const down = new ApiError({ status: 503, code: "unavailable" });
+
+      /** The saves answer in order, each when told to. */
+      async function openWith(undoSeconds: number) {
+        const c = await open(undoSeconds);
+        const answers: { ok: (m: MailMessage) => void; fail: (e: unknown) => void }[] = [];
+        c.update.mockImplementation(() => new Promise<MailMessage>((ok, fail) => answers.push({ ok, fail })));
+        const settle = (run: () => void) => act(async () => {
+          run();
+          await vi.advanceTimersByTimeAsync(5);
+        });
+        const pause = () => act(async () => vi.advanceTimersByTime(2_000));
+        return { ...c, answers, settle, pause };
+      }
+
+      it.each([0, 5])("sends a file stored by an earlier save when the queued save fails (undo window %i s)", async (undoSeconds) => {
+        const { sendDraft, answers, settle, pause, type, clickSend } = await openWith(undoSeconds);
+        await type("One");
+        await pause();
+        await type("Two");
+        await pause();
+        await clickSend();
+        await settle(() => answers[0].ok(withFiles("v3", "a.txt")));
+        await settle(() => answers[1].fail(down));
+        if (undoSeconds) await settle(() => answers[2].fail(down));
+        expect(sendDraft).toHaveBeenCalledTimes(1);
+        expect(sendDraft).toHaveBeenCalledWith("d1", expect.objectContaining({ subject: "Two", keep_attachments: ["0"] }), { query: { draft_version: "v3" } });
+      });
+
+      // Files are named by their place in the stored draft: once a.txt is gone, b.txt is "0".
+      it.each(["the queued save", "Send"])("keeps b.txt in %s after a.txt was removed", async (next) => {
+        const { update, sendDraft, answers, settle, pause, type, clickSend } = await openWith(0);
+        await type("One");
+        await pause();
+        await settle(() => answers[0].ok(withFiles("v3", "a.txt", "b.txt")));
+        await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Remove a.txt"]')!.click());
+        await pause();
+        expect(update.mock.calls[2][1]).toMatchObject({ keep_attachments: ["1"] });
+        await type("Two");
+        if (next === "Send") await clickSend();
+        else await pause();
+        // The answer arrives as in a browser: what waits for it goes on before React renders.
+        const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+        env.IS_REACT_ACT_ENVIRONMENT = false;
+        answers[1].ok(withFiles("v4", "b.txt"));
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        env.IS_REACT_ACT_ENVIRONMENT = true;
+        await act(async () => vi.advanceTimersByTimeAsync(5));
+        const body = next === "Send" ? sendDraft.mock.calls[0][1] : update.mock.calls[3][1];
+        expect(body).toMatchObject({ subject: "Two", keep_attachments: ["0"] });
+      });
+    });
   });
 });
