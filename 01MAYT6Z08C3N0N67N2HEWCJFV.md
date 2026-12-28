@@ -21,7 +21,7 @@ related: []
 follows: 01MAYKFDEDMM7KNQ4HB4WAFFCX
 commits: []
 created-at: 2026-12-28T17:12:17Z
-updated-at: 2026-12-28T17:20:31Z
+updated-at: 2026-12-28T17:23:06Z
 updated-by: Kinan
 ---
 
@@ -44,3 +44,4 @@ updated-by: Kinan
 
 ## Progress
 - **2026-12-28 17:20 · Kinan** — Older composer faults, on origin/main 6a909f3c too, not from the merge (scratch tests of WAFFCX): 1) text typed while Send's own save or request runs is not in the sent mail; the subject and recipient fields stay editable then, only the body is read-only. 2) A draft discarded while Send's own save runs is sent all the same, with Undo send on: sendNow in web/src/components/collab/MailComposer.tsx does not look at gone after its await saveNow().
+- **2026-12-28 17:23 · Kinan** — Correction: fault 2 of the note before (a draft discarded while Send's own save runs is sent) is fixed in WAFFCX with a test. Fault 1 stays here.
