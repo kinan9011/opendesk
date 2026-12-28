@@ -1,7 +1,7 @@
 ---
 id: 01MAYKFDEDMM7KNQ4HB4WAFFCX
 title: "Merge upstream main (issue #26) into the fork"
-status: review
+status: in-progress
 ready: true
 creator: Kinan
 assignee: Kinan
@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T16:24:49Z
+updated-at: 2026-12-28T16:24:50Z
 updated-by: Kinan
 claimed-by: DZQ75T-3057258
 claimed-at: 2026-12-28T16:12:34Z
@@ -49,6 +49,10 @@ review-verdict-gaps: |-
   blocker: web/src/components/collab/MailComposer.tsx saveNow catch - an autosave the server stored but whose answer is lost on the network leaves the composer on the old version, so its next save gets 409 draft_changed and shows the same false conflict with Send locked; reproduced the same way; same root cause as the line above, one fix can cover both: when the stored draft holds what this composer last submitted, take over its version instead of calling it a conflict
   note: limit: iPhone code is not compiled on this Linux host, the fork CI is the first to build it
   note: limit: the Android app does not offer the new key scopes or Hebrew yet
+round: 2
+back-from: review
+back-by: lane
+back-count: 1
 ---
 
 # Merge upstream main (issue #26) into the fork
