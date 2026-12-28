@@ -27,7 +27,7 @@ related: []
 follows: 01MA58PHFJPRF5CZ7SEE3RC1CC
 commits: []
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T15:29:47Z
+updated-at: 2026-12-28T15:29:50Z
 updated-by: Kinan
 claimed-by: DZQ75T-2761139
 claimed-at: 2026-12-28T15:14:52Z
@@ -43,7 +43,8 @@ claimed-at: 2026-12-28T15:14:52Z
   proof: migrations/000816-000818 renamed, 000819_ticket_resolution_catch_up.up.sql; upstream blobs identical to b6b41ce8 (ls-tree compare); check-migrations.sh --against origin/main --against 121b98c2 exits 0
 - [x] On real Postgres a fresh DB, a DB built with the fork's v0.4.27 migrations (121b98c2, version 813, with solved and reopened tickets in it) and one at the v0.4.23-beta.3 shape (787) all migrate to 819 with identical schemas; tickets.first_solved_at, its trigger, sessions.rotation_access_id, tickets.reply_alias exist and sessions_client_check allows android
   proof: postgres:16: fresh, 813 (121b98c2, seeded solved/reopened tickets) and 787 (e9bf9694) all reach 819, second run no-op, sorted pg_dump -s identical; columns, trigger and android check present; TestTicketResolutionCatchUp
-- [ ] Fork changes and specs kept: every line the fork added over upstream (git diff dd0df8d4 origin/main) that the merge result lacks is listed in a note with its reason; Android app, FCM/assetlinks, reply alias, release task, store publishing workflows and fork text in contracts/, docs/ and AGENTS.md are still there
+- [x] Fork changes and specs kept: every line the fork added over upstream (git diff dd0df8d4 origin/main) that the merge result lacks is listed in a note with its reason; Android app, FCM/assetlinks, reply alias, release task, store publishing workflows and fork text in contracts/, docs/ and AGENTS.md are still there
+  proof: note 'Fork lines the result lacks': 923 fork files compared, 6 lines changed, no file missing
 - [ ] gofmt clean, go build ./..., go vet ./... and go test ./... against Postgres pass
 - [ ] web and admin typecheck, lint and tests pass; Android assembleDebug, lint and testDebugUnitTest pass; realtime tests pass
 - [ ] pnpm qa in qa/ passes on the committed HEAD, except steps this Linux host cannot run, each named in a note
