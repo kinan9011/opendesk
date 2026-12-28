@@ -42,7 +42,7 @@ commits:
   - 497de5da
   - 67e6aeb8
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T22:18:49Z
+updated-at: 2026-12-28T22:18:51Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -112,7 +112,8 @@ question: ""
   proof: at 67e6aeb8: table rows 'forwarded, switched off ...' and 'one of two alike ...', Undo 0 and 5 s. Holds while Send waits for a save already running; a switch during the save Send itself starts is on EWCJFV, as on origin/main
 - [x] A reply that is left and opened again still has every new file the member kept, also when the last save failed; removing a kept file that the body also shows drops no other file; at Undo send 0 and 5 s, covered by tests (decision Kinan 2026-12-28)
   proof: at 67e6aeb8: tests 'of a reply left and opened again' at Undo 0 and 5 s, and table row 'shown in the text too'
-- [ ] Switching the From account away and back during a save keeps the draft's files in the sent mail and brings no removed file back; a removed file stays out after a failed save, when the reply is opened again and when Reply is chosen again while it is open; covered by tests (decisions Kinan 2026-12-28)
+- [x] Switching the From account away and back during a save keeps the draft's files in the sent mail and brings no removed file back; a removed file stays out after a failed save, when the reply is opened again and when Reply is chosen again while it is open; covered by tests (decisions Kinan 2026-12-28)
+  proof: at 67e6aeb8: K1 to K6 in the table and in 'keeps a stored file out whose removal could not be saved', left and opened or Reply chosen again, Undo 0 and 5 s
 - [ ] One function in MailComposer.tsx is the only writer of the file list (state, latest.current and the remembered reply together); U1, U2 and S1 of hunt 12 are right, and no case of hunts 7 to 12 that origin/main gets right goes wrong; at Undo send 0 and 5 s, covered by tests (decision Kinan 2026-12-28)
 
 ## Options
