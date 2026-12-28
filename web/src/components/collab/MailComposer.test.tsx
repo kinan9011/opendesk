@@ -109,7 +109,7 @@ describe("Send after the draft is saved", () => {
     });
     const type = (text: string) =>
       act(async () => {
-        const subject = host.querySelector<HTMLInputElement>("#subject-new")!;
+        const subject = host.querySelector<HTMLInputElement>('[id^="subject-"]')!;
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(subject, text);
         subject.dispatchEvent(new Event("input", { bubbles: true }));
       });
@@ -378,7 +378,8 @@ describe("Send after the draft is saved", () => {
       /**
        * A server that stores one draft's files, names them by their place, and answers a save when told
        * to. The draft holds a.txt and b.txt, or it is a new forward of a mail with secret.pdf. "logo":
-       * its text shows a.txt as well, so the next save stores that one as an inline image.
+       * its text shows a.txt as well, so the next save stores that one as an inline image. "reply": a new
+       * reply in its conversation, which can be left and opened again.
        */
       async function openFiles(undoSeconds: number, setup?: Setup) {
         const c = await open(undoSeconds);
@@ -431,14 +432,25 @@ describe("Send after the draft is saved", () => {
             await act(async () => vi.advanceTimersByTimeAsync(5));
           }
         };
-        const add = (...names: string[]) => act(async () => {
+        const add = (...added: (string | File)[]) => act(async () => {
           const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
-          Object.defineProperty(input, "files", { configurable: true, value: names.map((n) => new File(["x"], n)) });
+          Object.defineProperty(input, "files", { configurable: true, value: added.map((f) => (typeof f === "string" ? new File(["x"], f) : f)) });
           input.dispatchEvent(new Event("change", { bubbles: true }));
           await vi.advanceTimersByTimeAsync(5);
         });
         const remove = (name: string) => act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="Remove ${name}"]`)!.click());
+        // Closes once sent or discarded, as the conversation does.
+        const close = () => root.render(<></>);
+        const show = () => act(async () => root.render(
+          <QueryClientProvider client={qc}><TooltipProvider><ConfirmProvider>
+            <MailComposer key="reply" variant="inline" threadId="th1" accounts={[account]} accountId={account.id} onSent={close} onDiscard={close} initial={{ mode: "new", to: ["a@x.test"], cc: [], bcc: [], subject: "Quote", html: "<p>Hi</p>", showCc: false, showBcc: false }} />
+          </ConfirmProvider></TooltipProvider></QueryClientProvider>,
+        ));
+        const leave = () => act(async () => close());
         const steps = {
+          leave,
+          back: show,
+          discard: c.discard,
           type: () => c.type(`Edit ${Math.random()}`),
           pause,
           send: c.clickSend,
@@ -455,16 +467,19 @@ describe("Send after the draft is saved", () => {
               <MailComposer key="forward" variant="floating" accounts={[account]} accountId={account.id} message={original} initial={{ mode: "forward", to: ["a@x.test"], cc: [], bcc: [], subject: "Quote", html: "<p>Hi</p>", showCc: false, showBcc: false }} />
             </ConfirmProvider></TooltipProvider></QueryClientProvider>,
           ));
+        } else if (setup === "reply") {
+          await show();
         } else {
           await add("b.txt", "a.txt");
           await pause();
           await answer();
           expect(files).toEqual(["a.txt", "b.txt"]);
         }
-        return { steps, answer, stored: () => files, sent: () => sent };
+        const chips = () => [...host.querySelectorAll('[aria-label^="Remove "]')].map((e) => e.getAttribute("aria-label")!.slice(7)).filter((n) => !n.includes("@"));
+        return { steps, add, chips, answer, stored: () => files, sent: () => sent };
       }
 
-      type Setup = "forward" | "logo";
+      type Setup = "forward" | "logo" | "reply";
       type Step = "type" | "pause" | "send" | "remove a" | "add c" | "add two c" | "remove first c" | "switch off";
       const save: Step[] = ["type", "pause"];
       const cases: [string, Step[], number, string[], Setup?][] = [
@@ -507,7 +522,92 @@ describe("Send after the draft is saved", () => {
         await c.steps.pause();
         await c.answer();
         expect(c.stored()).toEqual(expected);
-        expect([...host.querySelectorAll('[aria-label^="Remove "]')].map((e) => e.getAttribute("aria-label")!.slice(7)).filter((n) => !n.includes("@"))).toEqual(chips);
+        expect(c.chips()).toEqual(chips);
+      });
+
+      describe("of a reply left and opened again", () => {
+        afterEach(() => stopComposers(new Set(["th1"])));
+
+        /** Two alike added, the first removed while their save runs, and the save after it fails. */
+        async function leftWithOne(undoSeconds: number) {
+          const c = await openFiles(undoSeconds, "reply");
+          for (const step of ["add two c", "pause", "remove first c"] as const) await c.steps[step]();
+          await c.answer();
+          await c.steps.pause();
+          await c.answer(0);
+          await c.steps.leave();
+          await c.steps.back();
+          expect(c.chips()).toEqual(["c.txt"]);
+          return c;
+        }
+        const release = () => act(async () => void (await releaseSend("d1")));
+
+        it.each([0, 5])("sends the upload no save has stored (undo window %i s)", async (undoSeconds) => {
+          const c = await leftWithOne(undoSeconds);
+          await c.steps.send();
+          await c.answer();
+          await release();
+          expect(c.sent()).toEqual(["c.txt#2"]);
+          // Sent: the next reply starts without it.
+          await c.steps.back();
+          expect(c.chips()).toEqual([]);
+        });
+
+        it.each([0, 5])("sends an upload when no save worked at all (undo window %i s)", async (undoSeconds) => {
+          const c = await openFiles(undoSeconds, "reply");
+          for (const step of ["type", "add c", "pause"] as const) await c.steps[step]();
+          await c.answer(0);
+          await c.steps.leave();
+          await c.steps.back();
+          await c.steps.send();
+          await c.answer();
+          await release();
+          expect(c.sent()).toEqual(["c.txt"]);
+        });
+
+        it("lists an upload once when a save stored it before", async () => {
+          const c = await openFiles(0, "reply");
+          for (const step of ["type", "add c", "pause"] as const) await c.steps[step]();
+          await c.answer();
+          await c.steps.leave();
+          await c.steps.back();
+          expect(c.chips()).toEqual(["c.txt"]);
+          await c.steps.send();
+          expect(c.sent()).toEqual(["c.txt"]);
+        });
+
+        it("keeps one out that was removed after coming back", async () => {
+          const c = await leftWithOne(0);
+          await c.steps["remove first c"]();
+          await c.steps.pause();
+          await c.answer(0);
+          await c.steps.leave();
+          await c.steps.back();
+          expect(c.chips()).toEqual([]);
+          await c.steps.send();
+          expect(c.sent()).toEqual([]);
+        });
+
+        it("forgets it when the reply is discarded", async () => {
+          const c = await leftWithOne(0);
+          vi.spyOn(api.collab.drafts, "remove").mockResolvedValue(undefined);
+          await c.steps.discard();
+          await c.steps.back();
+          expect(c.chips()).toEqual([]);
+        });
+
+        it("shows no preview from before, its URL may be revoked", async () => {
+          vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:c");
+          vi.spyOn(URL, "revokeObjectURL").mockReturnValue(undefined);
+          const c = await openFiles(0, "reply");
+          await c.steps.type();
+          await c.add(new File(["x"], "c.png", { type: "image/png" }));
+          expect(host.querySelector('img[src="blob:c"]')).not.toBeNull();
+          await c.steps.leave();
+          await c.steps.back();
+          expect(c.chips()).toEqual(["c.png"]);
+          expect(host.querySelector('img[src="blob:c"]')).toBeNull();
+        });
       });
     });
   });

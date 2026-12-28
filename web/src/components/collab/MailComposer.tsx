@@ -64,6 +64,8 @@ export type ComposerDraft = {
   threadId?: string;
   /** The draft's own files (not inline images), kept on it while listed. */
   kept?: MailAttachment[];
+  /** Uploads no save has stored yet, while the composer is closed. */
+  uploads?: Upload[];
   /** The account's address it goes out from; the account's default when not set. */
   from?: string;
   /** Follow up this many hours after it goes out when nobody has written since; 0 or unset: no follow-up. */
@@ -72,6 +74,9 @@ export type ComposerDraft = {
 
 // Inline drafts survive moving between conversations (memory only).
 const useDrafts = create<Record<string, ComposerDraft>>(() => ({}));
+
+/** Uploads as a closed composer keeps them: the finished ones, without the preview (its URL is revoked). */
+const finished = (uploads: Upload[]) => uploads.filter((u) => u.attachment).map((u) => ({ ...u, preview: undefined }));
 
 /** A composer on screen, as stopComposers reaches it. */
 type LiveComposer = { thread: () => string | null; stop: () => Promise<void> };
@@ -212,7 +217,7 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
     if (replyThread && lastTyped.current) void api.collab.threads.typing(replyThread, false).catch(() => undefined);
     lastTyped.current = 0;
   }, [replyThread]);
-  const [uploads, setUploads] = useState<Upload[]>([]);
+  const [uploads, setUploads] = useState<Upload[]>(() => draft.uploads ?? []);
   const [forwardFiles, setForwardFiles] = useState(true);
   const [keptFiles, setKeptFiles] = useState<MailAttachment[]>(() => draft.kept ?? []);
   const [saveState, setSaveState] = useState<SaveState>(draft.draftId ? "saved" : "idle");
@@ -372,7 +377,7 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
         setKeptFiles(kept);
         setUploads(left);
         setDraftState((d) => {
-          const next = { ...d, draftId: m.id, draftVersion: m.draft_version, threadId: m.thread_id, kept };
+          const next = { ...d, draftId: m.id, draftVersion: m.draft_version, threadId: m.thread_id, kept, uploads: finished(latest.current.uploads) };
           if (threadId) useDrafts.setState({ [threadId]: next });
           return next;
         });
@@ -437,13 +442,19 @@ export function MailComposer({ ref, variant, threadId, lastSentId, accounts, acc
     return () => void live.delete(c);
   }, [variant]);
 
-  // Closing (or moving to another conversation) saves what is not saved yet.
+  // Closing (or moving to another conversation) saves what is not saved yet. A reply kept in memory
+  // keeps its uploads too; one sent or discarded is gone from there already.
   useEffect(
     () => () => {
+      const mine = latest.current.draft;
+      const kept = threadId ? useDrafts.getState()[threadId] : undefined;
+      if (threadId && kept && kept.mode === mine.mode && (kept.draftId ?? null) === (mine.draftId ?? null)) {
+        useDrafts.setState({ [threadId]: { ...kept, uploads: finished(latest.current.uploads) } });
+      }
       if (timer.current && touched.current && !gone.current) void saveNow();
       else if (timer.current) clearTimeout(timer.current);
     },
-    [saveNow],
+    [saveNow, threadId],
   );
 
   // ProseMirror restores the draft selection when returning from an internal comment.
