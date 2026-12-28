@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T17:16:55Z
+updated-at: 2026-12-28T17:16:57Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -233,3 +233,4 @@ Closes kinan9011/opendesk#26
 - **2026-12-28 17:12 · Kinan** — PR opened by the teamlead on the person's instruction: https://github.com/kinan9011/opendesk/pull/27 at c4682d4b
 - **2026-12-28 17:15 · Kinan** — review: done at c4682d4b
 - **2026-12-28 17:15 · Kinan** — review: blocker: web/src/components/collab/MailComposer.tsx:575 (sendNow) - at the default Undo send of 5 seconds, a mail sent while a save longer than 2 seconds runs and another is queued goes out with a version the composer's own third save replaces: the composer closes, the server refuses the held send with 409 draft_changed, the mail stays a draft, and nothing is shown if the page was left meanwhile. origin/main sends it. This is not one of the three cases of the 17:12 decision: Send was accepted. Hunt 5 found the same order at 201d8093 but did not say that c4682d4b has it too. Smallest fix seen in a scratch copy: wait while a save is running (while instead of if in line 575); no recognising of own versions is needed. Undo 5, undo 0 and leaving the page then pass, and so do the 24 existing composer and thread tests. It needs a test, and the known-problem line in the PR body stays true for the three named cases only. Change nothing before the teamlead has read this. Scratch test: ~/ai-tmp/claude-1000/s/122852223774/scratchpad/rvw/head/web/src/components/collab/Probe.test.tsx (cases B and P)
+- **2026-12-28 17:16 · Kinan** — Blocker at MailComposer.tsx:575 reproduced by the worker with the review's scratch tests: cases B (Undo send 0 and 5 s) and P (page left while held) fail at c4682d4b, pass on origin/main and pass with 'while' instead of 'if'. Case E (stored draft reopened during its closing save) still fails with it: that is the accepted limit. Case A (text typed while Send's own save runs is not in the sent mail) fails on origin/main too, so it is elsewhere, not from this merge; it fits EWCJFV. No code changed, waiting for the teamlead's answer.
