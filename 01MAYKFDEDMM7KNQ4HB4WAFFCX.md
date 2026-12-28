@@ -42,7 +42,7 @@ commits:
   - 497de5da
   - 67e6aeb8
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T22:18:54Z
+updated-at: 2026-12-28T22:18:57Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -370,3 +370,59 @@ Previews: an object URL is never remembered, so none is used after it was revoke
 - **2026-12-28 21:59 · Kinan** — Bug hunt 13 (opus, 67e6aeb8, MailComposer.tsx read whole, 1082 random step sequences): 0 blockers; three findings are on EWCJFV. pnpm qa at 67e6aeb8: all ok but ios xcodebuild; go 2501 passed, 4 skipped; web 2756 passed.
 - **2026-12-28 22:17 · Kinan** — review: verdict accept at 67e6aeb8, no blocker. Ran: rev-list HEAD..b6b41ce8 = 0, parents 6a909f3c and b6b41ce8, no conflict markers; merge commit compared with git merge-tree of its parents (14 files by hand); check-migrations exit 0; upstream's 811, 813, 814, 815 unchanged; postgres:16 fresh, 813 (121b98c2) and 787 (e9bf9694) all migrated with the SQL files to 819, sorted pg_dump -s identical; 923 fork files compared line by line, 6 lines differ, no file missing; gofmt, go build, go vet clean; go test -p 1 ./... on a fresh database passes; web 2756, admin 124, realtime 153, inbound Lambda 11 tests pass; web and admin tsc, eslint of components/collab clean. Composer: HEAD's test file against the c4682d4b composer fails 55 of 109, the queued-save test included. Own random step sequences with actions while Send waits and uploads stored in reverse order, 340 seeds each on 67e6aeb8, a248f902 and origin/main: no wrong file at 67e6aeb8 where origin/main is right; the few sends refused as changed where origin/main sends are refused at a248f902 too, or stay unsent there. Two earlier go test runs without -p 1 failed because the packages share one database (CI uses -p 1). Not checked: a real browser, server or mail provider; Android and pnpm qa were not run again; Terraform, iOS, docs and translations not read; upstream's Go and web code read in part. Next step: signoff, push and PR text are the teamlead's. Logs: ~/ai-tmp/claude-1000/s/122852223774/scratchpad/review3
 - **2026-12-28 22:17 · Kinan** — review: done at 67e6aeb8
+- **2026-12-28 22:18 · Kinan** — (replaces the earlier PR notes, final for 67e6aeb8) PR title: feat: merge upstream useopendesk/opendesk main b6b41ce8
+
+PR body:
+
+> **Merge this with a merge commit, not squashed.** A squash drops the upstream parent, so the next upstream merge would bring all 24 commits and their conflicts back.
+
+  ## Problem
+
+Upstream `main` has 24 commits this fork lacks (the 21 in #26 plus three dependency bumps). Merging them as they are leaves a binary that does not boot: both sides have a migration 811 and a migration 813. Databases from the fork's v0.4.27 already stand at 813, so they would also never apply upstream's two.
+
+  ## What changes
+
+- Merges upstream `main` at `b6b41ce8` as a real two-parent merge. It brings, among others: SLA time and first solve kept when a ticket reopens, inbound mail through Amazon SES with ARC checks, shared mail on team pages with protected shared drafts, the `members:write`, `tickets:notes` and `collab:notes` key scopes, right-to-left text and Hebrew, and iPhone sessions that survive a lost refresh answer.
+- Renumbers the fork's migrations: `000811_android_clients` to `000816`, `000812_ticket_reply_alias` to `000817`, `000813_collab_follow_ups_catch_up` to `000818`. They already run safely a second time. Upstream's migration files are unchanged.
+- Adds `000819_ticket_resolution_catch_up`: upstream's 811 and 813 for databases that skipped them. It fills `first_solved_at` only where it is empty, so a first solve already recorded stays.
+- Fixes the web mail composer around upstream's versioned shared drafts. In short: a mail goes out with the text and files shown when Send is pressed.
+  - Undo send or a slow refetch no longer shows a false "This draft changed or was removed"; the composer asks the server first.
+  - Send waits for every save under way or queued, so a slow save no longer makes the server refuse the mail with `409 draft_changed`. A draft discarded or changed by a teammate meanwhile is not sent.
+  - A save's answer no longer brings back a file removed while it ran, drops one that is still shown, or adds forwarded files switched off meanwhile.
+  - A reply that is left, or where Reply is chosen again, keeps its finished uploads and its removals.
+  - One function now changes the file list, so what is shown, saved, sent and remembered cannot drift apart.
+- A key with only `tickets:notes` cannot pass the fork's `from_alias`.
+
+  ## Notes
+
+- One text conflict, in `contracts/api.md`: the fork's `from_alias` text stays, and upstream's `body_markdown` goes in beside it.
+- The fork's additions were compared line by line with the result. Only that row and five comment lines in the renumbered migrations differ. Android, FCM and assetlinks, the reply alias, the release task and the store workflows are kept.
+- `AGENTS.md` now says that a release tag also uploads the Android app. `contracts/native.md` says "the iPhone app" where upstream's text is about iPhone only.
+- Android refreshes now also lose the 30 second `409 refresh_in_progress` grace, as every native client does. The Android app refreshes one at a time and keeps the old token until the answer is stored.
+- Known limits of the composer, tracked in a follow-up ticket. These show an error and send nothing wrong:
+  - Send stays off with "This draft changed or was removed" after a send the provider refuses while Undo send is off, after a save whose answer is lost, when a reply is closed within two seconds of typing and opened again, and when switching From removes the old draft before a running save reaches the server. The text stays on screen to copy.
+  - A reply left open for more than 24 hours with an upload no save has stored: saving and Send are refused until that file is removed.
+- Older composer faults this branch does not change are in the same ticket, among them text typed, a file removed or still uploading, or forwarded files switched off while Send is saving, a click on a file's remove button in the moment a save answers, and stored files left out after the From account is switched. If From is switched while a save runs, those files now stay listed until that save ends.
+- Left out: the Android app does not offer the new key scopes or Hebrew yet.
+- Terraform gains the SES receiving side (S3, SQS, Lambda). It applies with the next release. The MX record moves only by hand, with `scripts/inbound-mx.sh` (`deploy/README.md`, "Inbound mail").
+- The fork's tag `v0.4.27` is not upstream's `v0.4.27`; this branch refers to commits only.
+
+  ## QA
+
+- `pnpm qa` on 67e6aeb8: every step passes except `ios: xcodebuild`, which needs macOS. The iPhone code is first compiled by CI here. `go test`: 2501 passed, 0 failed, 4 skipped.
+- Migrations on Postgres 16: a fresh database, one built by the fork's v0.4.27 (813, with solved and reopened tickets) and one built by v0.4.23-beta.3 (787) all reach 819 with identical schemas; a second run changes nothing. `TestTicketResolutionCatchUp` covers the catch-up.
+- `scripts/check-migrations.sh --against origin/main --against 121b98c2` passes.
+- web: 2756 tests, realtime: 153. All pass. Admin (124) and Android (4202, with `assembleDebug` and `lint`) passed on a248f902; only the web composer and its tests changed since.
+- Not run: the app in a browser, and mail through a real SES account.
+
+  ## Checklist
+
+- [x] `pnpm qa` (in `qa/`) passes on the committed HEAD (all but `ios: xcodebuild`, see QA)
+- [x] The commit message is one line, such as `feat: let an admin merge two contacts`
+- [x] Tests cover the change, or the QA section says why not
+- [x] Docs and `contracts/` are updated when behavior or an interface changed
+- [x] A migration is numbered above the highest on `main`, with its `.down.sql`
+- [x] No secrets, tokens or personal data in the diff, logs or screenshots
+- [x] The [security invariants](https://docs.opendesk.sh/security/) still hold
+
+Closes kinan9011/opendesk#26
