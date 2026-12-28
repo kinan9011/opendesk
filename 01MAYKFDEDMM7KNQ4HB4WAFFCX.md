@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T17:54:16Z
+updated-at: 2026-12-28T17:54:23Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -82,7 +82,7 @@ question: ""
 - [x] Branch pushed to origin (kinan9011/opendesk), PR title and body in a note; no tag pushed, no pull request opened by the worker
   proof: origin/feat/waffcx = c4682d4b; note 'PR title: ...'; origin tags unchanged, no pull request for the branch
 - [ ] Send in the mail composer waits for all queued saves, so a slow save followed by a queued one does not make the server refuse the mail with 409 draft_changed; covered by a test that fails at c4682d4b (decision teamlead 2026-12-28)
-- [ ] A mail sent from the composer keeps every file the member kept: neither a queued save that fails after Send nor removing one kept file while a save runs drops another file; covered by tests (decision teamlead 2026-12-28)
+- [ ] A queued save that fails after Send does not drop a file an earlier save stored, and no file case that works on origin/main fails here, apart from the three accepted composer cases; covered by tests (decision teamlead 2026-12-28)
 
 ## Options
 
