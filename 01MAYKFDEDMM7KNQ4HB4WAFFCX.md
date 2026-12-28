@@ -42,7 +42,7 @@ commits:
   - 497de5da
   - 67e6aeb8
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T22:18:39Z
+updated-at: 2026-12-28T22:18:41Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -104,7 +104,8 @@ question: ""
   proof: pnpm qa at 67e6aeb8: all steps ok except ios xcodebuild (no Xcode on Linux), named in a note
 - [x] Branch pushed to origin (kinan9011/opendesk), PR title and body in a note; no tag pushed, no pull request opened by the worker
   proof: origin/feat/waffcx = 67e6aeb8; newest note 'PR title: ...'; origin tags unchanged; pull request #27 was opened by the teamlead
-- [ ] Send in the mail composer waits for all queued saves, so a slow save followed by a queued one does not make the server refuse the mail with 409 draft_changed; covered by a test that fails at c4682d4b (decision teamlead 2026-12-28)
+- [x] Send in the mail composer waits for all queued saves, so a slow save followed by a queued one does not make the server refuse the mail with 409 draft_changed; covered by a test that fails at c4682d4b (decision teamlead 2026-12-28)
+  proof: 28b6380f and 9f3b7d1e; the queued-save test in MailComposer.test.tsx fails with the c4682d4b composer (55 of 109 tests do, review) and passes at 67e6aeb8
 - [ ] The files a member sees in the composer are the files that are sent: all 12 R and 15 file cases of the hunts pass, removed files stay out and kept files stay in, also when a queued save fails after Send; covered by tests (decision teamlead 2026-12-28)
 - [ ] Forwarded files switched off while a save runs, or while Send waits for one, are not sent; of two new files with the same name and size the removed one stays out and the kept one is sent; at Undo send 0 and 5 s, covered by tests (decision Kinan 2026-12-28)
 - [ ] A reply that is left and opened again still has every new file the member kept, also when the last save failed; removing a kept file that the body also shows drops no other file; at Undo send 0 and 5 s, covered by tests (decision Kinan 2026-12-28)
