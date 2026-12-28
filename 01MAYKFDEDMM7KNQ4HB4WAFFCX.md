@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T20:32:45Z
+updated-at: 2026-12-28T20:44:59Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -327,3 +327,4 @@ Previews: an object URL is never remembered, so none is used after it was revoke
 - **2026-12-28 20:30 · Kinan** — report: stopped at 1ddfdfbb, gates green, hunt 11 found a fault of the last fix | in-progress, cache warm 60 min after the last answer | open: the question on this ticket, then opus bug hunt if code changes, fresh opus review, push
 - **2026-12-28 20:30 · Kinan** — decision (Kinan 2026-12-28, asked by the teamlead): take emptied.patch for K1 to K5 and K6 as a new commit with tests. Offered and not chosen: lock From during a save, merge at c4682d4b without our Send fixes.
 - **2026-12-28 20:32 · Kinan** — emptied.patch committed with K1, K1b, K2, K4, K5 and K6 in the tests, each at Undo send 0 and 5 s; all 12 fail at 1ddfdfbb, 89 composer tests pass. waiting: pnpm qa and bug hunt (opus subagent)
+- **2026-12-28 20:44 · Kinan** — bughunt: change: blocker: web/src/components/collab/MailComposer.tsx:1003 (remove button of an upload) with :226 and ThreadView.tsx:324 (openComposer) - class: removing an upload is not written to the remembered reply, only removing a stored file is since 497de5da, so a composer that takes the place of an open one (Reply chosen again) starts with the removed upload. Example 1 (U1): inline reply, attach c1, its save fails (503 or offline), open another conversation, come back and press Reply (c1 has its chip), remove c1, choose Reply again in the More menu within 2 s: c1 has its chip again and Send mails it. Example 2 (U2): attach c1 and c2, remove c1 while their first save runs, the save answers, remove c2, that save fails, Reply again: c2 is back and mailed. Undo send 0 and 5 s, reproduced. Introduced by cfda3bd8 (uploads remembered with the reply): its parent 0c229989 is right in both. origin/main and a248f902 are right in U1 (the upload is not remembered there, so the test attaches it again before removing it); in U2 origin/main is right and a248f902 mails both files. It is the upload half of K6. ran: npx vitest run --testTimeout=60000 src/components/collab/Probe12.test.tsx in ~/ai-tmp/claude-1000/s/122852223774/scratchpad/hunt12/{head,1dd,cfd,c0,a24,main}/web (497de5da, 1ddfdfbb, cfda3bd8, 0c229989, a248f902, origin/main 6a909f3c; logs ~/ai-tmp/claude-1000/s/122852223774/scratchpad/hunt12/logs), cases U1 and U2, the last U1 run in *-U1.log; Reply again is a new key on the composer in the test, the way through ThreadView is read
