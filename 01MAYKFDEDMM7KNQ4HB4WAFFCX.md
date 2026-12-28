@@ -2,7 +2,7 @@
 id: 01MAYKFDEDMM7KNQ4HB4WAFFCX
 title: "Merge upstream main (issue #26) into the fork"
 status: backlog
-ready: false
+ready: true
 creator: Kinan
 assignee: Kinan
 goal: "The fork contains everything on upstream main up to b6b41ce8, with every fork modification and contract/spec text kept, on a pushed branch ready for a pull request to kinan9011/opendesk main."
@@ -27,7 +27,8 @@ related: []
 follows: 01MA58PHFJPRF5CZ7SEE3RC1CC
 commits: []
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T15:14:34Z
+updated-at: 2026-12-28T15:14:34.001Z
+updated-by: Kinan
 ---
 
 # Merge upstream main (issue #26) into the fork
