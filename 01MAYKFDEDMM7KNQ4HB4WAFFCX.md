@@ -27,7 +27,7 @@ related: []
 follows: 01MA58PHFJPRF5CZ7SEE3RC1CC
 commits: []
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T15:14:52Z
+updated-at: 2026-12-28T15:15:24Z
 updated-by: Kinan
 claimed-by: DZQ75T-2761139
 claimed-at: 2026-12-28T15:14:52Z
@@ -56,4 +56,4 @@ claimed-at: 2026-12-28T15:14:52Z
 <Steps, in order — filled in by the pre-process step, or by you.>
 
 ## Progress
-
+- **2026-12-28 15:15 · Kinan** — Open decisions: none, the ticket settles them. Decision: 000819 backfills first_solved_at only WHERE first_solved_at IS NULL. Upstream's body run a second time would move a ticket created solved, reopened and solved again to its later solve. No parent session line given; options go back in the final report.
