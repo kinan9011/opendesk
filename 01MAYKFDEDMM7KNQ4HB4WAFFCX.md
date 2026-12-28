@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T20:05:02Z
+updated-at: 2026-12-28T20:05:05Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -58,7 +58,7 @@ back-from: review
 back-by: lane
 back-count: "0"
 review-check: "1. In a checkout of branch feat/waffcx, start the app and sign in.  2. Open Settings, Workspace and check that \"Undo send\" for email is 5 seconds.  3. Open Mail with a connected account and press Compose. Enter your own address as recipient.  4. Attach a file of about 20 MB and wait until the upload ends. The composer then says it is saving.  5. While it says saving, type a sentence, then stop for 3 seconds.  6. While it still says saving, press Send. If it already says Saved, the file was too small or the server too fast: type a word and try again.  7. The composer closes and a countdown appears. Wait 10 seconds.  8. You should see \"Sent\", and the mail arrives. At c4682d4b you see an error that the draft has changed, and the mail stays in Drafts.  9. Migrations: run scripts/check-migrations.sh --against origin/main --against 121b98c2 from the repository root. It should end with exit code 0 and say \"no duplicate versions\"."
-question: ""
+question: "Hunt 10 left three composer cases: (1) From switched away and back during a save, then Send: files missing (our commit aa7ce5d7, not on origin/main). (2) Removed file mailed after a failed save and leaving the reply (from upstream's merge; origin/main loses both files). (3) Upload remembered over 24 h: Send refused until its chip is removed (our commit cfda3bd8). How to go on? 1) (Recommended) Take the tested patch for (1) and (2) with tests, accept (3) as a known limit on EWCJFV. 2) Fix only (1), our own fault; (2) and (3) become known limits. 3) Accept all three as known limits and go on with cfda3bd8."
 ---
 
 # Merge upstream main (issue #26) into the fork
