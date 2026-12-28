@@ -27,10 +27,13 @@ related: []
 follows: 01MA58PHFJPRF5CZ7SEE3RC1CC
 commits: []
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T16:11:55Z
+updated-at: 2026-12-28T16:11:57Z
 updated-by: Kinan
 claimed-by: DZQ75T-2761139
 claimed-at: 2026-12-28T15:14:52Z
+outcome-what: "Merged upstream main b6b41ce8 (24 commits) with two parents; renumbered fork migrations to 816-818, added 819 catch-up with a test; notes-only keys cannot pass from_alias; fixed a false draft conflict in the floating mail composer"
+outcome-why: "The fork lacked upstream's work, and both sides had migrations 811 and 813, so a plain merge would not boot and released databases would skip upstream's two"
+outcome-resolves: "All 8 items proven, see each proof. Checked concurrency (draft check against a running save, native refresh), error paths (unreachable server), input (seeded ticket histories), permissions (tickets:notes with from_alias)"
 ---
 
 # Merge upstream main (issue #26) into the fork
