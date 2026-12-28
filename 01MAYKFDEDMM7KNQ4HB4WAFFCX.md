@@ -29,7 +29,7 @@ commits:
   - a248f90253d7726b2593b7d713d3795b394f9d9a
   - c4682d4ba4e87466d05fe35bf5374cb4bfa00a10
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T21:24:40Z
+updated-at: 2026-12-28T21:28:47Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
@@ -335,3 +335,4 @@ Previews: an object URL is never remembered, so none is used after it was revoke
 - **2026-12-28 20:46 · Kinan** — teamlead 2026-12-28: U1/U2 and S1 of hunt 12 have one cause, the file list in three places (state, latest.current, useDrafts). Asked the worker to test one shared writer in a scratch copy, beside the small patch. No code changes until the person has chosen.
 - **2026-12-28 21:23 · Kinan** — Bug hunt 12 (opus, 497de5da): two blockers under the rule. U1/U2 (since cfda3bd8): an upload removed from a reply comes back and is mailed when Reply is chosen again. S1 (since 497de5da): a stored file removed in the moment a save answers takes a just saved new file with it. pnpm qa at 497de5da: all ok but ios xcodebuild; go 2501 passed, web 2736 passed. Two versions tried in scratch copies, nothing committed: a small patch (+5 -3) and one function as the only writer of the files (+48 -48). waiting: decision of the teamlead
 - **2026-12-28 21:24 · Kinan** — decision (Kinan 2026-12-28, asked by the teamlead): take the single writer (one.patch) with tests for U1, U2, S1 and the worker's 8 new cases. Offered and not chosen: the small patch, the small patch now and the rewrite in EWCJFV, merge at c4682d4b without our Send fixes.
+- **2026-12-28 21:28 · Kinan** — Single writer committed as 67e6aeb8 with tests for U1, U2, S1 and the 8 new cases; 109 composer tests pass, 12 of them fail at 497de5da. waiting: pnpm qa and bug hunt (opus subagent)
