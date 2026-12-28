@@ -27,7 +27,7 @@ related: []
 follows: 01MA58PHFJPRF5CZ7SEE3RC1CC
 commits: []
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T15:46:31Z
+updated-at: 2026-12-28T15:46:33Z
 updated-by: Kinan
 claimed-by: DZQ75T-2761139
 claimed-at: 2026-12-28T15:14:52Z
@@ -70,3 +70,4 @@ claimed-at: 2026-12-28T15:14:52Z
 - **2026-12-28 15:28 · Kinan** — waiting: go test and Android gradle (background shells) since 16:28. First go run failed only because OPENDESK_TEST_DATABASE_URL was unset in that shell; source env vars before any go test.
 - **2026-12-28 15:29 · Kinan** — waiting: pnpm qa on the committed HEAD (background shell) since 16:29
 - **2026-12-28 15:46 · Kinan** — pnpm qa steps this host cannot run: 'ios: xcodebuild (Debug, simulator)' (no xcodebuild). qa itself does not check workflows and cloudflare; shellcheck of the CI script list and the inbound Lambda tests were run apart and pass. The android area is not in the branch's diff, so qa skips it; gradle was run by hand. iOS: the upstream Swift changes are first compiled by the fork's CI.
+- **2026-12-28 15:46 · Kinan** — waiting: bug hunt on a248f902 (opus subagent) since 16:46
