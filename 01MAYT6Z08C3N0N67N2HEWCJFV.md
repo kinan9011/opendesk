@@ -21,7 +21,7 @@ related: []
 follows: 01MAYKFDEDMM7KNQ4HB4WAFFCX
 commits: []
 created-at: 2026-12-28T17:12:17Z
-updated-at: 2026-12-28T17:39:55Z
+updated-at: 2026-12-28T17:51:39Z
 updated-by: Kinan
 ---
 
@@ -46,3 +46,4 @@ updated-by: Kinan
 - **2026-12-28 17:20 · Kinan** — Older composer faults, on origin/main 6a909f3c too, not from the merge (scratch tests of WAFFCX): 1) text typed while Send's own save or request runs is not in the sent mail; the subject and recipient fields stay editable then, only the body is read-only. 2) A draft discarded while Send's own save runs is sent all the same, with Undo send on: sendNow in web/src/components/collab/MailComposer.tsx does not look at gone after its await saveNow().
 - **2026-12-28 17:23 · Kinan** — Correction: fault 2 of the note before (a draft discarded while Send's own save runs is sent) is fixed in WAFFCX with a test. Fault 1 stays here.
 - **2026-12-28 17:39 · Kinan** — From the hunt on WAFFCX at 9f3b7d1e, MailComposer.tsx: 1) older, on origin/main 6a909f3c too: a file added while Send waits for a save is not in the sent mail, uploads are only checked before the wait. 2) edge from upstream 3aeb5d4d, reproduced by the hunt: From account switched while a save runs; the old draft's removal carries an outdated version and is refused, and the composer stays on the old account's draft.
+- **2026-12-28 17:51 · Kinan** — From the hunt on WAFFCX at 332c0b89, web/src/components/collab/MailComposer.tsx:348 (setKeptFiles in saveNow), older, on origin/main 6a909f3c and a248f902 too: a file removed while a save runs comes back when that save answers, because the answer replaces the file list with everything the save stored. 1) The save answers before the 2 s pause ends: the file chip reappears and the next save keeps the file in the draft. 2) Undo send 0, the file is removed while Send waits for a running save: the file is sent. Reproduced on all four versions tested (origin/main, a248f902, 9f3b7d1e, 332c0b89): ~/ai-tmp/claude-1000/s/122852223774/scratchpad/hunt7/head/web/src/components/collab/Probe.test.tsx, cases R2b and R4 undo 0. The variants that are new at 332c0b89 are a blocker on WAFFCX; one fix that leaves out files removed since the save started may cover both.
