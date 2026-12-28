@@ -1,7 +1,7 @@
 ---
 id: 01MAYKFDEDMM7KNQ4HB4WAFFCX
 title: "Merge upstream main (issue #26) into the fork"
-status: in-progress
+status: review
 ready: true
 creator: Kinan
 assignee: Kinan
@@ -42,7 +42,7 @@ commits:
   - 497de5da
   - 67e6aeb8
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T21:59:45Z
+updated-at: 2026-12-28T21:59:46Z
 updated-by: Kinan
 claimed-by: DZQ75T-3344801
 claimed-at: 2026-12-28T17:13:10Z
