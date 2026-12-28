@@ -27,7 +27,7 @@ related: []
 follows: 01MA58PHFJPRF5CZ7SEE3RC1CC
 commits: []
 created-at: 2026-12-28T15:14:34Z
-updated-at: 2026-12-28T15:15:28.001Z
+updated-at: 2026-12-28T15:20:50Z
 updated-by: Kinan
 claimed-by: DZQ75T-2761139
 claimed-at: 2026-12-28T15:14:52Z
@@ -57,3 +57,4 @@ claimed-at: 2026-12-28T15:14:52Z
 
 ## Progress
 - **2026-12-28 15:15 · Kinan** — Open decisions: none, the ticket settles them. Decision: 000819 backfills first_solved_at only WHERE first_solved_at IS NULL. Upstream's body run a second time would move a ticket created solved, reopened and solved again to its later solve. No parent session line given; options go back in the final report.
+- **2026-12-28 15:20 · Kinan** — Decisions in the merge: 1) MessageInput.noteOnly() (upstream, tickets:notes keys) now also requires an empty from_alias, the fork's field upstream cannot know; test in reply_alias_test.go. 2) contracts/api.md: fork's message line kept, upstream's body_html?/body_markdown? put in. 3) AGENTS.md release paragraph names the Android upload; contracts/native.md says 'The iPhone app' where upstream's 'The app' is iPhone only. 4) native sessions lose the 30s 409 grace for Android too: safe, ApiClient.kt refreshes single-flight and keeps the old token until the answer is stored.
